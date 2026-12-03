@@ -48,6 +48,13 @@ await page.getByTestId("resolve-confirm").click();
 await page.getByRole("heading", { name: "Resolved YES" }).waitFor({ timeout: 10000 });
 check("resolved", await page.getByRole("heading", { name: "Resolved YES" }).isVisible());
 
+await page.goto(`${base}/?fy=0`, { waitUntil: "networkidle" });
+await dismissWelcome();
+await page.getByTestId("search").fill("topic:culture");
+await page.keyboard.press("Enter");
+await page.waitForURL(/topic=culture/);
+check("search filter", (await page.getByTestId("market-card").count()) >= 1);
+
 await browser.close();
 if (failures.length) {
   console.error(failures.join("\n"));

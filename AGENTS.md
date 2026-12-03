@@ -12,7 +12,7 @@ Keep the current UI. That means the left sidebar, the card styles, the type (Fra
 2. `docs/FEATURES.md` for where a behavior lives.
 3. `docs/MARKET_ENGINE.md` before touching prices, bets, or resolution.
 4. `docs/DATA_MODEL.md` before changing Prisma.
-5. `docs/API.md` before adding a route.
+5. `docs/API.md` before adding a route. Feed filters are parsed in `src/lib/search-query.ts` and stored in the URL.
 6. `docs/CONVENTIONS.md` for the commands and the way to add a page, a route, a model, a theme token, or a translation.
 7. `docs/CHANGELOG.md` and `docs/ROADMAP.md` for what already shipped and what is still open.
 

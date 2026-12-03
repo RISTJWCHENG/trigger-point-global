@@ -45,4 +45,4 @@ There are no third-party accounts. `signSession` builds an HMAC token (`tpg_sess
 
 ## How the pieces connect
 
-The feed (`src/app/page.tsx`) asks `getFeed`. A market page asks `getMarket`, which also builds the creator's resolution record. Trading calls `placeBet` or `sellShares`, which run the ledger inside a Prisma transaction and then notify savers and price alerts. Topics are the `TOPICS` list in `src/lib/constants.ts`. Adding one means the list, the seed, the i18n key, and markets whose `topic` field is the English label.
+The feed (`src/app/page.tsx`) asks `queryFeed`. The command bar writes filters into the URL. `src/lib/search-query.ts` parses tokens such as `topic:ai` and `vol:>1000`, and `marketMatches` applies them. `getFeed` is the same query for topic pages and search. A market page asks `getMarket`, which also builds the creator's resolution record. Trading calls `placeBet` or `sellShares`, which run the ledger inside a Prisma transaction and then notify savers and price alerts. Topics are the `TOPICS` list in `src/lib/constants.ts`. Adding one means the list, the seed, the i18n key, and markets whose `topic` field is the English label.
