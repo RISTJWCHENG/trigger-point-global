@@ -89,6 +89,23 @@ export function CommandBar({
   useEffect(() => setDraft(filters.text), [filters.text]);
 
   useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      const box = document.querySelector("[data-command]");
+      if (box && !box.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
@@ -187,8 +204,8 @@ export function CommandBar({
 
   return (
     <div className="relative mt-4">
-      <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
+      <div className={cn("flex items-center gap-2", (open || filtersOpen) && "relative z-50")}>
+        <div className="relative min-w-0 flex-1" data-command>
           <label className="flex h-11 items-center gap-2 rounded-xl border border-line bg-card px-3" htmlFor="feed-search">
             <SearchIcon />
             <span className="sr-only">{t("search")}</span>
@@ -219,7 +236,7 @@ export function CommandBar({
             <span className="hidden shrink-0 rounded-md border border-line px-1.5 py-0.5 text-[10px] font-medium tracking-[0.08em] text-muted sm:inline">/</span>
           </label>
           {open && (suggestions.length > 0 || (!draft && (recent.length > 0 || savedSearches.length > 0))) && (
-            <div id={listId} role="listbox" className="surface absolute z-30 mt-1 max-h-80 w-full overflow-auto p-1" data-testid="search-suggestions">
+            <div id={listId} role="listbox" className="surface absolute left-0 right-0 z-50 mt-1 max-h-80 overflow-auto p-1 !shadow-[0_16px_40px_rgba(28,30,33,0.16)]" data-testid="search-suggestions">
               {!draft && recent.length > 0 && <Group title="Recent">{recent.map((item) => <Option key={item} label={item} hint="" onClick={() => { setDraft(item); commitDraft(); }} />)}</Group>}
               {!draft && savedSearches.length > 0 && <Group title="Saved">{savedSearches.map((item) => <Option key={item.id} label={item.label} hint="" onClick={() => router.push(`/?${item.query}`)} />)}</Group>}
               {suggestions.length > 0 && groupSuggestions(suggestions).map(([group, rows]) => (
@@ -232,9 +249,29 @@ export function CommandBar({
             </div>
           )}
         </div>
-        <button type="button" className="btn h-11 shrink-0 border border-line bg-card px-3 text-sm text-ink" data-testid="filters-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>
-          {t("filters")}
-        </button>
+        <div className={cn("relative shrink-0", filtersOpen && "z-50")}>
+          <button type="button" className="btn h-11 border border-line bg-card px-3 text-sm text-ink" data-testid="filters-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>
+            {t("filters")}
+          </button>
+          {filtersOpen && (
+            <FilterSheet
+              filters={filters}
+              signedIn={signedIn}
+              resultCount={resultCount}
+              saveName={saveName}
+              setSaveName={setSaveName}
+              onChange={(next) => go(next)}
+              onClose={() => setFiltersOpen(false)}
+              onSave={() => {
+                const search = filtersToParams(filters, { sort: query.sort, fy: query.fy, view: query.view }).toString();
+                void postJson("/api/search/save", { label: saveName || t("saveThis"), query: search }).then(() => {
+                  setSaveName("");
+                  router.refresh();
+                });
+              }}
+            />
+          )}
+        </div>
       </div>
 
       <div className="mt-3 flex items-center gap-2">
@@ -286,27 +323,7 @@ export function CommandBar({
         )}
       </div>
 
-      {filtersOpen && (
-        <>
-          <button type="button" className="fixed inset-0 z-40 bg-ink/20 sm:bg-transparent" aria-label={t("filters")} onClick={() => setFiltersOpen(false)} />
-          <FilterSheet
-            filters={filters}
-            signedIn={signedIn}
-            resultCount={resultCount}
-            saveName={saveName}
-            setSaveName={setSaveName}
-            onChange={(next) => go(next)}
-            onClose={() => setFiltersOpen(false)}
-            onSave={() => {
-              const search = filtersToParams(filters, { sort: query.sort, fy: query.fy, view: query.view }).toString();
-              void postJson("/api/search/save", { label: saveName || t("saveThis"), query: search }).then(() => {
-                setSaveName("");
-                router.refresh();
-              });
-            }}
-          />
-        </>
-      )}
+      {filtersOpen && <button type="button" className="fixed inset-0 z-40 bg-ink/20 sm:bg-transparent" aria-label={t("filters")} onClick={() => setFiltersOpen(false)} />}
     </div>
   );
 
@@ -338,18 +355,18 @@ function FilterSheet({ filters, signedIn, resultCount, saveName, setSaveName, on
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
   return (
-    <div className="fixed inset-x-0 bottom-16 z-50 flex max-h-[70vh] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet sm:absolute sm:inset-auto sm:bottom-auto sm:right-0 sm:mt-2 sm:max-h-[70vh] sm:w-[420px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-label={t("filters")}>
-      <div className="overflow-auto p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium text-ink">{t("filters")}</h2>
-        <button type="button" className="text-xs text-secondary" onClick={() => onChange(emptyish(filters))}>{t("reset")}</button>
-      </div>
-      <Section title={t("statusOpen")}>
+    <div className="fixed inset-x-0 bottom-16 z-50 flex max-h-[calc(100vh-8.5rem)] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(36rem,calc(100vh-8rem))] sm:w-[380px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-label={t("filters")}>
+      <div className="flex justify-center pt-2 sm:hidden" aria-hidden><div className="mt-1 h-1.5 w-10 rounded-full bg-muted" /></div>
+      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <h2 className="text-sm font-medium text-ink">{t("filters")}</h2>
+      <Section title={t("statusLabel")}>
+        <Toggle on={filters.statuses.length === 0} label={t("all")} onClick={() => onChange({ ...filters, statuses: [] })} />
         {(["open", "closed", "resolved"] as const).map((status) => (
           <Toggle key={status} on={filters.statuses.includes(status)} label={status === "open" ? t("statusOpen") : status === "closed" ? t("statusClosed") : t("statusResolved")} onClick={() => onChange({ ...filters, statuses: toggleList(filters.statuses, status) })} />
         ))}
       </Section>
-      <Section title={t("allTypes")}>
+      <Section title={t("typeLabel")}>
+        <Toggle on={filters.types.length === 0} label={t("all")} onClick={() => onChange({ ...filters, types: [] })} />
         {(["binary", "multiple", "numeric", "poll"] as const).map((type) => (
           <Toggle key={type} on={filters.types.includes(type)} label={t(type === "multiple" ? "multiple" : type === "poll" ? "poll" : type === "numeric" ? "numeric" : "binary")} onClick={() => onChange({ ...filters, types: toggleList(filters.types, type) })} />
         ))}
@@ -369,10 +386,11 @@ function FilterSheet({ filters, signedIn, resultCount, saveName, setSaveName, on
         ))}
       </Section>
       <Section title={t("probability")}>
-        <label className="block text-xs text-secondary">
-          {Math.round((filters.probMin ?? 0) * 100)}–{Math.round((filters.probMax ?? 1) * 100)}%
-          <input type="range" min={0} max={100} value={Math.round((filters.probMin ?? 0) * 100)} onChange={(event) => onChange({ ...filters, probMin: Number(event.target.value) / 100 })} className="mt-1 w-full" aria-label={t("probability")} />
-        </label>
+        <ProbRange
+          min={Math.round((filters.probMin ?? 0) * 100)}
+          max={Math.round((filters.probMax ?? 1) * 100)}
+          onChange={(min, max) => onChange({ ...filters, probMin: min <= 0 ? undefined : min / 100, probMax: max >= 100 ? undefined : max / 100 })}
+        />
       </Section>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <NumberField label={t("volumeMin")} value={filters.volumeMin} onChange={(volumeMin) => onChange({ ...filters, volumeMin })} />
@@ -387,17 +405,20 @@ function FilterSheet({ filters, signedIn, resultCount, saveName, setSaveName, on
           <Toggle key={id} on={filters.mine.includes(id)} label={t(key)} onClick={() => onChange({ ...filters, mine: toggleList(filters.mine, id) })} />
         ))}
       </Section>
-      {signedIn && (
-        <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); onSave(); }}>
-          <input value={saveName} onChange={(event) => setSaveName(event.target.value)} placeholder={t("saveThis")} className="field h-9" aria-label={t("saveThis")} data-testid="feed-save-name" />
-          <button type="submit" className="text-sm text-ink underline">{t("saveThis")}</button>
-        </form>
-      )}
       </div>
-      <div className="border-t border-line p-3 sm:hidden">
-        <button type="button" className="btn-primary h-11 w-full" onClick={onClose} data-testid="show-results">
-          {t("showResults")} · {resultCount}
-        </button>
+      <div className="shrink-0 space-y-2 border-t border-line bg-card p-3">
+        {signedIn && (
+          <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); onSave(); }}>
+            <input value={saveName} onChange={(event) => setSaveName(event.target.value)} placeholder={t("saveThis")} className="field h-9 min-w-0 flex-1" aria-label={t("saveThis")} data-testid="feed-save-name" />
+            <button type="submit" className="shrink-0 whitespace-nowrap text-sm text-ink underline decoration-line underline-offset-2">{t("saveThis")}</button>
+          </form>
+        )}
+        <div className="flex gap-2">
+          <button type="button" className="btn h-11 flex-1 border border-line bg-card text-sm text-ink" onClick={() => onChange(emptyish(filters))}>{t("reset")}</button>
+          <button type="button" className="btn-primary h-11 flex-1 text-sm" onClick={onClose} data-testid="show-results">
+            {t("showResults")} · {resultCount}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -417,6 +438,63 @@ function Toggle({ on, label, onClick }: { on: boolean; label: string; onClick: (
     <button type="button" aria-pressed={on} onClick={onClick} className={cn("rounded-full px-2.5 py-1 text-xs", on ? "bg-actionDeep text-[var(--action-ink)]" : "bg-pill text-secondary")}>
       {label}
     </button>
+  );
+}
+
+function ProbRange({ min, max, onChange }: { min: number; max: number; onChange: (min: number, max: number) => void }) {
+  const { t } = useI18n();
+  const [live, setLive] = useState({ min, max });
+  const timer = useRef<number | null>(null);
+  useEffect(() => {
+    if (timer.current) return;
+    setLive({ min, max });
+  }, [min, max]);
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+  function commit(nextMin: number, nextMax: number) {
+    setLive({ min: nextMin, max: nextMax });
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      onChange(nextMin, nextMax);
+    }, 80);
+  }
+  return (
+    <div className="w-full">
+      <div className="flex justify-between text-xs text-ink">
+        <span>{live.min}%</span>
+        <span>{live.max}%</span>
+      </div>
+      <div className="range-dual relative mt-2 h-6">
+        <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line" />
+        <div className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-action" style={{ left: `${live.min}%`, width: `${Math.max(0, live.max - live.min)}%` }} />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={live.min}
+          aria-label={t("probMin")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={live.min}
+          aria-valuetext={`${live.min}%`}
+          onChange={(event) => commit(Math.min(Number(event.target.value), live.max), live.max)}
+        />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={live.max}
+          aria-label={t("probMax")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={live.max}
+          aria-valuetext={`${live.max}%`}
+          onChange={(event) => commit(live.min, Math.max(Number(event.target.value), live.min))}
+        />
+      </div>
+    </div>
   );
 }
 

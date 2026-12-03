@@ -67,6 +67,8 @@ The layout stays the Round 7 desk.
 
 The feed search is one command bar. Typed tokens (`topic:ai`, `status:open`, `type:numeric`, `creator:@name`, `closes:<30d`, `vol:>1000`, `prob:>60`) become removable chips. Suggestions group markets, topics, people, and comments. A single row holds the sort, a Filters sheet (status, type, topics including Culture, closing window, probability, volume, liquidity, creator, and my activity), and a list / grid / compact toggle. Active filters and the result count live in the URL. An empty result names the filter that would bring markets back. `/` focuses the field. On the home page, Cmd/Ctrl+K focuses it too. `/api/search` and `/api/v0/markets` understand the same params. The parser is `src/lib/search-query.ts`.
 
+The filter sheet’s section titles are Status and Type, each with an explicit All. On a wide screen the sheet hangs from the Filters button, scrolls inside a max height, and keeps Reset, Save, and Show results in a sticky footer. On a phone it is a bottom sheet with a handle, a scrolling body, and that same footer above the tab bar. Probability is a two-handle range with live minimum and maximum labels. The suggestion list stacks above the sort row, with its own shadow, and closes on Escape or an outside click.
+
 ## Known gaps
 
 See `docs/ROADMAP.md`. The important ones: open moderation, browser-only language, and a seed that does not update an existing database.
