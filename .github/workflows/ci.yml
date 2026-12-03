@@ -21,4 +21,12 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npx prisma db push --skip-generate
+      - run: npm run check:integrity
       - run: npm run build
+      - run: npx playwright install chromium
+      - name: smoke
+        run: |
+          npm start &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000 && break; sleep 2; done
+          TPG_BASE=http://127.0.0.1:3000 node e2e/smoke.mjs

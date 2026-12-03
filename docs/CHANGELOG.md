@@ -50,6 +50,19 @@ Organization on the same layout.
 - New topic **Culture** (`culture`). Blurb: "Film, music, games, and the stories everyone talks about." Simplified Chinese: 文娱. Seeded markets: Best Picture studio (`oscars-picture-2027`), top-film gross (`top-film-gross-2027`), GTA VI on sale (`gta-vi-october-2027`), and a Netflix global-chart question (`netflix-global-h1-2027`). All four close in 2027 and have price history.
 - `docs/` and `AGENTS.md` describe the repo for the next agent. Docs are updated in the same round as the code.
 
+## Round 10
+
+The layout stays the Round 7 desk.
+
+- A market past its close shows “Closed, awaiting resolution” and rejects new trades, limits, and subsidies. The creator can still settle it YES, NO, partial (a probability), or N/A / cancel.
+- For 48 hours after a resolution, another trader can post a dispute. It stays on the market and notifies the creator.
+- Replies stay one level deep. `@name` mentions notify that person. Comments render the same sanitized markdown as the criteria (bold, italic, links).
+- Portfolio “Sell” quotes the payout and the price impact, then asks for confirmation.
+- The feed loads eight markets at a time, with Load more. Compact density is stored on the user. Sort includes Newly resolved. Closing soon was already there.
+- The trade ticket labels the probability move as price impact. Each market has an Open Graph image at `/market/[slug]/opengraph-image`.
+- A first-run welcome sheet explains play money, trading, and the shortcuts. Dismissing it is remembered in the browser.
+- `npm run check:integrity` checks balances, pool bounds, answer probabilities, and trade ranges. CI runs it. `e2e/smoke.mjs` signs in, trades, creates, comments, and resolves.
+
 ## Known gaps
 
 See `docs/ROADMAP.md`. The important ones: open moderation, browser-only language, and a seed that does not update an existing database.

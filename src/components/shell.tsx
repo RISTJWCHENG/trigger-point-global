@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Avatar } from "./avatar";
 import { CommandPalette } from "./command-palette";
 import { KeyboardLayer } from "./keys";
+import { WelcomeSheet } from "./welcome";
 import { LangProvider, LangSwitch, useI18n } from "./lang";
 import { cn, formatTp } from "@/lib/format";
 
@@ -187,6 +188,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
         <main className="pb-20 lg:pb-10 lg:pl-[248px]">{children}</main>
         <CommandPalette />
         <KeyboardLayer />
+        <WelcomeSheet />
 
         <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-line bg-canvas lg:hidden">
           {[

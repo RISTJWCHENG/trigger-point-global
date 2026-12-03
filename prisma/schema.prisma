@@ -27,6 +27,7 @@ model User {
   notifyMoves     Boolean  @default(true)
   notifyResolutions Boolean @default(true)
   notifySocial    Boolean  @default(true)
+  feedDensity     String   @default("comfortable")
   createdAt       DateTime  @default(now())
 
   positions     Position[]
@@ -48,6 +49,7 @@ model User {
   priceAlerts   PriceAlert[]
   reports       MarketReport[]
   savedSearches SavedSearch[]
+  disputes      Dispute[]
 }
 
 model Market {
@@ -88,6 +90,7 @@ model Market {
   updates     MarketUpdate[]
   priceAlerts PriceAlert[]
   reports     MarketReport[]
+  disputes    Dispute[]
 
   @@index([topic, createdAt])
   @@index([resolvedAt])
@@ -199,6 +202,18 @@ model Comment {
   editedAt  DateTime?
   deleted   Boolean   @default(false)
   likes     CommentLike[]
+
+  @@index([marketId, createdAt])
+}
+
+model Dispute {
+  id        String   @id
+  userId    String
+  marketId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
 
   @@index([marketId, createdAt])
 }

@@ -10,6 +10,8 @@ Round 8 features (pull request #4, not yet merged) add the market brief, resolut
 
 Round 9 adds trade filters, holder and creator context, flags, create-flow drafts, portfolio export, search, notification groups, settings, shared error shapes, and the Culture topic.
 
+Round 10 adds the closed-awaiting state, a 48-hour dispute note, one-level replies with mentions, a confirmed close-position quote, feed paging and density, Open Graph images, a welcome sheet, and `npm run check:integrity`.
+
 ## Known gaps
 
 - Moderation has no roles. Any signed-in user can dismiss a flag.

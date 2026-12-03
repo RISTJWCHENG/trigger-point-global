@@ -45,7 +45,7 @@ erDiagram
 
 `id`, unique `username`, `name`, unique `email`, `passwordHash`, `balance`, `startingBalance`, `bio`, `avatarColor`, `isDemo`, `isBot`, `lastBonusAt`, `streak`, `lastStreakOn`, `questClaimedOn`, `notifyTrades`, `notifyMoves`, `notifyResolutions`, `notifySocial`, `createdAt`.
 
-Preferences default to true. `notifyMoves` covers both saved-market moves and probability alerts.
+Preferences default to true. `notifyMoves` covers both saved-market moves and probability alerts. `feedDensity` is `comfortable` or `compact`.
 
 ## Market
 
@@ -80,5 +80,7 @@ One row per user and answer (binary uses an empty `answerId`). `sharesYes`, `sha
 `MarketReport` stores `reason` (`criteria`, `duplicate`, `abuse`, `other`), `note`, and `status` (`open` or `dismissed`).
 
 `SavedSearch` stores a `label` and the query string used by `/search`.
+
+`Dispute` is a note filed during the 48 hours after `resolvedAt`. It does not reopen the market.
 
 `TopicFollow.topic` stores the topic id (`culture`), not the label.

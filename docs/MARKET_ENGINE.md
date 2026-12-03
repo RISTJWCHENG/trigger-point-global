@@ -71,6 +71,8 @@ A resting order is crossing when the outcome's price is below `limitProb` (`limi
 
 `resolutionConfidence` scores time to close, liquidity relative to volume, and the order-book spread. It returns Thin, Fair, or Deep. `marketBrief` summarizes the largest fill, the day's point move, and recent comments.
 
+`marketPhase` in `src/lib/lifecycle.ts` is `open`, `awaiting` (close time has passed and the market is not resolved), or `resolved`. `loadOpen` refuses trades in the last two. `priceImpactPoints` is `(after - before) * 100`, rounded to one decimal. `disputeWindowOpen` is true for 48 hours after `resolvedAt`.
+
 ## Files
 
 | Concern | File | Functions |

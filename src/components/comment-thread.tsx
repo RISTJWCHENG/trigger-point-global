@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Avatar } from "./avatar";
+import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
+import { parseMarkdown } from "@/lib/markdown";
 import { cn, formatDateTime } from "@/lib/format";
 import type { CommentView, MarketDetail } from "@/lib/types";
 
@@ -187,16 +189,18 @@ function CommentItem({
           </div>
         </div>
       ) : (
-        <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink">{comment.body}</p>
+        <RichText blocks={parseMarkdown(comment.body)} />
       )}
       {!gone && (
         <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-secondary">
           <button type="button" onClick={() => void like()} data-testid="comment-like" className={cn("hover:text-ink", liked && "text-ink")}>
             {liked ? "Liked" : "Like"} · {likes}
           </button>
-          <button type="button" onClick={() => onReply(comment.id, comment.user.username)} className="hover:text-ink">
-            Reply
-          </button>
+          {!nested && (
+            <button type="button" onClick={() => onReply(comment.id, comment.user.username)} className="hover:text-ink">
+              Reply
+            </button>
+          )}
           {comment.mine && (
             <>
               <button type="button" data-testid="comment-edit-open" onClick={() => setEditing(true)} className="hover:text-ink">

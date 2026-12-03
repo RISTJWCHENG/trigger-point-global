@@ -9,23 +9,44 @@ function check(name, ok) {
   if (!ok) failures.push(name);
 }
 
+async function dismissWelcome() {
+  const button = page.getByTestId("welcome-dismiss");
+  if (await button.isVisible().catch(() => false)) await button.click();
+}
+
 await page.goto(`${base}/signin`, { waitUntil: "networkidle" });
+await dismissWelcome();
 await page.getByTestId("demo-login").click();
 await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
-check("signed in", page.url().includes("fy=0") || !page.url().includes("/signin"));
+await dismissWelcome();
+check("signed in", !page.url().includes("/signin"));
 
-await page.goto(`${base}/?fy=0`, { waitUntil: "networkidle" });
-check("feed card", await page.getByTestId("market-card").first().isVisible());
+await page.goto(`${base}/market/gta-vi-october-2027`, { waitUntil: "networkidle" });
+await dismissWelcome();
+await page.getByTestId("bet-amount").fill("10");
+await page.getByTestId("bet-submit").click();
+await page.getByTestId("trade-note").waitFor({ timeout: 10000 });
+check("trade", (await page.getByTestId("trade-note").innerText()).includes("Filled"));
 
-await page.goto(`${base}/market/fed-cuts-june-2027`, { waitUntil: "networkidle" });
-check("trade panel", await page.getByTestId("bet-panel").isVisible());
-check("brief", await page.getByTestId("market-brief").isVisible());
+const title = `Will the smoke test ${Date.now()} stay unique through the close?`;
+await page.goto(`${base}/create`, { waitUntil: "networkidle" });
+await dismissWelcome();
+await page.getByTestId("create-question").fill(title);
+await page.getByTestId("create-description").fill("Resolves YES if this automated smoke market is settled by its creator. The source is this test.");
+await page.getByTestId("create-submit").click();
+await page.waitForURL(/\/market\//);
+check("created", page.url().includes("/market/"));
 
-await page.goto(`${base}/topics`, { waitUntil: "networkidle" });
-check("culture card", (await page.getByRole("heading", { name: "Culture" }).count()) > 0);
+await page.getByTestId("comment-body").fill("Smoke note with **bold** and @elena.");
+await page.getByTestId("comment-submit").click();
+await page.getByText("Smoke note").waitFor();
+check("comment", await page.getByText("Smoke note").isVisible());
 
-await page.goto(`${base}/topics/culture`, { waitUntil: "networkidle" });
-check("culture market", (await page.getByTestId("market-card").count()) >= 3);
+await page.getByTestId("resolve-open").click();
+await page.getByTestId("resolve-yes").click();
+await page.getByTestId("resolve-confirm").click();
+await page.getByRole("heading", { name: "Resolved YES" }).waitFor({ timeout: 10000 });
+check("resolved", await page.getByRole("heading", { name: "Resolved YES" }).isVisible());
 
 await browser.close();
 if (failures.length) {

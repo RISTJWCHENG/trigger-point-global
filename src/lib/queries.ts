@@ -155,7 +155,7 @@ export async function getFeed(filters: {
     if (filters.type === "multiple" && market.type !== "MULTIPLE") return false;
     if (filters.type === "poll" && market.type !== "POLL") return false;
     if (filters.type === "numeric" && market.type !== "NUMERIC") return false;
-    if (filters.sort === "resolved" && !market.resolution) return false;
+    if ((filters.sort === "resolved" || filters.sort === "fresh") && !market.resolution) return false;
     if (filters.status === "open" && market.resolution) return false;
     if (filters.status === "resolved" && !market.resolution) return false;
     if (filters.closing === "7d" || filters.closing === "30d") {
@@ -195,7 +195,7 @@ export async function getFeed(filters: {
       if (!!a.resolution !== !!b.resolution) return a.resolution ? 1 : -1;
       return a.closeAt.getTime() - b.closeAt.getTime();
     }
-    if (sort === "resolved") return (b.resolvedAt?.getTime() ?? 0) - (a.resolvedAt?.getTime() ?? 0);
+    if (sort === "resolved" || sort === "fresh") return (b.resolvedAt?.getTime() ?? 0) - (a.resolvedAt?.getTime() ?? 0);
     if (!!a.resolution !== !!b.resolution) return a.resolution ? 1 : -1;
     return score(b) - score(a);
   });
@@ -259,6 +259,7 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
       bookmarks: { where: { userId: viewerId ?? "__none__" }, select: { userId: true } },
       pollVotes: { select: { userId: true, answerId: true } },
       updates: { orderBy: { createdAt: "desc" } },
+      disputes: { include: { user: { select: creatorSelect } }, orderBy: { createdAt: "desc" } },
     },
   });
   if (!market) return null;
@@ -404,6 +405,12 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
     ),
     myVote: market.pollVotes.find((vote) => vote.userId === viewerId)?.answerId ?? null,
     creatorRecord,
+    disputes: market.disputes.map((dispute) => ({
+      id: dispute.id,
+      body: dispute.body,
+      createdAt: dispute.createdAt.toISOString(),
+      user: dispute.user,
+    })),
   };
 }
 
