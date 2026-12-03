@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { saveAccountPref } from "@/lib/client";
 import { copy, type CopyKey, type Lang } from "@/lib/i18n";
 
 const LangContext = createContext<{ lang: Lang; t: (key: CopyKey) => string; setLang: (lang: Lang) => void }>({
@@ -13,17 +14,23 @@ export function useI18n() {
   return useContext(LangContext);
 }
 
-export function LangProvider({ children }: { children: React.ReactNode }) {
+export function LangProvider({ children, accountLang, signedIn = false }: { children: React.ReactNode; accountLang?: string; signedIn?: boolean }) {
   const [lang, setLangState] = useState<Lang>("en");
   useEffect(() => {
-    const stored = document.documentElement.dataset.lang;
-    if (stored === "zh" || stored === "en") setLangState(stored);
-  }, []);
+    const fromAccount = accountLang === "zh" || accountLang === "en" ? accountLang : null;
+    const stored = fromAccount ?? document.documentElement.dataset.lang;
+    const next: Lang = stored === "zh" ? "zh" : "en";
+    document.documentElement.lang = next === "zh" ? "zh-Hans" : "en";
+    document.documentElement.dataset.lang = next;
+    if (fromAccount) localStorage.setItem("tpg-lang", next);
+    setLangState(next);
+  }, [accountLang]);
   function setLang(next: Lang) {
     document.documentElement.lang = next === "zh" ? "zh-Hans" : "en";
     document.documentElement.dataset.lang = next;
     localStorage.setItem("tpg-lang", next);
     setLangState(next);
+    if (signedIn) saveAccountPref({ lang: next });
   }
   return <LangContext.Provider value={{ lang, t: (key) => copy[lang][key], setLang }}>{children}</LangContext.Provider>;
 }

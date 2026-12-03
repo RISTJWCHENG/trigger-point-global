@@ -42,9 +42,7 @@ prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
 
 ## Limit orders
 
-Binary only. `src/lib/limits.ts`.
-
-A resting order is crossing when the outcome's price is below `limitProb` (`limitIsCrossing`). `stakeWithinLimit` finds the largest stake that does not push the price through the limit. `fillLimitOrders` runs after a market trade in `placeBet` and `sellShares`. Cancelling refunds the remaining stake (`cancelLimitOrder`).
+`src/lib/limits.ts`. Binary orders use `fillLimitOrders`. Multiple-choice and numeric orders use `fillAnswerLimitOrders`: each order stores an `answerId` and rests until that answer's probability is below `limitProb`. `stakeWithinAnswerLimit` sizes the fill. Polls have no limit book. Matching runs after a market trade in `placeBet` and `sellShares`, and again when the order is placed. Cancelling refunds the remaining stake (`cancelLimitOrder`).
 
 ## Liquidity
 

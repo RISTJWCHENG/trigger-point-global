@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createBinaryMarket, buy, totalWealth, type Wallet } from "./ledger";
-import { cancelLimitOrder, fillLimitOrders, limitIsCrossing, stakeWithinLimit, type LimitOrderState } from "./limits";
+import { createBinaryMarket, createMultiMarket, buy, totalWealth, type Wallet } from "./ledger";
+import { cancelLimitOrder, fillAnswerLimitOrders, fillLimitOrders, limitIsCrossing, stakeWithinLimit, type LimitOrderState } from "./limits";
 
 function wallets(balances: number[]) {
   const map = new Map<string, Wallet>();
@@ -85,5 +85,49 @@ describe("limit orders", () => {
     expect(wallet.balance).toBe(95);
     expect(order.status).toBe("CANCELLED");
     expect(cancelLimitOrder(order, wallet)).toBe(0);
+  });
+});
+
+describe("answer limit orders", () => {
+  it("fills a crossing answer limit up to its probability and leaves a cheap one resting", () => {
+    const market = createMultiMarket("m", 200, [
+      { id: "a", text: "Red" },
+      { id: "b", text: "Blue" },
+      { id: "c", text: "Green" },
+    ]);
+    const desk = wallets([1000, 1000]);
+    const before = totalWealth([...desk.values()], [market]);
+    const crossing: LimitOrderState = {
+      id: "high",
+      userId: "u0",
+      outcome: "Blue",
+      answerId: "b",
+      limitProb: 0.55,
+      remaining: 30,
+      status: "OPEN",
+      createdAt: 1,
+    };
+    const resting: LimitOrderState = {
+      id: "low",
+      userId: "u1",
+      outcome: "Blue",
+      answerId: "b",
+      limitProb: 0.2,
+      remaining: 20,
+      status: "OPEN",
+      createdAt: 2,
+    };
+    desk.get("u0")!.balance -= 30;
+    desk.get("u1")!.balance -= 20;
+    const fills = fillAnswerLimitOrders(market, desk, [crossing, resting]);
+    expect(fills.length).toBeGreaterThan(0);
+    expect(fills.every((fill) => fill.answerId === "b")).toBe(true);
+    const blue = market.answers.find((answer) => answer.id === "b")!;
+    expect(blue.probability).toBeGreaterThan(1 / 3);
+    expect(blue.probability).toBeLessThanOrEqual(0.55 + 0.02);
+    expect(resting.status).toBe("OPEN");
+    expect(resting.remaining).toBe(20);
+    const escrow = (crossing.status === "OPEN" ? crossing.remaining : 0) + resting.remaining;
+    expect(totalWealth([...desk.values()], [market]) + escrow).toBeCloseTo(before, 3);
   });
 });

@@ -81,7 +81,7 @@ export function SettingsForm({
         <p className="mt-1 text-sm text-secondary">Stored on this browser.</p>
         <div className="mt-3 max-w-xs">
           <LangSwitch />
-          <ThemeSwitch />
+          <ThemeSwitch signedIn />
         </div>
       </section>
       <section className="surface p-4">

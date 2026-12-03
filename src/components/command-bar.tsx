@@ -355,10 +355,12 @@ function FilterSheet({ filters, signedIn, resultCount, saveName, setSaveName, on
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
   return (
-    <div className="fixed inset-x-0 bottom-16 z-50 flex max-h-[calc(100vh-8.5rem)] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(36rem,calc(100vh-8rem))] sm:w-[380px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-label={t("filters")}>
-      <div className="flex justify-center pt-2 sm:hidden" aria-hidden><div className="mt-1 h-1.5 w-10 rounded-full bg-muted" /></div>
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-      <h2 className="text-sm font-medium text-ink">{t("filters")}</h2>
+    <div className="fixed inset-x-0 bottom-16 z-50 flex max-h-[calc(100dvh-8.5rem)] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-13rem))] sm:w-[380px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-label={t("filters")}>
+      <div className="shrink-0 px-4 pb-3 pt-3 sm:px-4 sm:pb-0 sm:pt-4">
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted sm:hidden" aria-hidden />
+        <h2 className="text-sm font-medium text-ink">{t("filters")}</h2>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 pt-1">
       <Section title={t("statusLabel")}>
         <Toggle on={filters.statuses.length === 0} label={t("all")} onClick={() => onChange({ ...filters, statuses: [] })} />
         {(["open", "closed", "resolved"] as const).map((status) => (

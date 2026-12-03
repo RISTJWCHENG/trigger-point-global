@@ -8,6 +8,7 @@ import { CommandPalette } from "./command-palette";
 import { KeyboardLayer } from "./keys";
 import { WelcomeSheet } from "./welcome";
 import { LangProvider, LangSwitch, useI18n } from "./lang";
+import { saveAccountPref } from "@/lib/client";
 import { cn, formatTp } from "@/lib/format";
 
 export type ShellUser = {
@@ -17,6 +18,8 @@ export type ShellUser = {
   balance: number;
   avatarColor: string;
   unread: number;
+  lang?: string;
+  theme?: string;
 };
 
 const ToastContext = createContext<(message: string) => void>(() => {});
@@ -35,7 +38,7 @@ const links = [
 
 export function Shell({ user, children }: { user: ShellUser | null; children: React.ReactNode }) {
   return (
-    <LangProvider>
+    <LangProvider accountLang={user?.lang} signedIn={!!user}>
       <ShellBody user={user}>{children}</ShellBody>
     </LangProvider>
   );
@@ -147,7 +150,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
               API reference
             </Link>
             <LangSwitch />
-            <ThemeSwitch />
+            <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
           </div>
         </aside>
 
@@ -180,7 +183,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
           <div className="mt-2 grid grid-cols-2 gap-2">
             <LangSwitch />
             <div>
-              <ThemeSwitch />
+              <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
             </div>
           </div>
         </header>
@@ -300,12 +303,16 @@ function applyTheme(id: ThemeId) {
   localStorage.setItem("tpg-theme", id);
 }
 
-export function ThemeSwitch() {
+export function ThemeSwitch({ accountTheme, signedIn = false }: { accountTheme?: string; signedIn?: boolean }) {
   const [theme, setTheme] = useState<ThemeId>("atelier");
   useEffect(() => {
-    const current = document.documentElement.dataset.theme;
-    if (current === "stone" || current === "charcoal" || current === "atelier") setTheme(current);
-  }, []);
+    const fromAccount = accountTheme === "stone" || accountTheme === "charcoal" || accountTheme === "atelier" ? accountTheme : null;
+    const current = fromAccount ?? document.documentElement.dataset.theme;
+    if (current === "stone" || current === "charcoal" || current === "atelier") {
+      if (fromAccount) applyTheme(fromAccount);
+      setTheme(current);
+    }
+  }, [accountTheme]);
 
   return (
     <div role="radiogroup" aria-label="Theme" data-testid="theme-switcher" className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-pill p-0.5">
@@ -321,6 +328,7 @@ export function ThemeSwitch() {
             onClick={() => {
               applyTheme(item.id);
               setTheme(item.id);
+              if (signedIn) saveAccountPref({ theme: item.id });
             }}
             className={cn("rounded-md px-1 py-1 text-[11px] font-medium", on ? "bg-card text-ink shadow-card" : "text-secondary hover:text-ink")}
           >

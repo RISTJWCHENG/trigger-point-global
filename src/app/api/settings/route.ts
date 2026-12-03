@@ -17,6 +17,8 @@ export async function POST(request: Request) {
       notifyResolutions?: boolean;
       notifySocial?: boolean;
       feedDensity?: string;
+      lang?: string;
+      theme?: string;
     };
     return NextResponse.json(await updateSettings(user.id, body));
   } catch (error) {

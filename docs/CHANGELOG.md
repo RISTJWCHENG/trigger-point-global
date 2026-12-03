@@ -69,6 +69,20 @@ The feed search is one command bar. Typed tokens (`topic:ai`, `status:open`, `ty
 
 The filter sheet’s section titles are Status and Type, each with an explicit All. On a wide screen the sheet hangs from the Filters button, scrolls inside a max height, and keeps Reset, Save, and Show results in a sticky footer. On a phone it is a bottom sheet with a handle, a scrolling body, and that same footer above the tab bar. Probability is a two-handle range with live minimum and maximum labels. The suggestion list stacks above the sort row, with its own shadow, and closes on Escape or an outside click.
 
+## Round 12
+
+The phone filter sheet keeps its drag handle and title in a header, so the Status row is not covered. On a short desktop window the sheet’s max height stays inside the viewport.
+
+A signed-in language and theme are stored on the user. The next browser applies them after sign-in. Changing the switch still writes `localStorage` and also `POST /api/settings`.
+
+A flag stays open until two people who did not file it agree. The queue shows the count.
+
+Limit orders work on multiple-choice and numeric markets. The order names one answer and a maximum probability. Binary limits are unchanged. Polls still have no limit book.
+
+The share menu shows the question, topic, and probability above Copy link.
+
+On a phone, the portfolio allocation list truncates long questions, and the positions table scrolls inside its card instead of widening the page.
+
 ## Known gaps
 
-See `docs/ROADMAP.md`. The important ones: open moderation, browser-only language, and a seed that does not update an existing database.
+See `docs/ROADMAP.md`. The important ones: no resolver role beyond the two-person flag rule, and a seed that does not update an existing database.

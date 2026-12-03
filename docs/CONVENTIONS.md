@@ -46,7 +46,9 @@ Topic names are the exception. Add `topicSomething` to both languages and a line
 
 ## Tests
 
-Put pure tests next to the module (`brief.test.ts`, `topics.test.ts`). Database tests belong in `market-service.test.ts`, which resets SQLite in `/tmp`. Do not assert on colors. Assert on numbers, slugs, and error codes.
+Put pure tests next to the module (`brief.test.ts`, `limits.test.ts`). Database tests belong in `market-service.test.ts`, which resets SQLite in `/tmp`. A new server rule needs a test there before the round is done. Do not assert on colors. Assert on numbers, slugs, and error codes.
+
+Signed-in language and theme go through `updateSettings`, not a new route. The browser copy in `localStorage` is only the signed-out cache.
 
 ## Seed
 

@@ -39,6 +39,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         balance: current.balance,
         avatarColor: current.avatarColor,
         unread: current.unread,
+        lang: current.lang,
+        theme: current.theme,
       }
     : null;
 
