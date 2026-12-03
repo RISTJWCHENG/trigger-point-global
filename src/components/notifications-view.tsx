@@ -10,8 +10,8 @@ import type { NotificationView } from "@/lib/types";
 const GROUPS = [
   { id: "trades", label: "Trades", types: ["TRADE"] },
   { id: "moves", label: "Moves", types: ["MOVE", "ALERT"] },
-  { id: "resolutions", label: "Resolutions", types: ["RESOLUTION"] },
-  { id: "other", label: "Other", types: ["REPLY", "TIP", "BONUS"] },
+  { id: "resolutions", label: "Resolutions", types: ["RESOLUTION", "DISPUTE"] },
+  { id: "other", label: "Other", types: ["REPLY", "TIP", "BONUS", "MENTION"] },
 ] as const;
 
 export function NotificationsView({ items }: { items: NotificationView[] }) {

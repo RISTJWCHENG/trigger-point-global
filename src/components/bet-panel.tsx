@@ -9,6 +9,7 @@ import { buyBinary, buyMulti, sellBinary, sellMulti } from "@/lib/cpmm";
 import { cn, formatCents, formatPercent, formatShares, formatSignedTp, formatTp, resolutionLabel } from "@/lib/format";
 import type { MarketDetail } from "@/lib/types";
 import { useI18n } from "./lang";
+import { marketPhase, priceImpactPoints } from "@/lib/lifecycle";
 
 type Preview = {
   shares: number;
@@ -37,6 +38,7 @@ export function BetPanel({
 }) {
   const router = useRouter();
   const { t } = useI18n();
+  const phase = marketPhase(market.closeAt, market.resolution);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
   const [outcome, setOutcome] = useState<"YES" | "NO">("YES");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
@@ -180,6 +182,14 @@ export function BetPanel({
     }
   }
 
+  if (phase === "awaiting") {
+    return (
+      <section className="surface feature p-4" data-testid="bet-panel">
+        <h2 className="text-sm font-medium text-ink">Closed, awaiting resolution</h2>
+        <p className="mt-2 text-sm leading-relaxed text-secondary">Trading stopped at the close. The creator still has to settle the market.</p>
+      </section>
+    );
+  }
   if (blocked) {
     return (
       <section className="surface feature p-4" data-testid="bet-blocked">
@@ -363,6 +373,7 @@ export function BetPanel({
             label="Probability"
             value={`${formatPercent(preview.before, 1)} → ${formatPercent(preview.after, 1)}`}
           />
+          <Line label="Price impact" value={`${priceImpactPoints(preview.before, preview.after) > 0 ? "+" : ""}${priceImpactPoints(preview.before, preview.after)} pts`} />
           {side === "BUY" ? (
             <>
               <Line label={payoutLabel} value={`${formatTp(preview.payout)} TP`} />

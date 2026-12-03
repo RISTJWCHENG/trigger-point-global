@@ -365,3 +365,12 @@ input[type="range"] {
 [data-theme="charcoal"] .btn-primary:hover {
   background-color: #4a5666;
 }
+
+[data-density="compact"] [data-testid="market-card"] {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+[data-density="compact"] [data-testid="market-card"] .figure {
+  font-size: 22px;
+}

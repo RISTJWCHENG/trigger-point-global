@@ -11,6 +11,7 @@ import { RichText } from "./rich-text";
 import { parseMarkdown } from "@/lib/markdown";
 import { embedSnippet } from "@/lib/related";
 import { marketBrief, resolutionConfidence, type MarketBrief } from "@/lib/brief";
+import { disputeWindowOpen, marketPhase, priceImpactPoints } from "@/lib/lifecycle";
 import { useI18n } from "./lang";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
@@ -30,6 +31,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
   const headline = market.type !== "BINARY" && leader ? leader.probability : market.probability;
   const headlineLabel = market.type !== "BINARY" && leader ? leader.text : "chance";
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
+  const phase = marketPhase(market.closeAt, market.resolution);
   const canResolve = Boolean(user && user.id === market.creatorId && !market.resolution);
   const blocked = Boolean(user && market.creatorBlocked && user.id === market.creatorId);
   const [subsidyOpen, setSubsidyOpen] = useState(false);
@@ -69,7 +71,13 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             </button>
           )}
           {resolved && <span className="rounded-full bg-pill px-2.5 py-0.5 text-xs font-medium text-ink">{resolved}</span>}
+        {phase === "resolved" && disputeWindowOpen(market.resolvedAt) && user && user.id !== market.creatorId && <DisputeBox slug={market.slug} />}
         </div>
+        {phase === "awaiting" && (
+          <p className="mt-3 rounded-xl border border-line bg-pill px-3 py-2 text-sm text-ink" data-testid="awaiting-resolution">
+            Closed, awaiting resolution.
+          </p>
+        )}
         <Actions market={market} user={user} canResolve={canResolve} />
         {market.type !== "POLL" && (
           <div className="surface mt-5 p-4">
@@ -174,6 +182,36 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
       )}
       {subsidyOpen && <SubsidyModal slug={market.slug} balance={user?.balance ?? 0} onClose={() => setSubsidyOpen(false)} />}
     </div>
+  );
+}
+
+function DisputeBox({ slug }: { slug: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [body, setBody] = useState("");
+  return (
+    <form
+      className="mt-3"
+      data-testid="dispute-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void postJson(`/api/markets/${slug}/dispute`, { body })
+          .then(() => {
+            toast("Dispute posted");
+            setBody("");
+            router.refresh();
+          })
+          .catch((error: unknown) => toast(error instanceof Error ? error.message : "Could not post the dispute"));
+      }}
+    >
+      <label className="block text-sm text-secondary">
+        Dispute this resolution
+        <textarea value={body} onChange={(event) => setBody(event.target.value)} className="field mt-1 min-h-20" placeholder="What should the creator reconsider?" data-testid="dispute-body" />
+      </label>
+      <button type="submit" className="btn mt-2 h-9 border border-line bg-card px-3 text-sm text-ink hover:bg-pill">
+        Post dispute
+      </button>
+    </form>
   );
 }
 
@@ -668,8 +706,8 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
   const binaryChoices = [
     { id: "YES", label: "YES" },
     { id: "NO", label: "NO" },
-    { id: "MKT", label: "Percentage" },
-    { id: "CANCEL", label: "N/A cancel" },
+    { id: "MKT", label: "Partial (probability)" },
+    { id: "CANCEL", label: "N/A / cancel" },
   ];
 
   return (
@@ -896,7 +934,19 @@ function HolderColumn({ title, rows, tone }: { title: string; rows: MarketDetail
 function About({ market }: { market: MarketDetail }) {
   return (
     <div className="max-w-2xl" data-testid="about-panel">
-      <h3 className="text-sm font-medium text-ink">Creator record</h3>
+      {market.disputes.length > 0 && (
+        <>
+          <h3 className="text-sm font-medium text-ink">Disputes</h3>
+          <ul className="mt-2 space-y-2 text-sm text-secondary">
+            {market.disputes.map((dispute) => (
+              <li key={dispute.id}>
+                <span className="font-medium text-ink">{dispute.user.name}</span> · {dispute.body}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3 className="mt-6 text-sm font-medium text-ink">Creator record</h3>
       <p className="mt-2 text-sm text-secondary" data-testid="creator-record">
         {market.creator.name} has resolved {market.creatorRecord.resolved} of {market.creatorRecord.created} markets.
       </p>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useI18n } from "./lang";
 import { SORTS, TOPICS, TYPE_FILTERS } from "@/lib/constants";
 import { cn } from "@/lib/format";
@@ -22,6 +23,7 @@ const SORT_KEYS: Record<string, CopyKey> = {
   closing: "closing",
   volume: "volume",
   resolved: "resolved",
+  fresh: "fresh",
 };
 
 const TYPE_KEYS: Record<string, CopyKey> = {
@@ -32,9 +34,10 @@ const TYPE_KEYS: Record<string, CopyKey> = {
   numeric: "numeric",
 };
 
-export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: boolean }) {
+export function FeedHeader({ query, signedIn, density }: { query: FeedQuery; signedIn: boolean; density?: "compact" | "comfortable" }) {
   const router = useRouter();
   const { t } = useI18n();
+  const [dense, setDense] = useState(density === "compact");
 
   function href(patch: Partial<FeedQuery>) {
     const next = { ...query, ...patch };
@@ -128,6 +131,20 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
           options={TYPE_FILTERS.map((item) => ({ value: item.id, label: t(TYPE_KEYS[item.id] ?? "allTypes") }))}
           onChange={(type) => router.push(href({ type }))}
         />
+        <button
+          type="button"
+          className="text-xs text-secondary hover:text-ink"
+          data-testid="density-toggle"
+          onClick={() => {
+            const next = dense ? "comfortable" : "compact";
+            setDense(!dense);
+            document.documentElement.dataset.density = next;
+            localStorage.setItem("tpg-density", next);
+            if (signedIn) void fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ feedDensity: next }) });
+          }}
+        >
+          {dense ? "Comfortable" : "Compact"}
+        </button>
       </div>
     </div>
   );

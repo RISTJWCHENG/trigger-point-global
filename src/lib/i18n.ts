@@ -63,6 +63,7 @@ export const copy = {
     topicScience: "Science",
     topicSports: "Sports",
     topicCulture: "Culture",
+    fresh: "Newly resolved",
   },
   zh: {
     home: "首页",
@@ -126,6 +127,7 @@ export const copy = {
     topicScience: "科学",
     topicSports: "体育",
     topicCulture: "文娱",
+    fresh: "新结算",
   },
 } as const;
 

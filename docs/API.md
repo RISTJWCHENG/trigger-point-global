@@ -34,6 +34,8 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 | POST | `/api/markets/[slug]/comments` | yes | `{ body, parentId? }`. |
 | POST | `/api/markets/[slug]/vote` | yes | Poll. `{ answerId }`. |
 | POST | `/api/markets/[slug]/alert` | yes | `{ threshold, direction }` with threshold between 0.02 and 0.98. Limit 20/min. |
+| POST | `/api/markets/[slug]/quote` | yes | `{ shares, outcome?, answerId? }`. Returns `{ proceeds, before, after, impact }` without writing a trade. |
+| POST | `/api/markets/[slug]/dispute` | yes | `{ body }`. Only during the 48-hour window, and not by the creator. Notifies the creator. |
 | POST | `/api/markets/[slug]/report` | yes | `{ reason, note }`. Reason is `criteria`, `duplicate`, `abuse`, or `other`. Limit 10/min. One open flag per user per market. |
 | POST | `/api/orders/[id]/cancel` | yes | Refunds a resting limit. |
 | POST | `/api/comments/[id]` | author | Edit or delete. |
@@ -47,7 +49,7 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 | GET | `/api/search/save` | yes | The caller's saved searches. |
 | POST | `/api/search/save` | yes | `{ label, query }`. At most 12. |
 | POST | `/api/notifications/read` | yes | `{ id? }`. Omitting `id` marks every notification read. |
-| POST | `/api/settings` | yes | `{ name?, bio?, avatarColor?, notifyTrades?, notifyMoves?, notifyResolutions?, notifySocial? }`. |
+| POST | `/api/settings` | yes | `{ name?, bio?, avatarColor?, notifyTrades?, notifyMoves?, notifyResolutions?, notifySocial?, feedDensity? }`. `feedDensity` is `compact` or `comfortable`. |
 | POST | `/api/moderation/[id]` | yes | Dismisses an open report. Any signed-in user may do this. |
 | POST | `/api/bonus` | yes | Daily grant. |
 | POST | `/api/quests` | yes | Streak claim, 5 TP. |

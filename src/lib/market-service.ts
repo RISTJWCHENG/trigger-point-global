@@ -20,6 +20,7 @@ import { tallyPoll } from "./polls";
 import { alertCrossed } from "./brief";
 import { nextStreak, shouldAlertSaver, utcDay } from "./desk";
 import { wantsNotification } from "./errors";
+import { disputeWindowOpen, marketPhase } from "./lifecycle";
 
 type Tx = Prisma.TransactionClient;
 
@@ -255,6 +256,10 @@ async function loadOpen(tx: Tx, slug: string) {
     include: { answers: true, positions: true },
   });
   if (!dbMarket) throw new TradeError("Market not found", 404);
+  if (dbMarket.resolution) throw new TradeError("This market is already resolved");
+  if (marketPhase(dbMarket.closeAt, dbMarket.resolution) === "awaiting") {
+    throw new TradeError("This market is closed and awaiting resolution");
+  }
   return dbMarket;
 }
 
@@ -588,6 +593,7 @@ export async function postComment(userId: string, slug: string, body: string, pa
   if (parentId) {
     const parent = await prisma.comment.findUnique({ where: { id: parentId } });
     if (!parent || parent.marketId !== market.id) throw new TradeError("That comment is no longer available");
+    if (parent.parentId) throw new TradeError("Replies stay one level deep");
     parentAuthor = parent.userId;
   }
   const comment = await prisma.comment.create({
@@ -606,6 +612,28 @@ export async function postComment(userId: string, slug: string, body: string, pa
         createdAt: new Date(),
       },
     });
+  }
+  const mentioned = [...new Set([...text.matchAll(/@([a-z0-9_]{2,20})/gi)].map((match) => match[1].toLowerCase()))];
+  if (mentioned.length) {
+    const people = await prisma.user.findMany({
+      where: { username: { in: mentioned } },
+      select: { id: true, username: true },
+    });
+    const author = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    for (const person of people) {
+      if (person.id === userId || person.id === parentAuthor) continue;
+      await pushNote(prisma, {
+        data: {
+          id: uid("ntf"),
+          userId: person.id,
+          type: "MENTION",
+          title: "Mentioned you",
+          body: `${author?.name ?? "Someone"} mentioned you on “${market.question}”.`,
+          href: `/market/${market.slug}`,
+          createdAt: new Date(),
+        },
+      });
+    }
   }
   return { id: comment.id };
 }
@@ -1006,6 +1034,51 @@ export async function createPriceAlert(userId: string, slug: string, threshold: 
 
 const REPORT_REASONS = new Set(["criteria", "duplicate", "abuse", "other"]);
 
+export async function quoteClose(
+  userId: string,
+  slug: string,
+  input: { shares: number; outcome?: "YES" | "NO"; answerId?: string },
+) {
+  const dbMarket = await prisma.market.findUnique({ where: { slug }, include: { answers: true, positions: true } });
+  if (!dbMarket) throw new TradeError("Market not found", 404);
+  if (marketPhase(dbMarket.closeAt, dbMarket.resolution) !== "open") throw new TradeError("This market is not open");
+  const market = toLedger(dbMarket);
+  const before = market.probability;
+  const wallet: Wallet = { id: userId, balance: 1_000_000 };
+  const fill = sell(structuredClone(market), wallet, input);
+  return {
+    proceeds: fill.amount,
+    before,
+    after: fill.probAfter,
+    impact: Math.round((fill.probAfter - before) * 1000) / 10,
+  };
+}
+
+export async function fileDispute(userId: string, slug: string, body: string) {
+  const text = body.trim();
+  if (text.length < 8 || text.length > 500) throw new TradeError("A dispute needs 8 to 500 characters");
+  const market = await prisma.market.findUnique({
+    where: { slug },
+    select: { id: true, slug: true, question: true, resolution: true, resolvedAt: true, creatorId: true },
+  });
+  if (!market) throw new TradeError("Market not found", 404);
+  if (!market.resolution || !disputeWindowOpen(market.resolvedAt)) throw new TradeError("The dispute window is closed");
+  if (market.creatorId === userId) throw new TradeError("The creator resolves the market. A dispute comes from someone else.");
+  await prisma.dispute.create({ data: { id: uid("dsp"), userId, marketId: market.id, body: text } });
+  await pushNote(prisma, {
+    data: {
+      id: uid("ntf"),
+      userId: market.creatorId,
+      type: "DISPUTE",
+      title: "Resolution disputed",
+      body: text,
+      href: `/market/${market.slug}`,
+      createdAt: new Date(),
+    },
+  });
+  return { ok: true };
+}
+
 export async function reportMarket(userId: string, slug: string, reason: string, note: string) {
   if (!REPORT_REASONS.has(reason)) throw new TradeError("Choose a reason");
   const market = await prisma.market.findUnique({ where: { slug }, select: { id: true } });
@@ -1063,6 +1136,7 @@ export async function updateSettings(
     notifyMoves?: boolean;
     notifyResolutions?: boolean;
     notifySocial?: boolean;
+    feedDensity?: string;
   },
 ) {
   const data: {
@@ -1073,6 +1147,7 @@ export async function updateSettings(
     notifyMoves?: boolean;
     notifyResolutions?: boolean;
     notifySocial?: boolean;
+    feedDensity?: string;
   } = {};
   if (input.name !== undefined) {
     const name = input.name.trim();
@@ -1087,6 +1162,7 @@ export async function updateSettings(
     if (!AVATAR_COLORS.includes(input.avatarColor)) throw new TradeError("Choose one of the avatar colors");
     data.avatarColor = input.avatarColor;
   }
+  if (input.feedDensity === "compact" || input.feedDensity === "comfortable") data.feedDensity = input.feedDensity;
   for (const key of ["notifyTrades", "notifyMoves", "notifyResolutions", "notifySocial"] as const) {
     if (typeof input[key] === "boolean") data[key] = input[key];
   }

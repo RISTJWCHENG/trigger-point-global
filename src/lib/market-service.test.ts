@@ -10,6 +10,7 @@ async function reset() {
   await prisma.topicFollow.deleteMany();
   await prisma.priceAlert.deleteMany();
   await prisma.marketReport.deleteMany();
+  await prisma.dispute.deleteMany();
   await prisma.savedSearch.deleteMany();
   await prisma.marketUpdate.deleteMany();
   await prisma.limitOrder.deleteMany();

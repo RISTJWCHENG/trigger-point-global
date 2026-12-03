@@ -277,6 +277,20 @@ function Positions({ data }: { data: PortfolioData }) {
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
   const [filter, setFilter] = useState<"open" | "settled" | "all">("all");
+  const [confirm, setConfirm] = useState<{ row: PortfolioData["positions"][number]; proceeds: number; impact: number } | null>(null);
+
+  async function previewSell(row: PortfolioData["positions"][number]) {
+    try {
+      const quote = await postJson<{ proceeds: number; impact: number }>(`/api/markets/${row.slug}/quote`, {
+        shares: row.shares,
+        outcome: row.outcome ?? undefined,
+        answerId: row.answerId || undefined,
+      });
+      setConfirm({ row, proceeds: quote.proceeds, impact: quote.impact });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not quote the sale");
+    }
+  }
 
   async function sell(row: PortfolioData["positions"][number]) {
     setPending(`${row.slug}-${row.side}`);
@@ -287,6 +301,7 @@ function Positions({ data }: { data: PortfolioData }) {
         answerId: row.answerId || undefined,
       });
       toast(`Sold for ${formatTp(result.amount)} TP`);
+      setConfirm(null);
       router.refresh();
     } catch (error) {
       toast(error instanceof Error ? error.message : "Sale failed");
@@ -387,11 +402,19 @@ function Positions({ data }: { data: PortfolioData }) {
                         type="button"
                         data-testid={`quick-sell-${row.slug}`}
                         disabled={pending === `${row.slug}-${row.side}`}
-                        onClick={() => void sell(row)}
+                        onClick={() => void previewSell(row)}
                         className="btn h-8 border border-line bg-card px-3 text-xs hover:bg-pill"
                       >
                         Sell
                       </button>
+                      {confirm?.row.slug === row.slug && confirm.row.side === row.side && (
+                        <div className="mt-2 text-right text-xs text-secondary" data-testid="sell-confirm">
+                          <p>Payout {formatTp(confirm.proceeds)} TP · price impact {confirm.impact > 0 ? "+" : ""}{confirm.impact} pts</p>
+                          <button type="button" className="mt-1 text-ink underline" onClick={() => void sell(row)} disabled={pending === `${row.slug}-${row.side}`}>
+                            Confirm close
+                          </button>
+                        </div>
+                      )}
                     </td>
                   )}
                 </tr>

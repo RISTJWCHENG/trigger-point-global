@@ -11,9 +11,10 @@ npm run typecheck   # tsc --noEmit
 npm run build       # prisma generate and next build
 npm run dev         # db push, seed if empty, next dev
 npm run seed        # db push, then seedDatabase (no-op if markets exist)
+npm run check:integrity
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, test, and build on Node 22. It does not run the browser smoke. With the app already listening, `node e2e/smoke.mjs` signs in as demo and checks the Culture topic. Set `TPG_BASE` if the port is not 3464. Playwright must be installed (`npx playwright install chromium` once).
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test, the integrity check, the production build, and `e2e/smoke.mjs` on Node 22. Locally, with the app listening, `TPG_BASE=http://127.0.0.1:3464 node e2e/smoke.mjs`. Install the browser once with `npx playwright install chromium`.
 
 To reseed, stop the app, delete `prisma/dev.db`, and run `npm run seed`.
 

@@ -31,6 +31,6 @@ export function wantsNotification(
 ) {
   if (type === "TRADE") return prefs.notifyTrades;
   if (type === "MOVE" || type === "ALERT") return prefs.notifyMoves;
-  if (type === "RESOLUTION") return prefs.notifyResolutions;
+  if (type === "RESOLUTION" || type === "DISPUTE") return prefs.notifyResolutions;
   return prefs.notifySocial;
 }

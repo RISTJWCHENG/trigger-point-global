@@ -19,6 +19,7 @@ export const SORTS = [
   { id: "closing", label: "Closing Soon" },
   { id: "volume", label: "High Volume" },
   { id: "resolved", label: "Resolved" },
+  { id: "fresh", label: "Newly resolved" },
 ] as const;
 
 export const TYPE_FILTERS = [

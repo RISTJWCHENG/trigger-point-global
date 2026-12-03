@@ -44,4 +44,6 @@ Settings also edits display name, bio, and avatar color, and exposes the same la
 
 ## Reliability
 
-`src/app/error.tsx` and `src/app/not-found.tsx` are the shared boundaries. `errorPayload` makes every API error `{ error, code }`. `e2e/smoke.mjs` signs in as demo, opens a market, and checks Culture on `/topics`. It is not part of `npm test`.
+`src/app/error.tsx` and `src/app/not-found.tsx` are the shared boundaries. `errorPayload` makes every API error `{ error, code }`. `e2e/smoke.mjs` signs in, buys, creates, comments, and resolves. `npm run check:integrity` checks balances, pools, and probabilities. Neither replaces `npm test`.
+
+A market past its close shows “Closed, awaiting resolution” (`marketPhase` in `src/lib/lifecycle.ts`). The resolve dialog offers YES, NO, a partial probability, and N/A / cancel. Disputes post to `/api/markets/[slug]/dispute` for 48 hours. The feed Load more link raises the `more` query. Compact density is `User.feedDensity`. The trade ticket labels price impact. `/market/[slug]/opengraph-image` draws the share card. `WelcomeSheet` remembers `localStorage["tpg-welcomed"]`.
