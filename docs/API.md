@@ -45,7 +45,7 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/search?q=` | no | Up to 6 markets and 5 users. Used by the command palette and the duplicate-title check. |
+| GET | `/api/search?q=` | no | Groups: `markets`, `users`, `topics`, `comments`. Used by the command bar, the palette, and the duplicate-title check. |
 | GET | `/api/search/save` | yes | The caller's saved searches. |
 | POST | `/api/search/save` | yes | `{ label, query }`. At most 12. |
 | POST | `/api/notifications/read` | yes | `{ id? }`. Omitting `id` marks every notification read. |
@@ -63,7 +63,7 @@ No cookie. Shapes are built in `src/lib/public-api.ts`.
 
 | Method | Path | Response |
 | --- | --- | --- |
-| GET | `/api/v0/markets` | `{ markets: PublicMarket[] }` |
+| GET | `/api/v0/markets` | `{ markets, total }`. Query params match the feed: `q`, `topic`, `topics`, `status`, `type`, `types`, `closing`, `closeBefore`, `pmin`, `pmax`, `vmin`, `lmin`, `creator`, `limit`, `offset`. |
 | GET | `/api/v0/market/[slug]` | one public market, or 404 |
 | GET | `/api/v0/user/[username]` | public profile totals |
 

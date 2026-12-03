@@ -1,4 +1,5 @@
 import { TOPICS } from "./constants";
+import { filtersFromParams, loosenFilters, marketMatches, topicLabel, type MineContext, type SearchableMarket } from "./search-query";
 import { prisma } from "./db";
 import { quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { aggregateOrderBook } from "./order-book";
@@ -125,11 +126,35 @@ export async function getFeed(filters: {
   userId?: string | null;
   status?: string;
   closing?: string;
+  params?: URLSearchParams;
+}) {
+  const result = await queryFeed(filters);
+  return result.items;
+}
+
+export async function queryFeed(filters: {
+  q?: string;
+  topic?: string;
+  sort?: string;
+  type?: string;
+  fy?: string;
+  saved?: string;
+  userId?: string | null;
+  status?: string;
+  closing?: string;
+  params?: URLSearchParams;
 }) {
   const markets = await prisma.market.findMany({ include: marketInclude });
-  const topic =
-    filters.topic && filters.topic !== "all" ? TOPICS.find((item) => item.id === filters.topic)?.label : null;
-  const q = filters.q?.trim().toLowerCase() ?? "";
+  const params = filters.params ?? new URLSearchParams();
+  if (!filters.params) {
+    if (filters.q) params.set("q", filters.q);
+    if (filters.topic) params.set("topic", filters.topic);
+    if (filters.type) params.set("type", filters.type);
+    if (filters.status) params.set("status", filters.status);
+    if (filters.closing) params.set("closing", filters.closing);
+    if (filters.saved === "1") params.set("mine", "saved");
+  }
+  const spec = filtersFromParams(params);
   let interest = new Set<string>();
   let followed = new Set<string>();
   if (filters.fy === "1" && filters.userId) {
@@ -149,35 +174,36 @@ export async function getFeed(filters: {
     followed = new Set(follows.map((follow) => follow.followingId));
   }
 
-  let rows = markets.filter((market) => {
-    if (topic && market.topic !== topic) return false;
-    if (filters.type === "binary" && market.type !== "BINARY") return false;
-    if (filters.type === "multiple" && market.type !== "MULTIPLE") return false;
-    if (filters.type === "poll" && market.type !== "POLL") return false;
-    if (filters.type === "numeric" && market.type !== "NUMERIC") return false;
-    if ((filters.sort === "resolved" || filters.sort === "fresh") && !market.resolution) return false;
-    if (filters.status === "open" && market.resolution) return false;
-    if (filters.status === "resolved" && !market.resolution) return false;
-    if (filters.closing === "7d" || filters.closing === "30d") {
-      if (market.resolution) return false;
-      const days = filters.closing === "7d" ? 7 : 30;
-      if (market.closeAt.getTime() > Date.now() + days * 86_400_000) return false;
-    }
-    if (!q) return true;
-    const answers = market.answers.map((answer) => answer.text.toLowerCase()).join(" ");
-    const haystack = `${market.question} ${market.description} ${market.creator.username} ${market.creator.name} ${answers}`.toLowerCase();
-    return haystack.includes(q);
-  });
-
-  if (filters.saved === "1") {
-    if (!filters.userId) rows = [];
-    else {
-      const marks = await prisma.bookmark.findMany({ where: { userId: filters.userId }, select: { marketId: true } });
-      const ids = new Set(marks.map((mark) => mark.marketId));
-      rows = rows.filter((market) => ids.has(market.id));
+  const mine: MineContext = {
+    saved: new Set<string>(),
+    positions: new Set<string>(),
+    created: new Set<string>(),
+    followedTopics: new Set<string>(),
+  };
+  if (filters.userId && (spec.mine.length || filters.saved === "1")) {
+    const [marks, positions, topicFollows] = await Promise.all([
+      prisma.bookmark.findMany({ where: { userId: filters.userId }, select: { marketId: true } }),
+      prisma.position.findMany({ where: { userId: filters.userId, OR: [{ shares: { gt: 0.01 } }, { sharesYes: { gt: 0.01 } }, { sharesNo: { gt: 0.01 } }] }, select: { marketId: true } }),
+      prisma.topicFollow.findMany({ where: { userId: filters.userId }, select: { topic: true } }),
+    ]);
+    mine.saved = new Set(marks.map((mark) => mark.marketId));
+    mine.positions = new Set(positions.map((position) => position.marketId));
+    mine.created = new Set(markets.filter((market) => market.creatorId === filters.userId).map((market) => market.id));
+    mine.followedTopics = new Set(topicFollows.map((row) => topicLabel(row.topic)));
+    for (const row of topicFollows) {
+      const label = TOPICS.find((topic) => topic.id === row.topic)?.label;
+      if (label) mine.followedTopics.add(label);
     }
   }
+  if (filters.saved === "1" && !spec.mine.includes("saved")) spec.mine.push("saved");
 
+  const searchable = new Map(markets.map((market) => [market.id, toSearchable(market)]));
+  let rows = markets.filter((market) => marketMatches(searchable.get(market.id)!, spec, mine));
+  if ((filters.sort === "resolved" || filters.sort === "fresh") && !spec.statuses.includes("resolved")) {
+    rows = rows.filter((market) => market.resolution);
+  }
+
+  const loosened = loosenFilters([...searchable.values()], spec, mine);
   const now = Date.now();
   const score = (market: (typeof rows)[number]) => {
     const ageHours = Math.max(1, (now - market.createdAt.getTime()) / 3_600_000);
@@ -196,11 +222,29 @@ export async function getFeed(filters: {
       return a.closeAt.getTime() - b.closeAt.getTime();
     }
     if (sort === "resolved" || sort === "fresh") return (b.resolvedAt?.getTime() ?? 0) - (a.resolvedAt?.getTime() ?? 0);
+    if (sort === "movers") return Math.abs(seriesForCard(b).change24h ?? 0) - Math.abs(seriesForCard(a).change24h ?? 0);
+    if (sort === "liquid") return b.liquidity - a.liquidity;
     if (!!a.resolution !== !!b.resolution) return a.resolution ? 1 : -1;
     return score(b) - score(a);
   });
 
-  return rows.map(toCard);
+  return { items: rows.map(toCard), total: rows.length, loosened };
+}
+
+function toSearchable(market: MarketRecord & { id: string; description: string; liquidity: number; creatorId: string; creator: { username: string; name: string } }): SearchableMarket {
+  return {
+    id: market.id,
+    topic: market.topic,
+    type: market.type,
+    probability: market.probability,
+    volume: market.volume,
+    liquidity: market.liquidity,
+    closeAt: market.closeAt.getTime(),
+    resolution: market.resolution,
+    creatorUsername: market.creator.username,
+    creatorId: market.creatorId,
+    haystack: `${market.question} ${market.description} ${market.creator.username} ${market.creator.name} ${market.answers.map((answer) => answer.text).join(" ")}`.toLowerCase(),
+  };
 }
 
 export async function getTopics(): Promise<TopicSummary[]> {

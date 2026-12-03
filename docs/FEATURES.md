@@ -4,7 +4,7 @@ Each row names the page, the component, the library function, and the test when 
 
 ## Feed and topics
 
-The home feed is `src/app/page.tsx` and `src/components/feed-header.tsx`. Filters are query params read by `getFeed` in `src/lib/queries.ts`. Topic chips link to `/topics/[slug]`.
+The home feed is `src/app/page.tsx`, `src/components/feed-header.tsx`, and `src/components/command-bar.tsx`. The command bar parses tokens in `src/lib/search-query.ts` (`parseSearchQuery`, `filtersFromParams`, `marketMatches`) and `queryFeed` applies them. Filter state is the URL. Topic chips on the feed set that URL; `/topics/[slug]` is still the topic page.
 
 Topics are `TOPICS` in `src/lib/constants.ts`. The index is `src/app/topics/page.tsx` (`getTopics`). A topic page is `src/app/topics/[slug]/page.tsx` plus `TopicFollow`. Culture (`culture`, label `Culture`, blurb "Film, music, games, and the stories everyone talks about.") is one of those cards. Chinese copy calls it 文娱 via `topicCulture` in `src/lib/i18n.ts` and `TopicName`.
 

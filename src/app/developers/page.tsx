@@ -4,7 +4,7 @@ const samples = [
   {
     method: "GET",
     path: "/api/v0/markets",
-    detail: "Newest liquid markets. Optional ?limit=20, capped at 50. Each row includes probability, pool reserves, liquidity, volume, and closeTime.",
+    detail: "Markets ordered by volume. Optional limit, offset, and the same filters as the feed (topic, status, type, closing, pmin, pmax, vmin, lmin, creator). The body is { markets, total }.",
   },
   {
     method: "GET",

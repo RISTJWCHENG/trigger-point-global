@@ -94,6 +94,9 @@ model Market {
 
   @@index([topic, createdAt])
   @@index([resolvedAt])
+  @@index([closeAt])
+  @@index([volume])
+  @@index([creatorId])
 }
 
 model Answer {

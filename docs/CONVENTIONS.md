@@ -34,6 +34,10 @@ Edit `prisma/schema.prisma`. Add the relation on both sides. Run `npx prisma gen
 
 Add the variable under `[data-theme="atelier"]`, `[data-theme="stone"]`, and `[data-theme="charcoal"]` in `src/app/globals.css`. Use it through Tailwind's existing color names (`bg-canvas`, `text-ink`). Do not introduce a new theme id unless all three existing themes stay intact.
 
+## Add a filter
+
+Add the key to `FILTER_KEYS` in `src/lib/search-query.ts`, validate it in `validate`, apply it in `applyToken`, and teach `marketMatches` what it means. Round-trip it through `filtersFromParams` and `filtersToParams` so the URL stays the source of truth. Cover a valid token, an invalid one, and a match in `search-query.test.ts`. Then add a control in `src/components/command-bar.tsx` and a string in both languages.
+
 ## Add a translation
 
 Add the same key to `copy.en` and `copy.zh` in `src/lib/i18n.ts`. `CopyKey` is derived from the English object, so the keys must match. Call `t("theKey")` from a client component under `LangProvider`.

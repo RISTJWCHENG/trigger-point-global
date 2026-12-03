@@ -12,6 +12,8 @@ Round 9 adds trade filters, holder and creator context, flags, create-flow draft
 
 Round 10 adds the closed-awaiting state, a 48-hour dispute note, one-level replies with mentions, a confirmed close-position quote, feed paging and density, Open Graph images, a welcome sheet, and `npm run check:integrity`.
 
+Round 11 replaces the feed's separate search, topic pills, and dropdowns with one command bar: typed filter tokens, a filters sheet, URL state, and grouped suggestions.
+
 ## Known gaps
 
 - Moderation has no roles. Any signed-in user can dismiss a flag.

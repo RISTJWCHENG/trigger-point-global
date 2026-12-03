@@ -63,6 +63,10 @@ The layout stays the Round 7 desk.
 - A first-run welcome sheet explains play money, trading, and the shortcuts. Dismissing it is remembered in the browser.
 - `npm run check:integrity` checks balances, pool bounds, answer probabilities, and trade ranges. CI runs it. `e2e/smoke.mjs` signs in, trades, creates, comments, and resolves.
 
+## Round 11
+
+The feed search is one command bar. Typed tokens (`topic:ai`, `status:open`, `type:numeric`, `creator:@name`, `closes:<30d`, `vol:>1000`, `prob:>60`) become removable chips. Suggestions group markets, topics, people, and comments. A single row holds the sort, a Filters sheet (status, type, topics including Culture, closing window, probability, volume, liquidity, creator, and my activity), and a list / grid / compact toggle. Active filters and the result count live in the URL. An empty result names the filter that would bring markets back. `/` focuses the field. On the home page, Cmd/Ctrl+K focuses it too. `/api/search` and `/api/v0/markets` understand the same params. The parser is `src/lib/search-query.ts`.
+
 ## Known gaps
 
 See `docs/ROADMAP.md`. The important ones: open moderation, browser-only language, and a seed that does not update an existing database.

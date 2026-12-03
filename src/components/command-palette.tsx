@@ -28,6 +28,12 @@ export function CommandPalette() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        const field = document.getElementById("feed-search");
+        if (field) {
+          event.preventDefault();
+          field.focus();
+          return;
+        }
         event.preventDefault();
         setOpen((value) => !value);
       } else if (event.key === "Escape") setOpen(false);
