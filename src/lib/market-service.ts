@@ -17,6 +17,7 @@ import { binaryProbability, quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { subsidizeBinary, subsidizeMulti } from "./liquidity";
 import { fillLimitOrders, type LimitOrderState } from "./limits";
 import { tallyPoll } from "./polls";
+import { alertCrossed } from "./brief";
 import { nextStreak, shouldAlertSaver, utcDay } from "./desk";
 
 type Tx = Prisma.TransactionClient;
@@ -308,6 +309,7 @@ export async function placeBet(
     await snapshotWorth(tx, userId);
     await recordStreak(tx, userId);
     await notifySavers(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter, userId);
+    await fireAlerts(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter);
     return {
       shares: fill.shares,
       amount: fill.amount,
@@ -380,6 +382,7 @@ export async function sellShares(
     await snapshotWorth(tx, userId);
     await recordStreak(tx, userId);
     await notifySavers(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter, userId);
+    await fireAlerts(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter);
     return {
       shares: fill.shares,
       amount: fill.amount,
@@ -943,6 +946,40 @@ async function notifyResolution(tx: Tx, marketId: string, slug: string, question
       },
     });
   }
+}
+
+async function fireAlerts(tx: Tx, marketId: string, slug: string, question: string, before: number, after: number) {
+  const alerts = await tx.priceAlert.findMany({ where: { marketId, active: true } });
+  for (const alert of alerts) {
+    const direction = alert.direction === "below" ? "below" : "above";
+    if (!alertCrossed(direction, alert.threshold, before, after)) continue;
+    await tx.priceAlert.update({ where: { id: alert.id }, data: { active: false } });
+    await tx.notification.create({
+      data: {
+        id: uid("ntf"),
+        userId: alert.userId,
+        type: "ALERT",
+        title: "Probability alert",
+        body: `${question} crossed ${Math.round(alert.threshold * 100)}%.`,
+        href: `/market/${slug}`,
+        createdAt: new Date(),
+      },
+    });
+  }
+}
+
+export async function createPriceAlert(userId: string, slug: string, threshold: number, direction: "above" | "below") {
+  if (!Number.isFinite(threshold) || threshold <= 0.01 || threshold >= 0.99) throw new TradeError("Set a threshold between 2% and 98%");
+  if (direction !== "above" && direction !== "below") throw new TradeError("Choose above or below");
+  const market = await prisma.market.findUnique({ where: { slug }, select: { id: true, resolution: true } });
+  if (!market) throw new TradeError("Market not found", 404);
+  if (market.resolution) throw new TradeError("This market is already resolved");
+  const open = await prisma.priceAlert.count({ where: { userId, marketId: market.id, active: true } });
+  if (open >= 3) throw new TradeError("Three active alerts is the limit on one market");
+  await prisma.priceAlert.create({
+    data: { id: uid("alr"), userId, marketId: market.id, threshold, direction, active: true },
+  });
+  return { ok: true };
 }
 
 export async function claimQuest(userId: string) {

@@ -298,8 +298,9 @@ input[type="range"] {
 }
 
 [data-theme="atelier"] .feature .btn-primary {
-  background: #96ae52;
-  color: #181c18;
+  background: #d7e7a4;
+  color: #1c201c;
+  font-weight: 600;
 }
 
 [data-theme="atelier"] .feature .border-line {
