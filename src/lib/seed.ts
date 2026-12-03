@@ -21,6 +21,7 @@ type SeedUser = Wallet & {
   startingBalance: number;
   isDemo: boolean;
   isBot?: boolean;
+  isResolver?: boolean;
   password: string;
   createdAt: Date;
 };
@@ -95,7 +96,7 @@ function lerp(path: number[], u: number) {
 
 const users: Omit<SeedUser, "balance" | "createdAt">[] = [
   { id: "usr_demo", username: "demo", name: "Demo Trader", email: "demo@triggerpoint.global", bio: "A shared desk for trying the market. Play money only.", avatarColor: "#2A333D", startingBalance: 1000, isDemo: true, password: "demo" },
-  { id: "usr_elena", username: "elena", name: "Elena Voss", email: "elena@triggerpoint.global", bio: "Macro and policy. I fade crowded narratives.", avatarColor: "#3D4F63", startingBalance: 12000, isDemo: false, password: "elena" },
+  { id: "usr_elena", username: "elena", name: "Elena Voss", email: "elena@triggerpoint.global", bio: "Macro and policy. I fade crowded narratives.", avatarColor: "#3D4F63", startingBalance: 12000, isDemo: false, isResolver: true, password: "elena" },
   { id: "usr_marcus", username: "marcus", name: "Marcus Hale", email: "marcus@triggerpoint.global", bio: "Rates, indexes, and the occasional long shot.", avatarColor: "#345E4A", startingBalance: 15000, isDemo: false, password: "marcus" },
   { id: "usr_priya", username: "priya", name: "Priya Raman", email: "priya@triggerpoint.global", bio: "AI labs and the gap between demos and deployments.", avatarColor: "#4A4458", startingBalance: 8000, isDemo: false, password: "priya" },
   { id: "usr_jonas", username: "jonas", name: "Jonas Adler", email: "jonas@triggerpoint.global", bio: "Cross-asset. Mostly here for the close dates.", avatarColor: "#5C5346", startingBalance: 9000, isDemo: false, password: "jonas" },
@@ -718,6 +719,7 @@ function nid(prefix: string) {
 }
 
 export async function seedDatabase() {
+  await prisma.user.updateMany({ where: { username: "elena" }, data: { isResolver: true } });
   const existing = await prisma.market.count();
   if (existing > 0) {
     console.log(`Seed skipped: ${existing} markets already in the database.`);
@@ -999,6 +1001,7 @@ export async function seedDatabase() {
       avatarColor: user.avatarColor,
       isDemo: user.isDemo,
       isBot: Boolean(user.isBot),
+      isResolver: Boolean(user.isResolver),
       createdAt: user.createdAt,
     })),
   });

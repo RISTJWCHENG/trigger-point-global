@@ -52,7 +52,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
           <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : t("multiple")}</span>
         </div>
         <div className="mt-3 flex items-start justify-between gap-4">
-          <h1 className="text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
+          <h1 className="break-words text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
           <div className="shrink-0 text-right">
             <div className="figure num text-4xl font-medium leading-none tracking-tight" data-testid="market-probability">
               {formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}

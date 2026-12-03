@@ -16,19 +16,18 @@ Round 11 replaces the feed's separate search, topic pills, and dropdowns with on
 
 Round 12 stores language and theme on the user, requires two agreements to dismiss a flag, extends limit orders to multiple-choice and numeric markets, and adds a share preview.
 
+Round 13 replaces the two-person flag rule with a resolver role, stores recent searches on the user, and adds a read API key. CI already runs `e2e/smoke.mjs`.
+
 ## Known gaps
 
-- Moderation still has no resolver role. Two agreements dismiss a flag, and either person can be any signed-in user except the reporter.
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
-- Saved searches and recent searches are separate. Recent searches are local only.
-- The public API does not require a key.
+- The public read API still answers without a key. A presented key must be valid, and a valid key gets a higher limit.
 - Rate limits reset when the process restarts.
 - SQLite is the shipping database. Postgres is documented, not exercised in CI.
-- The browser smoke is manual. CI does not launch Playwright.
-- Culture markets appear only after a fresh seed. An existing `dev.db` skips seeding.
+- Culture markets appear only after a fresh seed. An existing `dev.db` skips seeding. The resolver flag on Elena is stamped even then.
 
 ## Next ideas
 
-- A resolver role, so a flag needs a designated reviewer rather than any two accounts.
 - A Postgres CI job.
-- Wire `e2e/smoke.mjs` into CI once the image has a browser.
+- Persist rate-limit windows so a restart does not clear them.
+- Require an API key for `/api/v0` once every reader has one.

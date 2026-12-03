@@ -29,7 +29,7 @@ npm run dev
 
 `npm test` is Vitest. It does not start the browser. `e2e/smoke.mjs` is the signed-in smoke path and needs the app already listening (`TPG_BASE`, default `http://127.0.0.1:3464`).
 
-Language and theme for a signed-in user live on `User.lang` and `User.theme`. Flags need two agreements (`ReportReview`). Limit orders on multiple-choice and numeric markets set `LimitOrder.answerId`.
+Language and theme for a signed-in user live on `User.lang` and `User.theme`. A signed-in screenshot must click the theme control and wait for `data-theme`; localStorage alone is overwritten. Flags are dismissed by a resolver (`User.isResolver`). Recent searches are `RecentSearch` rows. Read keys are `User.apiKey` (`tpg_…`). Limit orders on multiple-choice and numeric markets set `LimitOrder.answerId`. `scripts/capture-themes.mjs` records the themed screenshots and refuses identical files.
 
 ## Docs every round
 

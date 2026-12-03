@@ -50,7 +50,10 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 | POST | `/api/search/save` | yes | `{ label, query }`. At most 12. |
 | POST | `/api/notifications/read` | yes | `{ id? }`. Omitting `id` marks every notification read. |
 | POST | `/api/settings` | yes | `{ name?, bio?, avatarColor?, notifyTrades?, notifyMoves?, notifyResolutions?, notifySocial?, feedDensity?, lang?, theme? }`. `feedDensity` is `compact` or `comfortable`. `lang` is `en` or `zh`. `theme` is `atelier`, `stone`, or `charcoal`. |
-| POST | `/api/moderation/[id]` | yes | Records an agreement. Returns `{ dismissed, reviews, needed }`. The reporter cannot agree. The second distinct agreement dismisses the flag. |
+| POST | `/api/settings/api-key` | yes | `{ action: "rotate" \| "revoke" }`. Rotate returns the new `tpg_` key once. |
+| GET | `/api/search/recent` | yes | `{ recent: string[] }`, newest first, at most eight. |
+| POST | `/api/search/recent` | yes | `{ query }`. Stores a recent search for the signed-in user. |
+| POST | `/api/moderation/[id]` | resolver | Dismisses an open report. Returns `{ dismissed: true, reviews: 1, needed: 1 }`. A non-resolver gets 403. The reporter cannot dismiss their own flag. |
 | POST | `/api/bonus` | yes | Daily grant. |
 | POST | `/api/quests` | yes | Streak claim, 5 TP. |
 | POST | `/api/topics/[id]/follow` | yes | Toggles a topic follow. `id` is the slug, including `culture`. |
@@ -59,7 +62,7 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 
 ## Public read API
 
-No cookie. Shapes are built in `src/lib/public-api.ts`.
+No cookie is required. Shapes are built in `src/lib/public-api.ts`. `Authorization: Bearer tpg_…` is optional. A bad key returns 401 `unauthorized`. A valid key is limited to 300 requests a minute; an anonymous caller is limited to 60. `guardPublicRead` in `src/lib/public-read.ts` does both checks.
 
 | Method | Path | Response |
 | --- | --- | --- |

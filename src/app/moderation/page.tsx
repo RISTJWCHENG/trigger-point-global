@@ -12,7 +12,7 @@ export default async function ModerationPage() {
   return (
     <div className="mx-auto max-w-[760px] px-4 py-6 lg:px-8">
       <h1 className="text-2xl font-medium tracking-tight">Moderation queue</h1>
-      <p className="mt-1 text-sm text-secondary">A flag leaves the queue after two different people agree. The person who filed it does not count.</p>
+      <p className="mt-1 text-sm text-secondary">Only a resolver can dismiss a flag, and not one they filed. Elena Voss is the desk resolver.</p>
       {reports.length === 0 ? (
         <p className="mt-6 text-sm text-secondary">No open flags.</p>
       ) : (
@@ -29,7 +29,7 @@ export default async function ModerationPage() {
                     {report.note ? ` · ${report.note}` : ""} · {report.user.name} · {formatDateTime(report.createdAt.toISOString())}
                   </p>
                 </div>
-                <DismissReport id={report.id} reviews={report.reviewCount} agreed={report.agreed} own={report.own} />
+                <DismissReport id={report.id} own={report.own} canResolve={report.viewerIsResolver} />
               </div>
             </li>
           ))}

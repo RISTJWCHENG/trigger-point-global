@@ -10,7 +10,9 @@ const COLORS = ["#5c6b4a", "#676be0", "#8a6a4b", "#4b6d78", "#7a4e5a", "#3d4a3a"
 
 export function SettingsForm({
   prefs,
+  apiKey,
 }: {
+  apiKey: string | null;
   prefs: {
     name: string;
     bio: string;
@@ -47,6 +49,7 @@ export function SettingsForm({
   }
 
   return (
+    <>
     <form onSubmit={(event) => void save(event)} className="mt-5 space-y-5">
       <section className="surface p-4">
         <h2 className="text-sm font-medium text-ink">Profile</h2>
@@ -78,7 +81,7 @@ export function SettingsForm({
       </section>
       <section className="surface p-4">
         <h2 className="text-sm font-medium text-ink">Language and theme</h2>
-        <p className="mt-1 text-sm text-secondary">Stored on this browser.</p>
+        <p className="mt-1 text-sm text-secondary">Saved on your account, and on this browser until you sign in elsewhere.</p>
         <div className="mt-3 max-w-xs">
           <LangSwitch />
           <ThemeSwitch signedIn />
@@ -97,6 +100,46 @@ export function SettingsForm({
         {pending ? "Saving" : "Save"}
       </button>
     </form>
+    <ApiKeyPanel initial={apiKey} />
+  </>
+  );
+}
+
+function ApiKeyPanel({ initial }: { initial: string | null }) {
+  const toast = useToast();
+  const [key, setKey] = useState<string | null>(initial);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  async function run(action: "rotate" | "revoke") {
+    setPending(true);
+    try {
+      const result = await postJson<{ apiKey: string | null }>("/api/settings/api-key", { action });
+      setKey(result.apiKey);
+      setRevealed(action === "rotate" ? result.apiKey : null);
+      toast(action === "rotate" ? "New API key" : "API key revoked");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update the key");
+    } finally {
+      setPending(false);
+    }
+  }
+  const tail = key ? `${key.slice(0, 4)}…${key.slice(-4)}` : "No key yet";
+  return (
+    <section className="surface mt-5 p-4" data-testid="api-key-panel">
+      <h2 className="text-sm font-medium text-ink">Read API key</h2>
+      <p className="mt-1 text-sm text-secondary">Send it as Authorization: Bearer on /api/v0. The full key is shown once, when you create or rotate it.</p>
+      <p className="num mt-3 text-sm text-ink" data-testid="api-key-tail">{revealed ?? tail}</p>
+      <div className="mt-3 flex gap-2">
+        <button type="button" className="btn h-9 border border-line bg-card px-3 text-sm text-ink" data-testid="api-key-rotate" disabled={pending} onClick={() => void run("rotate")}>
+          {key ? "Rotate" : "Create key"}
+        </button>
+        {key && (
+          <button type="button" className="btn h-9 border border-line bg-card px-3 text-sm text-ink" data-testid="api-key-revoke" disabled={pending} onClick={() => void run("revoke")}>
+            Revoke
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 

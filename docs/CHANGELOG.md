@@ -83,6 +83,14 @@ The share menu shows the question, topic, and probability above Copy link.
 
 On a phone, the portfolio allocation list truncates long questions, and the positions table scrolls inside its card instead of widening the page.
 
+## Round 13
+
+Theme screenshots now click the theme control and wait for `data-theme` and `--canvas` before capture. The three files for one view must differ.
+
+A flag is dismissed by a resolver, not by any two accounts. Elena Voss is the seeded resolver. Recent searches are stored on the user, not only in the browser. Settings can mint, rotate, and revoke a read API key. `/api/v0` still answers without a key, and rejects a key that does not match. A stake, subsidy, tip, or limit above 100,000 TP is refused. The trade and create buttons ignore a second click while the first request is in flight. Escape closes the filter sheet.
+
+Stone's quiet gray and the yes/no chip colors were too light on the page. Charcoal's trade panel now sits on a lighter surface with a clearer border, so it does not disappear into the page.
+
 ## Known gaps
 
-See `docs/ROADMAP.md`. The important ones: no resolver role beyond the two-person flag rule, and a seed that does not update an existing database.
+See `docs/ROADMAP.md`. The important ones: anonymous public reads are still allowed, and a seed does not add markets to an existing database.

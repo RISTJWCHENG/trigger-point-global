@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { registerUser } from "./auth";
 import { prisma } from "./db";
-import { addLiquidity, claimQuest, createMarket, deleteComment, dismissReport, editComment, placeBet, placeLimitOrder, postComment, reportMarket, sellShares, sendTip, setFollow, settleMarket, toggleBookmark, toggleCommentLike, updateMarketByCreator, updateSettings } from "./market-service";
+import { addLiquidity, claimQuest, createMarket, deleteComment, dismissReport, editComment, listRecentSearches, placeBet, placeLimitOrder, postComment, rememberSearch, reportMarket, revokeApiKey, rotateApiKey, sellShares, sendTip, setFollow, settleMarket, toggleBookmark, toggleCommentLike, updateMarketByCreator, updateSettings, userForApiKey } from "./market-service";
 
 async function reset() {
   await prisma.commentLike.deleteMany();
@@ -12,6 +12,7 @@ async function reset() {
   await prisma.reportReview.deleteMany();
   await prisma.marketReport.deleteMany();
   await prisma.dispute.deleteMany();
+  await prisma.recentSearch.deleteMany();
   await prisma.savedSearch.deleteMany();
   await prisma.marketUpdate.deleteMany();
   await prisma.limitOrder.deleteMany();
@@ -340,14 +341,15 @@ it("stores language and theme on the user and rejects unknown values", async () 
   expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lang).toBe("zh");
 });
 
-it("dismisses a flag only after two people who did not file it agree", async () => {
+it("lets only a resolver dismiss a flag, and not one they filed", async () => {
   const maker = await registerUser({ username: "flagm", name: "Flag Maker", email: "flagm@example.com", password: "secret12" });
   const reporter = await registerUser({ username: "flagr", name: "Flag Reporter", email: "flagr@example.com", password: "secret12" });
-  const first = await registerUser({ username: "flag1", name: "Flag One", email: "flag1@example.com", password: "secret12" });
-  const second = await registerUser({ username: "flag2", name: "Flag Two", email: "flag2@example.com", password: "secret12" });
+  const reader = await registerUser({ username: "flag1", name: "Flag One", email: "flag1@example.com", password: "secret12" });
+  const resolver = await registerUser({ username: "flag2", name: "Flag Two", email: "flag2@example.com", password: "secret12" });
+  await prisma.user.update({ where: { id: resolver.id }, data: { isResolver: true } });
   const created = await createMarket({
     creatorId: maker.id,
-    question: "Will this flag need two agreements?",
+    question: "Will this flag need a resolver?",
     description: "A binary used to check the moderation queue.",
     type: "BINARY",
     topic: "tech",
@@ -357,14 +359,54 @@ it("dismisses a flag only after two people who did not file it agree", async () 
   });
   await reportMarket(reporter.id, created.slug, "criteria", "The source is missing.");
   const report = await prisma.marketReport.findFirstOrThrow({ where: { marketId: (await prisma.market.findUniqueOrThrow({ where: { slug: created.slug } })).id } });
-  await expect(dismissReport(reporter.id, report.id)).rejects.toThrow(/filed/);
-  const once = await dismissReport(first.id, report.id);
-  expect(once).toMatchObject({ dismissed: false, reviews: 1, needed: 2 });
+  await expect(dismissReport(reader.id, report.id)).rejects.toThrow(/resolver/);
   expect((await prisma.marketReport.findUniqueOrThrow({ where: { id: report.id } })).status).toBe("open");
-  const twice = await dismissReport(second.id, report.id);
-  expect(twice).toMatchObject({ dismissed: true, reviews: 2 });
+  await prisma.user.update({ where: { id: reporter.id }, data: { isResolver: true } });
+  await expect(dismissReport(reporter.id, report.id)).rejects.toThrow(/filed/);
+  const done = await dismissReport(resolver.id, report.id);
+  expect(done).toMatchObject({ dismissed: true, needed: 1 });
   expect((await prisma.marketReport.findUniqueOrThrow({ where: { id: report.id } })).status).toBe("dismissed");
-  await expect(dismissReport(first.id, report.id)).rejects.toThrow(/not found/i);
+});
+
+it("rejects a stake above the cap", async () => {
+  const user = await registerUser({ username: "huge", name: "Huge Lane", email: "huge@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: user.id,
+    question: "Will an oversized stake be refused?",
+    description: "A binary used to check the stake ceiling.",
+    type: "BINARY",
+    topic: "tech",
+    closeAt: future(),
+    ante: 50,
+    probability: 0.5,
+  });
+  await expect(placeBet(user.id, created.slug, { amount: 100_001, outcome: "YES" })).rejects.toThrow(/100,000/);
+});
+
+it("keeps the eight newest searches for a user", async () => {
+  const user = await registerUser({ username: "recs", name: "Rec Lane", email: "recs@example.com", password: "secret12" });
+  for (let index = 0; index < 9; index += 1) {
+    await rememberSearch(user.id, `query ${index}`);
+  }
+  await rememberSearch(user.id, "query 3");
+  const recent = await listRecentSearches(user.id);
+  expect(recent).toHaveLength(8);
+  expect(recent[0]).toBe("query 3");
+  expect(recent).not.toContain("query 0");
+  await expect(rememberSearch(user.id, " ")).rejects.toThrow(/2 characters/);
+});
+
+it("rotates and revokes a read API key", async () => {
+  const user = await registerUser({ username: "keys", name: "Key Lane", email: "keys@example.com", password: "secret12" });
+  const first = await rotateApiKey(user.id);
+  const second = await rotateApiKey(user.id);
+  expect(first.apiKey.startsWith("tpg_")).toBe(true);
+  expect(second.apiKey).not.toBe(first.apiKey);
+  expect(await userForApiKey(first.apiKey)).toBeNull();
+  expect((await userForApiKey(second.apiKey))?.id).toBe(user.id);
+  expect(await userForApiKey("nope")).toBeNull();
+  await revokeApiKey(user.id);
+  expect(await userForApiKey(second.apiKey)).toBeNull();
 });
 
 it("rests and fills a numeric limit on one bucket", async () => {

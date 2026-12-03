@@ -60,12 +60,14 @@ export function CommandBar({
   density,
   resultCount,
   savedSearches,
+  recentSearches = [],
 }: {
   query: FeedQuery;
   signedIn: boolean;
   density?: "compact" | "comfortable";
   resultCount: number;
   savedSearches: { id: string; label: string; query: string }[];
+  recentSearches?: string[];
 }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -87,6 +89,20 @@ export function CommandBar({
   const view = query.view || (density === "compact" ? "compact" : "list");
 
   useEffect(() => setDraft(filters.text), [filters.text]);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const panel = document.querySelector<HTMLElement>("[data-testid=filters-panel]");
+    panel?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setFiltersOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [filtersOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -146,7 +162,7 @@ export function CommandBar({
 
   const tokenSuggestions: Suggestion[] = suggestTokens(lastWord(draft)).map((item) => ({ id: item.insert, group: "Filters", label: item.label, hint: "", insert: item.insert }));
   const suggestions = (draft.includes(":") || draft.trim().length < 2 ? tokenSuggestions : remote).slice(0, 8);
-  const recent = open ? readRecent() : [];
+  const recent = open ? [...new Set([...recentSearches, ...readRecent()])].slice(0, 6) : [];
 
   function go(next: FeedFilters, patch?: { sort?: string; view?: string; fy?: string; saved?: string }) {
     const search = filtersToParams(next, {
@@ -164,7 +180,7 @@ export function CommandBar({
     next.text = parsed.text;
     setDraft(parsed.text);
     setOpen(false);
-    if (parsed.text) remember(parsed.text);
+    if (parsed.text) remember(parsed.text, signedIn);
     go(next);
   }
 
@@ -355,7 +371,7 @@ function FilterSheet({ filters, signedIn, resultCount, saveName, setSaveName, on
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
   return (
-    <div className="fixed inset-x-0 bottom-16 z-50 flex max-h-[calc(100dvh-8.5rem)] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-13rem))] sm:w-[380px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-label={t("filters")}>
+    <div tabIndex={-1} className="fixed inset-x-0 bottom-16 z-50 flex max-h-[calc(100dvh-8.5rem)] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet outline-none sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-13rem))] sm:w-[380px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-modal="true" aria-label={t("filters")}>
       <div className="shrink-0 px-4 pb-3 pt-3 sm:px-4 sm:pb-0 sm:pt-4">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted sm:hidden" aria-hidden />
         <h2 className="text-sm font-medium text-ink">{t("filters")}</h2>
@@ -574,9 +590,10 @@ function readRecent() {
   }
 }
 
-function remember(value: string) {
+function remember(value: string, signedIn: boolean) {
   const recent = readRecent().filter((item) => item !== value);
   localStorage.setItem("tpg-recent", JSON.stringify([value, ...recent].slice(0, 6)));
+  if (signedIn) void postJson("/api/search/recent", { query: value }).catch(() => undefined);
 }
 
 function paramsFromQuery(query: FeedQuery) {

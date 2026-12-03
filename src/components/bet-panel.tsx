@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { QUICK_AMOUNTS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
@@ -54,6 +54,7 @@ export function BetPanel({
   const [amount, setAmount] = useState("50");
   const [shareText, setShareText] = useState("");
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -139,6 +140,8 @@ export function BetPanel({
       router.push(`/signin?next=/market/${market.slug}`);
       return;
     }
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
     try {
       if (side === "BUY" && orderType === "LIMIT" && market.type !== "POLL") {
@@ -179,6 +182,7 @@ export function BetPanel({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Trade failed");
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
