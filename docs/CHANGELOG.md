@@ -1,0 +1,55 @@
+# Changelog
+
+Dates follow the rounds, not a release calendar.
+
+## Round 1
+
+First play-money desk: binary CPMM, accounts, feed, market page, comments, portfolio, and leaderboard. Seeded markets and the 1,000 TP grant.
+
+## Round 2
+
+Multiple-choice markets, sells, and the activity and holders tabs. Charts gained history from the seed.
+
+## Round 3
+
+Contrast pass on the dark theme, Euro 2028 close date, polls, a visible order book, and a portfolio profit chart.
+
+## Round 4
+
+Liquidity display and subsidies, a creator self-trade block, chart ranges, position markers, markdown criteria, comment likes and edits, related markets, and embed pages.
+
+## Round 5
+
+Three themes: Atelier, Stone, and Charcoal. The switch is stored in `localStorage` and applied before paint.
+
+## Round 6
+
+Command palette, creator updates, follows and tips, and the public `/api/v0` read API with a developers page.
+
+## Round 7
+
+Numeric and date-bucket markets, topic pages, bookmarks with move alerts, streaks and a daily quest, calibration on the leaderboard, and the Docker / Render start path. Merged to `main`.
+
+## Round 8
+
+Two attempts. The editorial redesign (pull request #3) was closed without merging. The owner kept the Round 7 layout.
+
+The features that stayed are on pull request #4: market briefs, resolution confidence, probability alerts, a portfolio allocation, keyboard shortcuts, and English / 简体中文 for the shell, feed, market page, and trade panel. The Atelier buy button uses a lighter olive so the label reads on the dark trade panel.
+
+## Round 9
+
+Organization on the same layout.
+
+- Activity filters by trader and side. Holders state that the list is the largest open positions. About shows how many of the creator's markets have resolved.
+- Anyone signed in can flag a market. `/moderation` lists open flags and can dismiss them. There is no admin role.
+- Create flow: binary, choice, and numeric templates, a preview, and a duplicate-title warning.
+- Portfolio: open / settled filter and a CSV download of positions and trades.
+- `/search` filters by status, topic, type, and closing window, and can save a search. The command palette lists recent searches.
+- Notifications group by type and still mark all read. `/settings` edits the profile, the browser language and theme, and per-type notification preferences.
+- API errors are `{ error, code }`. `error.tsx` and `not-found.tsx` offer a way back. `e2e/smoke.mjs` covers sign-in and the Culture topic.
+- New topic **Culture** (`culture`). Blurb: "Film, music, games, and the stories everyone talks about." Simplified Chinese: 文娱. Seeded markets: Best Picture studio (`oscars-picture-2027`), top-film gross (`top-film-gross-2027`), GTA VI on sale (`gta-vi-october-2027`), and a Netflix global-chart question (`netflix-global-h1-2027`). All four close in 2027 and have price history.
+- `docs/` and `AGENTS.md` describe the repo for the next agent. Docs are updated in the same round as the code.
+
+## Known gaps
+
+See `docs/ROADMAP.md`. The important ones: open moderation, browser-only language, and a seed that does not update an existing database.

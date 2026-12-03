@@ -261,10 +261,22 @@ function Stat({ label, value, className, testId }: { label: string; value: strin
   );
 }
 
+function downloadCsv(filename: string, rows: string[][]) {
+  const body = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+  const blob = new Blob([body], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function Positions({ data }: { data: PortfolioData }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"open" | "settled" | "all">("all");
 
   async function sell(row: PortfolioData["positions"][number]) {
     setPending(`${row.slug}-${row.side}`);
@@ -283,9 +295,61 @@ function Positions({ data }: { data: PortfolioData }) {
     }
   }
 
+  function exportBook() {
+    const header = ["kind", "question", "side", "shares", "amount", "pnl", "when"];
+    const positions = [...data.positions, ...data.settled].map((row) => [
+      row.resolved ? "settled" : "open",
+      row.question,
+      row.side,
+      String(row.shares),
+      String(row.mark),
+      String(row.pnl),
+      "",
+    ]);
+    const trades = data.trades.map((trade) => [
+      "trade",
+      trade.question,
+      `${trade.side} ${trade.outcome}`,
+      String(trade.shares),
+      String(trade.amount),
+      "",
+      trade.createdAt,
+    ]);
+    downloadCsv("triggerpoint-book.csv", [header, ...positions, ...trades]);
+  }
+
+  const showOpen = filter !== "settled";
+  const showSettled = filter !== "open";
+
   return (
     <div className="space-y-6">
-      {data.positions.length === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex rounded-lg bg-pill p-0.5 text-sm" role="group" aria-label="Position filter">
+          {(
+            [
+              ["all", "All"],
+              ["open", "Open"],
+              ["settled", "Settled"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`positions-${id}`}
+              onClick={() => setFilter(id)}
+              className={cn("rounded-md px-2.5 py-1", filter === id ? "bg-card text-ink shadow-card" : "text-secondary")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {data.isOwn && (
+          <button type="button" onClick={exportBook} className="text-sm text-secondary hover:text-ink" data-testid="export-csv">
+            Export CSV
+          </button>
+        )}
+      </div>
+      {showOpen && data.positions.length === 0 ? (
         <p className="text-sm text-secondary">No open positions. Browse the feed and take a side.</p>
       ) : (
         <div className="surface overflow-x-auto">
@@ -336,7 +400,7 @@ function Positions({ data }: { data: PortfolioData }) {
           </table>
         </div>
       )}
-      {data.settled.length > 0 && (
+      {showSettled && data.settled.length > 0 && (
         <div>
           <h2 className="text-sm font-medium text-ink">Settled</h2>
           <ul className="mt-2 divide-y divide-line">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MarketCard } from "@/components/market-card";
+import { TopicName } from "@/components/topic-name";
 import { TopicFollow } from "@/components/topic-follow";
 import { TOPICS } from "@/lib/constants";
 import { getCurrentUser } from "@/lib/auth";
@@ -23,7 +24,7 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
       <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Topic</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-medium tracking-tight">{topic.label}</h1>
+          <h1 className="text-2xl font-medium tracking-tight"><TopicName id={topic.id} /></h1>
           <p className="mt-1 text-sm text-secondary">{topic.blurb}</p>
         </div>
         <TopicFollow topicId={topic.id} initial={Boolean(follow)} signedIn={Boolean(user)} />

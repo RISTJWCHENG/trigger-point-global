@@ -1,0 +1,68 @@
+# API
+
+Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failures use `apiError` and return:
+
+```json
+{ "error": "Human readable message", "code": "bad_request" }
+```
+
+`code` is `bad_request`, `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `duplicate_title`, or `internal`. Status matches the code. `TradeError` sets both.
+
+`rateLimit` in `src/lib/rate-limit.ts` is an in-memory window, default 40 requests per 60 seconds per `clientKey`. Routes below name a tighter bucket when they pass one.
+
+## Session
+
+| Method | Path | Auth | Body | Response |
+| --- | --- | --- | --- | --- |
+| POST | `/api/auth/signup` | no | `{ username, name, email, password }` | user, sets cookie |
+| POST | `/api/auth/signin` | no | `{ login, password }` | user, sets cookie |
+| POST | `/api/auth/demo` | no | empty | demo user, sets cookie |
+| POST | `/api/auth/signout` | cookie | empty | `{ ok: true }`, clears cookie |
+
+## Markets
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| POST | `/api/markets` | yes | Creates a market. Body: `question`, `description`, `type` (`BINARY`, `MULTIPLE`, `POLL`, `NUMERIC`), `topic` (id or label), `closeAt`, `ante`, optional `probability`, `answers`, `creatorBlocked`, `allowDuplicate`. Duplicate titles return 409 `duplicate_title` unless `allowDuplicate` is true. |
+| POST | `/api/markets/[slug]/bet` | yes | `{ amount, outcome?, answerId? }`. Limit 30/min. Returns shares, amount, outcome, probabilities, balance. |
+| POST | `/api/markets/[slug]/sell` | yes | `{ shares, outcome?, answerId? }`. |
+| POST | `/api/markets/[slug]/limit` | yes | Binary limit. `{ amount, outcome, limitProb }`. |
+| POST | `/api/markets/[slug]/liquidity` | yes | `{ amount }` subsidy. |
+| POST | `/api/markets/[slug]/resolve` | creator | `{ resolution, probability?, answerId?, note? }`. |
+| POST | `/api/markets/[slug]/manage` | creator | Update text or `closeAt`. |
+| POST | `/api/markets/[slug]/bookmark` | yes | Toggles the save. |
+| POST | `/api/markets/[slug]/comments` | yes | `{ body, parentId? }`. |
+| POST | `/api/markets/[slug]/vote` | yes | Poll. `{ answerId }`. |
+| POST | `/api/markets/[slug]/alert` | yes | `{ threshold, direction }` with threshold between 0.02 and 0.98. Limit 20/min. |
+| POST | `/api/markets/[slug]/report` | yes | `{ reason, note }`. Reason is `criteria`, `duplicate`, `abuse`, or `other`. Limit 10/min. One open flag per user per market. |
+| POST | `/api/orders/[id]/cancel` | yes | Refunds a resting limit. |
+| POST | `/api/comments/[id]` | author | Edit or delete. |
+| POST | `/api/comments/[id]/like` | yes | Toggles a like. |
+
+## Desk
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/search?q=` | no | Up to 6 markets and 5 users. Used by the command palette and the duplicate-title check. |
+| GET | `/api/search/save` | yes | The caller's saved searches. |
+| POST | `/api/search/save` | yes | `{ label, query }`. At most 12. |
+| POST | `/api/notifications/read` | yes | `{ id? }`. Omitting `id` marks every notification read. |
+| POST | `/api/settings` | yes | `{ name?, bio?, avatarColor?, notifyTrades?, notifyMoves?, notifyResolutions?, notifySocial? }`. |
+| POST | `/api/moderation/[id]` | yes | Dismisses an open report. Any signed-in user may do this. |
+| POST | `/api/bonus` | yes | Daily grant. |
+| POST | `/api/quests` | yes | Streak claim, 5 TP. |
+| POST | `/api/topics/[id]/follow` | yes | Toggles a topic follow. `id` is the slug, including `culture`. |
+| POST | `/api/profile/[username]/follow` | yes | Toggles a follow. |
+| POST | `/api/profile/[username]/tip` | yes | `{ amount, note? }`. |
+
+## Public read API
+
+No cookie. Shapes are built in `src/lib/public-api.ts`.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| GET | `/api/v0/markets` | `{ markets: PublicMarket[] }` |
+| GET | `/api/v0/market/[slug]` | one public market, or 404 |
+| GET | `/api/v0/user/[username]` | public profile totals |
+
+`PublicMarket` includes slug, question, description, type, topic, probability, volume, liquidity, close time, resolution, answers, and the binary pool (`YES`, `NO`, `p`). The single-market route also includes recent bets. It does not include private positions.

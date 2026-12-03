@@ -68,6 +68,10 @@ const CLOSE_ON: Record<string, string> = {
   "euro-2028": "2028-07-15T18:00:00.000Z",
   "nba-champion-2027": "2027-06-30T16:00:00.000Z",
   "model-leader-2027": "2027-12-31T23:00:00.000Z",
+  "oscars-picture-2027": "2027-03-15T04:00:00.000Z",
+  "top-film-gross-2027": "2027-09-15T16:00:00.000Z",
+  "gta-vi-october-2027": "2027-10-01T16:00:00.000Z",
+  "netflix-global-h1-2027": "2027-07-10T16:00:00.000Z",
 };
 
 function mulberry32(seed: number) {
@@ -579,6 +583,102 @@ function specs(now: number): Spec[] {
       trades: 28,
       comments: [
         { user: "usr_elena", body: "The middle buckets are where the committee's own dots still live.", daysAgo: 4 },
+      ],
+    },
+    {
+      slug: "oscars-picture-2027",
+      type: "MULTIPLE",
+      question: "Which studio wins Best Picture at the 2027 Academy Awards?",
+      description:
+        "Resolves to the studio that distributed the film named Best Picture at the 99th Academy Awards, held in 2027. A co-distribution counts for the studio named first on the Academy's official credits.\n\nIf the ceremony is cancelled with no winner, the market resolves N/A and stakes are returned. The source is the Academy's published winners list.",
+      topic: "Culture",
+      creator: "usr_sofia",
+      ante: 220,
+      answers: [
+        { key: "warner", text: "Warner Bros.", probability: 0.18 },
+        { key: "disney", text: "Disney", probability: 0.16 },
+        { key: "netflix", text: "Netflix", probability: 0.2 },
+        { key: "a24", text: "A24", probability: 0.14 },
+        { key: "universal", text: "Universal", probability: 0.14 },
+        { key: "other", text: "Another studio", probability: 0.18 },
+      ],
+      path: [
+        [0.18, 0.16, 0.2, 0.14, 0.14, 0.18],
+        [0.16, 0.15, 0.24, 0.15, 0.13, 0.17],
+        [0.15, 0.14, 0.22, 0.18, 0.14, 0.17],
+        [0.17, 0.14, 0.21, 0.16, 0.15, 0.17],
+      ],
+      createdDaysAgo: 24,
+      closeInDays: 110,
+      trades: 36,
+      comments: [
+        { user: "usr_sofia", body: "Netflix at the front is the awards-body question, not the box-office one.", daysAgo: 6 },
+        { user: "usr_leo", body: "Another studio is still the honest hedge. Festival winners land there every other year.", daysAgo: 2 },
+      ],
+    },
+    {
+      slug: "top-film-gross-2027",
+      type: "NUMERIC",
+      question: "Where will the top 2027 film's worldwide box office land, in billions?",
+      description:
+        "Resolves to the bucket that contains the worldwide theatrical gross, in billions of US dollars, of the highest-grossing film released in calendar 2027. The source is the studio's reported cumulative through 14 September 2027, as compiled by Box Office Mojo.\n\nThe right edge of each bucket is inclusive. Re-releases of older films do not count.",
+      topic: "Culture",
+      creator: "usr_marcus",
+      ante: 180,
+      answers: [
+        { key: "below", text: "Below 1", probability: 0.22 },
+        { key: "mid", text: "1 – 1.5", probability: 0.34 },
+        { key: "high", text: "1.5 – 2", probability: 0.28 },
+        { key: "above", text: "2 or above", probability: 0.16 },
+      ],
+      path: [
+        [0.22, 0.34, 0.28, 0.16],
+        [0.18, 0.36, 0.3, 0.16],
+        [0.16, 0.33, 0.32, 0.19],
+        [0.15, 0.31, 0.34, 0.2],
+      ],
+      createdDaysAgo: 18,
+      closeInDays: 200,
+      trades: 30,
+      comments: [
+        { user: "usr_marcus", body: "Two billion is a sequel year. Without one, the middle buckets are the trade.", daysAgo: 5 },
+      ],
+    },
+    {
+      slug: "gta-vi-october-2027",
+      type: "BINARY",
+      question: "Will Grand Theft Auto VI be on sale to the public before 1 October 2027?",
+      description:
+        "Resolves YES if Rockstar Games offers Grand Theft Auto VI for public digital purchase on PlayStation 5 or Xbox Series consoles before 1 October 2027, 16:00 UTC.\n\nA closed beta, a limited review build, or a PC-only listing does not count. A delay announced before that date is not itself a resolution. The source is the Rockstar Games store page.",
+      topic: "Culture",
+      creator: "usr_leo",
+      ante: 200,
+      probability: 0.41,
+      path: [0.41, 0.37, 0.44, 0.48, 0.46],
+      createdDaysAgo: 30,
+      closeInDays: 280,
+      trades: 40,
+      comments: [
+        { user: "usr_leo", body: "The date is the contract. A trailer does not move the resolution, only a store page with a buy button.", daysAgo: 8 },
+        { user: "usr_sofia", body: "I'm treating 46 as the slip risk, not the quality of the game.", daysAgo: 3 },
+      ],
+    },
+    {
+      slug: "netflix-global-h1-2027",
+      type: "BINARY",
+      question: "Will a non-English series spend four weeks at No. 1 on Netflix's global chart in the first half of 2027?",
+      description:
+        "Resolves YES if any series whose primary dialogue is not English occupies the top spot of Netflix's published global weekly Top 10 for series for at least four distinct weeks with end dates from 1 January 2027 through 30 June 2027.\n\nThe weeks do not have to be consecutive. A film does not count. The source is Netflix's weekly Top 10 tables.",
+      topic: "Culture",
+      creator: "usr_jonas",
+      ante: 150,
+      probability: 0.57,
+      path: [0.57, 0.61, 0.54, 0.58, 0.63],
+      createdDaysAgo: 14,
+      closeInDays: 160,
+      trades: 26,
+      comments: [
+        { user: "usr_jonas", body: "Four weeks is the bar. One breakout week has happened often enough that it should not pay.", daysAgo: 4 },
       ],
     },
   ];

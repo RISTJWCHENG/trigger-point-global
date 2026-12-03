@@ -53,6 +53,16 @@ export const copy = {
     buyShares: "Buy shares",
     signInTrade: "Sign in to trade",
     commentWith: "Comment with this trade",
+    topicAll: "All",
+    topicGeopolitics: "Geopolitics",
+    topicEconomics: "Economics",
+    topicAi: "AI",
+    topicTech: "Tech",
+    topicCrypto: "Crypto",
+    topicPolitics: "Politics",
+    topicScience: "Science",
+    topicSports: "Sports",
+    topicCulture: "Culture",
   },
   zh: {
     home: "首页",
@@ -106,7 +116,34 @@ export const copy = {
     buyShares: "买入份额",
     signInTrade: "登录后交易",
     commentWith: "随交易留言",
+    topicAll: "全部",
+    topicGeopolitics: "地缘",
+    topicEconomics: "经济",
+    topicAi: "人工智能",
+    topicTech: "科技",
+    topicCrypto: "加密",
+    topicPolitics: "政治",
+    topicScience: "科学",
+    topicSports: "体育",
+    topicCulture: "文娱",
   },
 } as const;
+
+const topicKeys = {
+  all: "topicAll",
+  geopolitics: "topicGeopolitics",
+  economics: "topicEconomics",
+  ai: "topicAi",
+  tech: "topicTech",
+  crypto: "topicCrypto",
+  politics: "topicPolitics",
+  science: "topicScience",
+  sports: "topicSports",
+  culture: "topicCulture",
+} as const satisfies Record<string, CopyKey>;
+
+export function topicCopyKey(id: string): CopyKey {
+  return topicKeys[id as keyof typeof topicKeys] ?? "topics";
+}
 
 export type CopyKey = keyof (typeof copy)["en"];

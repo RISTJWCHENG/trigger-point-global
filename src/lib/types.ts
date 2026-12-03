@@ -105,6 +105,7 @@ export type MarketDetail = MarketCard & {
   limitOrders: LimitOrderView[];
   orderBook: { yes: { limitProb: number; amount: number }[]; no: { limitProb: number; amount: number }[] };
   myVote: string | null;
+  creatorRecord: { created: number; resolved: number; recent: { slug: string; question: string; resolution: string }[] };
 };
 
 export type LimitOrderView = {

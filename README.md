@@ -78,3 +78,18 @@ The volume must stay mounted at `/app/prisma`. Without it, the next container st
 - Numeric bucket markets, topic pages, a saved-market feed, streaks, calibration on the leaderboard, and three themes: Atelier, Stone, and Charcoal
 
 The trading rules live in `src/lib/cpmm.ts` and `src/lib/ledger.ts`. Buys, sells, percentage resolutions, and cancellations conserve the supply of TP.
+
+Topics include **Culture** (film, music, games). The Chinese UI calls it 文娱. An existing database does not pick up new seed markets until you delete `prisma/dev.db` and seed again.
+
+## Docs
+
+Start with [AGENTS.md](AGENTS.md) if you are changing the repo. The map is in [docs/](docs/ARCHITECTURE.md):
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Data model](docs/DATA_MODEL.md)
+- [Market engine](docs/MARKET_ENGINE.md)
+- [API](docs/API.md)
+- [Features](docs/FEATURES.md)
+- [Conventions](docs/CONVENTIONS.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Changelog](docs/CHANGELOG.md)

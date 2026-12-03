@@ -8,6 +8,7 @@ export const TOPICS = [
   { id: "politics", label: "Politics", blurb: "Elections, institutions, and policy." },
   { id: "science", label: "Science", blurb: "Space, climate, and research milestones." },
   { id: "sports", label: "Sports", blurb: "Titles, tournaments, and championships." },
+  { id: "culture", label: "Culture", blurb: "Film, music, games, and the stories everyone talks about." },
 ] as const;
 
 export type TopicId = (typeof TOPICS)[number]["id"];

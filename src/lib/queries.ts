@@ -123,6 +123,8 @@ export async function getFeed(filters: {
   fy?: string;
   saved?: string;
   userId?: string | null;
+  status?: string;
+  closing?: string;
 }) {
   const markets = await prisma.market.findMany({ include: marketInclude });
   const topic =
@@ -154,6 +156,13 @@ export async function getFeed(filters: {
     if (filters.type === "poll" && market.type !== "POLL") return false;
     if (filters.type === "numeric" && market.type !== "NUMERIC") return false;
     if (filters.sort === "resolved" && !market.resolution) return false;
+    if (filters.status === "open" && market.resolution) return false;
+    if (filters.status === "resolved" && !market.resolution) return false;
+    if (filters.closing === "7d" || filters.closing === "30d") {
+      if (market.resolution) return false;
+      const days = filters.closing === "7d" ? 7 : 30;
+      if (market.closeAt.getTime() > Date.now() + days * 86_400_000) return false;
+    }
     if (!q) return true;
     const answers = market.answers.map((answer) => answer.text.toLowerCase()).join(" ");
     const haystack = `${market.question} ${market.description} ${market.creator.username} ${market.creator.name} ${answers}`.toLowerCase();
@@ -315,6 +324,19 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
     .sort((a, b) => b.shares - a.shares);
 
   const mine = viewerId ? positions.filter((position) => position.userId === viewerId) : [];
+  const authored = await prisma.market.findMany({
+    where: { creatorId: market.creatorId },
+    orderBy: { createdAt: "desc" },
+    select: { slug: true, question: true, resolution: true },
+  });
+  const creatorRecord = {
+    created: authored.length,
+    resolved: authored.filter((item) => item.resolution).length,
+    recent: authored
+      .filter((item) => item.resolution)
+      .slice(0, 4)
+      .map((item) => ({ slug: item.slug, question: item.question, resolution: item.resolution ?? "" })),
+  };
 
   return {
     ...card,
@@ -381,6 +403,7 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
       })),
     ),
     myVote: market.pollVotes.find((vote) => vote.userId === viewerId)?.answerId ?? null,
+    creatorRecord,
   };
 }
 
