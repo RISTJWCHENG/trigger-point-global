@@ -37,6 +37,7 @@ export const QUICK_AMOUNTS = [10, 25, 50, 100, 250] as const;
 export const STARTING_BALANCE = 1000;
 export const MIN_ANTE = 50;
 export const MIN_BET = 1;
+export const MAX_STAKE = 100_000;
 
 export function topicLabel(id: string | undefined): string | null {
   if (!id || id === "all") return null;

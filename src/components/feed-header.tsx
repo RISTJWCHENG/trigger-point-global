@@ -13,12 +13,14 @@ export function FeedHeader({
   density,
   resultCount,
   savedSearches,
+  recentSearches = [],
 }: {
   query: FeedQuery;
   signedIn: boolean;
   density?: "compact" | "comfortable";
   resultCount: number;
   savedSearches: { id: string; label: string; query: string }[];
+  recentSearches?: string[];
 }) {
   const { t } = useI18n();
   function href(patch: Partial<FeedQuery>) {
@@ -57,7 +59,7 @@ export function FeedHeader({
           </div>
         )}
       </div>
-      <CommandBar query={query} signedIn={signedIn} density={density} resultCount={resultCount} savedSearches={savedSearches} />
+      <CommandBar query={query} signedIn={signedIn} density={density} resultCount={resultCount} savedSearches={savedSearches} recentSearches={recentSearches} />
     </div>
   );
 }

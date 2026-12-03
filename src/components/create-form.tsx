@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "./lang";
 import { MIN_ANTE, TOPICS } from "@/lib/constants";
 import { topicCopyKey } from "@/lib/i18n";
@@ -31,6 +31,7 @@ export function CreateForm({ balance }: { balance: number }) {
   const [odds, setOdds] = useState(["50", "50"]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [creatorBlocked, setCreatorBlocked] = useState(false);
   const [preview, setPreview] = useState(false);
   const [duplicate, setDuplicate] = useState<string | null>(null);
@@ -80,6 +81,8 @@ export function CreateForm({ balance }: { balance: number }) {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
     setError(null);
     try {
@@ -108,6 +111,8 @@ export function CreateForm({ balance }: { balance: number }) {
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create the market");
+    } finally {
+      busy.current = false;
       setPending(false);
     }
   }

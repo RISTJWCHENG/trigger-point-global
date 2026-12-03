@@ -5,7 +5,7 @@ import { FeedRail } from "@/components/feed-rail";
 import { MarketCard } from "@/components/market-card";
 import { getCurrentUser } from "@/lib/auth";
 import { cn } from "@/lib/format";
-import { listSavedSearches } from "@/lib/market-service";
+import { listRecentSearches, listSavedSearches } from "@/lib/market-service";
 import { getHomeRail, queryFeed } from "@/lib/queries";
 
 function one(value: string | string[] | undefined) {
@@ -45,10 +45,11 @@ export default async function HomePage({
   };
   const more = Math.min(48, Math.max(8, Number(raw.get("more")) || 8));
   const user = await getCurrentUser();
-  const [feed, rail, saved] = await Promise.all([
+  const [feed, rail, saved, recent] = await Promise.all([
     queryFeed({ params: raw, userId: user?.id, sort: query.sort, fy: query.fy, saved: query.saved }),
     getHomeRail(),
     user ? listSavedSearches(user.id) : Promise.resolve([]),
+    user ? listRecentSearches(user.id) : Promise.resolve([]),
   ]);
   const shown = feed.items.slice(0, more);
   const next = new URLSearchParams(raw);
@@ -60,7 +61,7 @@ export default async function HomePage({
     <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-8">
         <div>
-          <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} />
+          <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} recentSearches={recent} />
           <div className={cn("mt-4", query.view === "grid" ? "grid gap-3 sm:grid-cols-2" : "space-y-3")} data-density={compact ? "compact" : "comfortable"}>
             {shown.length === 0 ? <EmptyResults tips={feed.loosened} /> : shown.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)}
           </div>

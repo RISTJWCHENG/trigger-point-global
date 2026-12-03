@@ -42,7 +42,7 @@ prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
 
 ## Limit orders
 
-`src/lib/limits.ts`. Binary orders use `fillLimitOrders`. Multiple-choice and numeric orders use `fillAnswerLimitOrders`: each order stores an `answerId` and rests until that answer's probability is below `limitProb`. `stakeWithinAnswerLimit` sizes the fill. Polls have no limit book. Matching runs after a market trade in `placeBet` and `sellShares`, and again when the order is placed. Cancelling refunds the remaining stake (`cancelLimitOrder`).
+`src/lib/limits.ts`. Binary orders use `fillLimitOrders`. Multiple-choice and numeric orders use `fillAnswerLimitOrders`: each order stores an `answerId` and rests until that answer's probability is below `limitProb`. `stakeWithinAnswerLimit` sizes the fill. Polls have no limit book. Matching runs after a market trade in `placeBet` and `sellShares`, and again when the order is placed. Cancelling refunds the remaining stake (`cancelLimitOrder`). A bet, limit, subsidy, or tip above `MAX_STAKE` (100,000 TP) is refused before the pool moves.
 
 ## Liquidity
 

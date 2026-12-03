@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
-import { MIN_ANTE, MIN_BET, TOPICS } from "./constants";
+import { randomBytes } from "crypto";
+import { MAX_STAKE, MIN_ANTE, MIN_BET, TOPICS } from "./constants";
 import { prisma } from "./db";
 import { TradeError } from "./errors";
 import { slugify, uid } from "./format";
@@ -243,6 +244,11 @@ export async function createMarket(input: {
   });
 }
 
+function assertStake(amount: number, label = "Amount") {
+  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`${label} must be at least ${MIN_BET} TP`);
+  if (amount > MAX_STAKE) throw new TradeError(`${label} cannot exceed ${MAX_STAKE.toLocaleString("en-US")} TP`);
+}
+
 function assertCanTrade(userId: string, market: { creatorId: string; creatorBlocked: boolean; type: string }) {
   if (market.type === "POLL") throw new TradeError("Polls take votes, not trades");
   if (market.creatorBlocked && userId === market.creatorId) {
@@ -268,7 +274,7 @@ export async function placeBet(
   slug: string,
   input: { amount: number; outcome?: "YES" | "NO"; answerId?: string },
 ) {
-  if (!Number.isFinite(input.amount) || input.amount < MIN_BET) throw new TradeError(`Minimum bet is ${MIN_BET} TP`);
+  assertStake(input.amount, "A bet");
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new TradeError("Sign in required", 401);
@@ -534,7 +540,7 @@ function describeResolution(market: LedgerMarket, question: string) {
 }
 
 export async function addLiquidity(userId: string, slug: string, amount: number) {
-  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`Minimum subsidy is ${MIN_BET} TP`);
+  assertStake(amount, "A subsidy");
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new TradeError("Sign in required", 401);
@@ -769,7 +775,7 @@ export async function placeLimitOrder(
 ) {
   const amount = input.amount;
   const limitProb = input.limitProb;
-  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`Minimum order is ${MIN_BET} TP`);
+  assertStake(amount, "An order");
   if (!Number.isFinite(limitProb) || limitProb < 0.01 || limitProb > 0.99) {
     throw new TradeError("Limit probability must be between 1% and 99%");
   }
@@ -877,7 +883,7 @@ export async function setFollow(userId: string, username: string, follow: boolea
 }
 
 export async function sendTip(fromId: string, username: string, amount: number, note = "") {
-  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`Send at least ${MIN_BET} TP`);
+  assertStake(amount, "A tip");
   const text = note.trim();
   if (text.length > 280) throw new TradeError("Keep the note under 280 characters");
   return prisma.$transaction(async (tx) => {
@@ -1107,6 +1113,7 @@ export async function reportMarket(userId: string, slug: string, reason: string,
 }
 
 export async function listOpenReports(viewerId: string) {
+  const viewer = await prisma.user.findUnique({ where: { id: viewerId }, select: { isResolver: true } });
   const rows = await prisma.marketReport.findMany({
     where: { status: "open" },
     orderBy: { createdAt: "desc" },
@@ -1122,23 +1129,67 @@ export async function listOpenReports(viewerId: string) {
     reviewCount: report.reviews.length,
     agreed: report.reviews.some((review) => review.userId === viewerId),
     own: report.userId === viewerId,
+    viewerIsResolver: Boolean(viewer?.isResolver),
   }));
 }
 
-const REVIEWS_TO_DISMISS = 2;
-
 export async function dismissReport(userId: string, id: string) {
+  const reviewer = await prisma.user.findUnique({ where: { id: userId }, select: { isResolver: true } });
+  if (!reviewer?.isResolver) throw new TradeError("Only a resolver can dismiss a flag", 403);
   const report = await prisma.marketReport.findUnique({ where: { id }, include: { reviews: true } });
   if (!report || report.status !== "open") throw new TradeError("Report not found", 404);
   if (report.userId === userId) throw new TradeError("You can't dismiss a flag you filed");
-  if (report.reviews.some((review) => review.userId === userId)) {
-    return { ok: true, dismissed: false, reviews: report.reviews.length, needed: REVIEWS_TO_DISMISS };
+  if (!report.reviews.some((review) => review.userId === userId)) {
+    await prisma.reportReview.create({ data: { id: uid("rev"), reportId: report.id, userId } });
   }
-  await prisma.reportReview.create({ data: { id: uid("rev"), reportId: report.id, userId } });
-  const reviews = report.reviews.length + 1;
-  const dismissed = reviews >= REVIEWS_TO_DISMISS;
-  if (dismissed) await prisma.marketReport.update({ where: { id }, data: { status: "dismissed" } });
-  return { ok: true, dismissed, reviews, needed: REVIEWS_TO_DISMISS };
+  await prisma.marketReport.update({ where: { id }, data: { status: "dismissed" } });
+  return { ok: true, dismissed: true, reviews: 1, needed: 1 };
+}
+
+const RECENT_LIMIT = 8;
+
+export async function rememberSearch(userId: string, query: string) {
+  const text = query.trim().slice(0, 200);
+  if (text.length < 2) throw new TradeError("Search for at least 2 characters");
+  await prisma.recentSearch.upsert({
+    where: { userId_query: { userId, query: text } },
+    create: { id: uid("rec"), userId, query: text, createdAt: new Date() },
+    update: { createdAt: new Date() },
+  });
+  const extra = await prisma.recentSearch.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    skip: RECENT_LIMIT,
+    select: { id: true },
+  });
+  if (extra.length) await prisma.recentSearch.deleteMany({ where: { id: { in: extra.map((row) => row.id) } } });
+  return { ok: true };
+}
+
+export async function listRecentSearches(userId: string) {
+  const rows = await prisma.recentSearch.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: RECENT_LIMIT,
+  });
+  return rows.map((row) => row.query);
+}
+
+export async function rotateApiKey(userId: string) {
+  const apiKey = `tpg_${randomBytes(18).toString("base64url")}`;
+  await prisma.user.update({ where: { id: userId }, data: { apiKey } });
+  return { apiKey };
+}
+
+export async function revokeApiKey(userId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { apiKey: null } });
+  return { apiKey: null };
+}
+
+export async function userForApiKey(token: string) {
+  const apiKey = token.trim();
+  if (!apiKey.startsWith("tpg_")) return null;
+  return prisma.user.findUnique({ where: { apiKey }, select: { id: true } });
 }
 
 export async function saveSearch(userId: string, label: string, query: string) {

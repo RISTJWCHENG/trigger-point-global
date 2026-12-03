@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiError } from "@/lib/http";
 import { toPublicMarket } from "@/lib/public-api";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { guardPublicRead } from "@/lib/public-read";
 import { filtersFromParams, marketMatches, type SearchableMarket } from "@/lib/search-query";
 
 export async function GET(request: Request) {
   try {
-  rateLimit(clientKey(request, "v0-markets"), 60);
+  await guardPublicRead(request, "v0-markets");
   const url = new URL(request.url);
   const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || 20)));
   const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));

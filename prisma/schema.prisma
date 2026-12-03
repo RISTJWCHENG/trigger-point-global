@@ -30,6 +30,8 @@ model User {
   feedDensity     String   @default("comfortable")
   lang            String   @default("en")
   theme           String   @default("atelier")
+  isResolver      Boolean  @default(false)
+  apiKey          String?  @unique
   createdAt       DateTime  @default(now())
 
   positions     Position[]
@@ -53,6 +55,7 @@ model User {
   savedSearches SavedSearch[]
   disputes      Dispute[]
   reportReviews ReportReview[]
+  recentSearches RecentSearch[]
 }
 
 model Market {
@@ -251,6 +254,17 @@ model ReportReview {
 
   @@unique([reportId, userId])
   @@index([reportId])
+}
+
+model RecentSearch {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  query     String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, query])
+  @@index([userId, createdAt])
 }
 
 model SavedSearch {

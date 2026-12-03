@@ -41,7 +41,7 @@ There are no third-party accounts. `signSession` builds an HMAC token (`tpg_sess
 
 ## Language
 
-`localStorage["tpg-lang"]` is `en` or `zh`. The same layout script sets `documentElement.dataset.lang` and the `lang` attribute. `LangProvider` in `src/components/lang.tsx` exposes `t(key)` from `src/lib/i18n.ts`. A signed-in choice is stored on `User.lang` and applied after sign-in, so a new browser matches the account. Topic names go through `topicCopyKey`. Culture is `topicCulture`, which is 文娱 in Chinese. The database still stores the English topic label (`Culture`), because feeds filter on that string.
+`localStorage["tpg-lang"]` is `en` or `zh`. The same layout script sets `documentElement.dataset.lang` and the `lang` attribute. `LangProvider` in `src/components/lang.tsx` exposes `t(key)` from `src/lib/i18n.ts`. A signed-in choice is stored on `User.lang` and applied after sign-in, so a new browser matches the account. The same is true of `User.theme`: a capture script has to click the theme control, or set the account, and then wait for `documentElement.dataset.theme`. Writing only `localStorage` is overwritten on the next paint. Topic names go through `topicCopyKey`. Culture is `topicCulture`, which is 文娱 in Chinese. The database still stores the English topic label (`Culture`), because feeds filter on that string.
 
 ## How the pieces connect
 

@@ -9,7 +9,7 @@ Invariants that matter:
 - A multiple-choice or numeric market has at least two `Answer` rows. Numeric markets are multiple-choice markets whose answers are buckets.
 - A poll has answers and `PollVote` rows and a zero pot. One vote per user, replaceable.
 - An open `PriceAlert` fires once, when the traded probability crosses the threshold, then `active` becomes false.
-- A user can have one open `MarketReport` per market. Dismissing it takes two `ReportReview` rows from other users.
+- A user can have one open `MarketReport` per market. A resolver dismisses it. The reporter cannot dismiss their own flag.
 - Notification rows are skipped when the matching preference on `User` is false.
 
 ```mermaid
@@ -27,6 +27,7 @@ erDiagram
   User ||--o{ ReportReview : agrees
   MarketReport ||--o{ ReportReview : needs
   User ||--o{ SavedSearch : stores
+  User ||--o{ RecentSearch : recalls
   User ||--o{ TopicFollow : follows
   User ||--o{ Follow : follows
   Market ||--o{ Answer : lists
@@ -47,7 +48,7 @@ erDiagram
 
 `id`, unique `username`, `name`, unique `email`, `passwordHash`, `balance`, `startingBalance`, `bio`, `avatarColor`, `isDemo`, `isBot`, `lastBonusAt`, `streak`, `lastStreakOn`, `questClaimedOn`, `notifyTrades`, `notifyMoves`, `notifyResolutions`, `notifySocial`, `lang` (`en` or `zh`), `theme` (`atelier`, `stone`, or `charcoal`), `createdAt`.
 
-Preferences default to true. `notifyMoves` covers both saved-market moves and probability alerts. `feedDensity` is `comfortable` or `compact`. `lang` defaults to `en` and `theme` to `atelier`.
+Preferences default to true. `notifyMoves` covers both saved-market moves and probability alerts. `feedDensity` is `comfortable` or `compact`. `lang` defaults to `en` and `theme` to `atelier`. `isResolver` defaults to false. Elena Voss is the seeded resolver. `apiKey` is an optional unique `tpg_` token for `/api/v0`.
 
 ## Market
 
@@ -79,7 +80,9 @@ One row per user and answer (binary uses an empty `answerId`). `sharesYes`, `sha
 
 `PriceAlert` stores `threshold` (0 to 1), `direction` (`above` or `below`), and `active`.
 
-`MarketReport` stores `reason` (`criteria`, `duplicate`, `abuse`, `other`), `note`, and `status` (`open` or `dismissed`). `ReportReview` is one agreement, unique per report and user. Two reviews from people other than the reporter set `status` to `dismissed`.
+`MarketReport` stores `reason` (`criteria`, `duplicate`, `abuse`, `other`), `note`, and `status` (`open` or `dismissed`). `ReportReview` records the resolver who dismissed it.
+
+`RecentSearch` stores the last eight queries for a user. A repeat moves that row to the front.
 
 `SavedSearch` stores a `label` and the query string used by `/search`.
 
