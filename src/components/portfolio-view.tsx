@@ -37,6 +37,8 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
       {data.calibration.points.length > 0 && <CalibrationChart score={data.calibration.score} points={data.calibration.points} />}
       {data.trades.length > 1 && <TradeChart trades={data.trades} />}
 
+      {data.positions.length > 0 && <Allocation positions={data.positions} />}
+
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {data.isOwn && <Stat label="Net worth" value={`${formatTp(data.netWorth)} TP`} />}
         {data.isOwn && <Stat label="Cash" value={`${formatTp(data.cash)} TP`} testId="portfolio-cash" />}
@@ -130,6 +132,47 @@ function ProfileSocial({ data }: { data: PortfolioData }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Allocation({ positions }: { positions: PortfolioData["positions"] }) {
+  const rows = [...positions].sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl));
+  const total = rows.reduce((sum, row) => sum + Math.max(0, row.mark), 0) || 1;
+  let cursor = 0;
+  const stops = rows.slice(0, 6).map((row, index) => {
+    const share = Math.max(0, row.mark) / total;
+    const start = cursor;
+    cursor += share;
+    const tone = index % 2 === 0 ? "var(--action)" : "var(--yes)";
+    return `${tone} ${start * 100}% ${cursor * 100}%`;
+  });
+  const best = [...positions].sort((a, b) => b.pnl - a.pnl)[0];
+  const worst = [...positions].sort((a, b) => a.pnl - b.pnl)[0];
+  return (
+    <section className="surface mt-5 grid gap-4 p-4 sm:grid-cols-[160px_minmax(0,1fr)]" data-testid="allocation">
+      <div
+        className="mx-auto h-36 w-36 rounded-full"
+        style={{ background: `conic-gradient(${stops.join(",") || "var(--line) 0 100%"})` }}
+        role="img"
+        aria-label="Position allocation"
+      />
+      <div>
+        <h2 className="text-sm font-medium text-ink">Allocation</h2>
+        <ul className="mt-2 space-y-1 text-sm">
+          {rows.slice(0, 4).map((row) => (
+            <li key={`${row.slug}-${row.side}`} className="flex justify-between gap-3">
+              <span className="truncate text-secondary">{row.question}</span>
+              <span className={cn("num", row.pnl >= 0 ? "text-yes" : "text-no")}>{formatSignedTp(row.pnl)}</span>
+            </li>
+          ))}
+        </ul>
+        {best && worst && (
+          <p className="mt-3 text-xs text-muted">
+            Best {best.question.slice(0, 42)} · Worst {worst.question.slice(0, 42)}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 

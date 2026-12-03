@@ -65,6 +65,10 @@ docker run --rm -p 3464:3000 -v tpg-data:/app/prisma -e AUTH_SECRET=replace-me t
 
 The volume must stay mounted at `/app/prisma`. Without it, the next container starts from an empty database and seeds again.
 
+## Screenshots
+
+The editorial home, a binary market, a numeric histogram, the portfolio allocation, and the calibration board are captured for Atelier, Stone, and Charcoal at desktop and phone widths in the pull request.
+
 ## What’s included
 
 - Market feed with search, topics, sort, and binary / multiple-choice filters

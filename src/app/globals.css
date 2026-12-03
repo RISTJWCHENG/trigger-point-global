@@ -88,6 +88,73 @@ body {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   text-rendering: optimizeLegibility;
+  --step-1: 0.75rem;
+  --step-2: 0.875rem;
+  --step-3: 1.125rem;
+  --step-4: 1.75rem;
+  --step-5: 3.25rem;
+  --elev-1: 0 1px 0 var(--line);
+  --elev-2: 0 18px 40px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.num {
+  font-family: var(--font-num), ui-monospace, monospace;
+}
+
+h1,
+.font-display {
+  font-family: var(--font-display), ui-serif, Georgia, serif;
+}
+
+.tile {
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.tile:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--elev-2);
+}
+
+.hero-mesh {
+  background:
+    radial-gradient(520px 220px at 8% 0%, color-mix(in srgb, var(--action) 18%, transparent), transparent 70%),
+    radial-gradient(420px 200px at 92% 10%, color-mix(in srgb, var(--yes) 14%, transparent), transparent 72%),
+    var(--canvas);
+}
+
+.feature {
+  position: relative;
+}
+
+.feature::after,
+.hero-mesh::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.12;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+.arc-draw {
+  stroke-dashoffset: 0;
+  animation: draw 900ms ease;
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: 80; }
+  to { stroke-dashoffset: 0; }
+}
+
+.tab-line {
+  background: var(--action);
+  transform-origin: left;
+  animation: tab-in 220ms ease;
+}
+
+@keyframes tab-in {
+  from { transform: scaleX(0.2); }
+  to { transform: scaleX(1); }
 }
 
 ::selection {
@@ -106,6 +173,9 @@ body {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .tile:hover {
+    transform: none;
   }
 }
 

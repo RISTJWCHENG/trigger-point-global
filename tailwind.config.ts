@@ -21,8 +21,9 @@ const config: Config = {
         actionDeep: "var(--action-deep)",
       },
       fontFamily: {
-        sans: ["var(--font-outfit)", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["var(--font-fraunces)", "ui-serif", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "ui-serif", "Georgia", "serif"],
+        mono: ["var(--font-num)", "ui-monospace", "monospace"],
       },
       boxShadow: {
         card: "0 1px 2px rgba(28, 30, 33, 0.04)",

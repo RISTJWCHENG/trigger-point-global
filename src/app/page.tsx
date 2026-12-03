@@ -1,6 +1,5 @@
-import { FeedHeader, type FeedQuery } from "@/components/feed-header";
-import { FeedRail } from "@/components/feed-rail";
-import { MarketCard } from "@/components/market-card";
+import { HomeEditorial } from "@/components/home-editorial";
+import type { FeedQuery } from "@/components/feed-header";
 import { getCurrentUser } from "@/lib/auth";
 import { getFeed, getHomeRail } from "@/lib/queries";
 
@@ -24,35 +23,20 @@ export default async function HomePage({
   };
   const user = await getCurrentUser();
   const [markets, rail] = await Promise.all([getFeed({ ...query, userId: user?.id }), getHomeRail()]);
+  const today = new Date().toISOString().slice(0, 10);
   const bonusAvailable = !user?.lastBonusAt || user.lastBonusAt < new Date(new Date().setUTCHours(0, 0, 0, 0));
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
-      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-8">
-        <div>
-          <FeedHeader query={query} signedIn={Boolean(user)} />
-          <div className="mt-4 space-y-3">
-            {markets.length === 0 ? (
-              <div className="surface px-4 py-10 text-center text-sm text-secondary">No markets match those filters.</div>
-            ) : (
-              markets.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)
-            )}
-          </div>
-        </div>
-        <aside className="mt-6 hidden xl:block">
-          <div className="sticky top-6">
-            <FeedRail
-              movers={rail.movers}
-              trades={rail.trades}
-              signedIn={Boolean(user)}
-              bonusAvailable={bonusAvailable}
-              streak={user?.streak ?? 0}
-              tradedToday={user?.lastStreakOn === new Date().toISOString().slice(0, 10)}
-              claimedToday={user?.questClaimedOn === new Date().toISOString().slice(0, 10)}
-            />
-          </div>
-        </aside>
-      </div>
-    </div>
+    <HomeEditorial
+      markets={markets}
+      query={query}
+      signedIn={Boolean(user)}
+      movers={rail.movers}
+      trades={rail.trades}
+      bonusAvailable={bonusAvailable}
+      streak={user?.streak ?? 0}
+      tradedToday={user?.lastStreakOn === today}
+      claimedToday={user?.questClaimedOn === today}
+    />
   );
 }

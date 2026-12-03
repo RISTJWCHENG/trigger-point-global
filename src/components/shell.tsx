@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
-import { Avatar } from "./avatar";
 import { CommandPalette } from "./command-palette";
+import { KeyboardLayer } from "./keys";
+import { LangProvider, LangSwitch, useI18n } from "./lang";
 import { cn, formatTp } from "@/lib/format";
 
 export type ShellUser = {
@@ -57,121 +58,109 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
 
   return (
     <ToastContext.Provider value={toast}>
-      <div className="min-h-screen">
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col overflow-hidden border-r border-line bg-canvas lg:flex">
-          <Link href="/?fy=0" className="flex shrink-0 items-center gap-2.5 px-5 pb-2 pt-5">
-            <Logo />
-            <span>
-              <span className="block font-display text-[18px] leading-none tracking-tight text-ink">TriggerPoint</span>
-              <span className="brand-kicker mt-1 block text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Global</span>
-            </span>
-          </Link>
-          <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
-            {links.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                data-testid={`nav-${link.label.toLowerCase()}`}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition",
-                  active(link.match) ? "bg-pill font-medium text-ink" : "text-secondary hover:bg-pill hover:text-ink",
-                )}
-              >
-                <link.icon />
-                <span className="flex-1">{link.label}</span>
-                {link.label === "Notifications" && user && user.unread > 0 && (
-                  <span className="num rounded-full bg-actionDeep px-1.5 py-0.5 text-[10px] font-medium text-[var(--action-ink)]">
-                    {user.unread}
-                  </span>
-                )}
-              </Link>
-            ))}
-            <Link href="/create" className="btn-primary mt-3 w-full" data-testid="nav-create">
-              Create market
-            </Link>
-          </nav>
-          <div className="shrink-0 border-t border-line p-3">
-            {user ? (
-              <div className="rounded-xl bg-pill p-3">
-                <Link href={`/profile/${user.username}`} className="flex items-center gap-2.5">
-                  <Avatar name={user.name} color={user.avatarColor} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-ink">{user.name}</span>
-                    <span className="block truncate text-xs text-secondary">@{user.username}</span>
-                  </span>
-                </Link>
-                <div className="mt-3 flex items-end justify-between">
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wide text-muted">Balance</div>
-                    <div className="num text-lg font-medium leading-tight text-ink" data-testid="user-balance">
-                      {formatTp(user.balance)}
-                      <span className="ml-1 text-xs font-normal text-secondary">TP</span>
-                    </div>
-                  </div>
-                  <button type="button" onClick={signOut} className="text-xs text-secondary hover:text-ink">
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <Link href="/signin" className="btn-primary w-full" data-testid="nav-signin">
-                  Sign in
-                </Link>
-                <Link href="/signup" className="btn w-full border border-line bg-card text-ink hover:bg-pill">
-                  Create account
-                </Link>
-              </div>
-            )}
-            <p className="mt-3 px-1 pb-1 text-[11px] leading-relaxed text-secondary">
-              Play-money markets. TP has no cash value.
-            </p>
-            <Link href="/developers" className="mt-1 block px-1 text-[11px] text-muted hover:text-ink">
-              API reference
-            </Link>
-            <ThemeSwitch />
-          </div>
-        </aside>
+      <LangProvider>
+      <ShellFrame user={user} pathname={pathname} active={active} signOut={signOut} toasts={toasts}>
+        {children}
+      </ShellFrame>
+      </LangProvider>
+    </ToastContext.Provider>
+  );
+}
 
-        <header className="sticky top-0 z-30 border-b border-line bg-canvas px-4 py-3 lg:hidden">
-          <div className="flex items-center justify-between gap-2">
-          <Link href="/?fy=0" className="flex items-center gap-2">
-            <Logo />
-            <span className="font-display text-[17px] leading-none tracking-tight">TriggerPoint</span>
-          </Link>
-          <div className="flex items-center gap-2">
-            {user ? (
-              <>
-                <Link href="/notifications" className="relative rounded-lg p-2 text-secondary hover:bg-pill" aria-label="Notifications">
-                  <BellIcon />
-                  {user.unread > 0 && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-action" />}
+function ShellFrame({
+  user,
+  pathname,
+  active,
+  signOut,
+  toasts,
+  children,
+}: {
+  user: ShellUser | null;
+  pathname: string;
+  active: (match: string) => boolean;
+  signOut: () => void;
+  toasts: { id: number; message: string }[];
+  children: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  if (pathname.startsWith("/embed/")) {
+    return <div className="min-h-screen bg-canvas text-ink">{children}</div>;
+  }
+  const nav = [
+    { href: "/?fy=0", label: t("home"), match: "/", test: "home" },
+    { href: "/topics", label: t("topics"), match: "/topics", test: "topics" },
+    { href: "/portfolio", label: t("portfolio"), match: "/portfolio", test: "portfolio" },
+    { href: "/leaderboard", label: t("leaderboard"), match: "/leaderboard", test: "leaderboard" },
+    { href: "/notifications", label: t("notifications"), match: "/notifications", test: "notifications" },
+  ];
+  return (
+      <div className="min-h-screen">
+        <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur">
+          <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-4 overflow-x-auto px-4 no-scrollbar lg:gap-6 lg:px-8">
+            <Link href="/?fy=0" className="flex items-center gap-2.5">
+              <Logo />
+              <span>
+                <span className="font-display block text-[22px] leading-none text-ink">TriggerPoint</span>
+                <span className="brand-kicker text-[10px] font-medium uppercase tracking-[0.22em] text-muted">Global</span>
+              </span>
+            </Link>
+            <nav className="hidden items-center gap-5 md:flex">
+              {nav.map((link) => (
+                <Link
+                  key={link.test}
+                  href={link.href}
+                  data-testid={`nav-${link.test}`}
+                  className={cn("text-sm", active(link.match) ? "text-ink underline decoration-action underline-offset-8" : "text-secondary hover:text-ink")}
+                >
+                  {link.label}
+                  {link.test === "notifications" && user && user.unread > 0 && (
+                    <span className="num ml-1 text-[10px] text-action">{user.unread}</span>
+                  )}
                 </Link>
-                <Link href="/portfolio" className="num rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-ink" data-testid="user-balance-mobile">
-                  {formatTp(user.balance, "compact")} TP
+              ))}
+            </nav>
+            <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+              <LangSwitch />
+              <ThemeSwitch />
+              {user ? (
+                <>
+                  <Link href={`/profile/${user.username}`} className="num text-sm text-ink" data-testid="user-balance">
+                    {formatTp(user.balance, "compact")}
+                    <span className="hidden md:inline"> TP</span>
+                  </Link>
+                  <button type="button" onClick={signOut} className="hidden text-xs text-muted hover:text-ink sm:inline">
+                    {t("signOut")}
+                  </button>
+                </>
+              ) : (
+                <Link href="/signin" className="btn-primary h-8 px-3 text-xs" data-testid="nav-signin">
+                  {t("signIn")}
                 </Link>
-              </>
-            ) : (
-              <>
-                <Link href="/signin" className="btn-primary h-8 px-3 text-xs">
-                  Sign in
-                </Link>
-              </>
-            )}
+              )}
+              <Link href="/create" className="hidden text-sm text-ink underline decoration-line underline-offset-4 sm:inline" data-testid="nav-create">
+                {t("create")}
+              </Link>
+            </div>
           </div>
-          </div>
-          <ThemeSwitch />
         </header>
 
-        <main className="pb-20 lg:pb-10 lg:pl-[248px]">{children}</main>
+        <main className="pb-24">{children}</main>
+        <footer className="border-t border-line">
+          <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-3 px-4 py-6 text-[11px] text-muted lg:px-8">
+            <p>{t("play")}</p>
+            <Link href="/developers" className="hover:text-ink">API</Link>
+          </div>
+        </footer>
         <CommandPalette />
+        <KeyboardLayer />
 
         <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-line bg-canvas lg:hidden">
           {[
-            { href: "/?fy=0", label: "Home", match: "/", icon: HomeIcon },
-            { href: "/topics", label: "Topics", match: "/topics", icon: TopicsIcon },
-            { href: "/create", label: "Create", match: "/create", icon: PlusIcon },
-            { href: "/leaderboard", label: "Board", match: "/leaderboard", icon: BoardIcon },
-            { href: "/portfolio", label: "Portfolio", match: "/portfolio", icon: PortfolioIcon },
+            { href: "/?fy=0", label: t("home"), match: "/", icon: HomeIcon },
+            { href: "/topics", label: t("topics"), match: "/topics", icon: TopicsIcon },
+            { href: "/create", label: t("create"), match: "/create", icon: PlusIcon },
+            { href: "/leaderboard", label: t("leaderboard"), match: "/leaderboard", icon: BoardIcon },
+            { href: "/portfolio", label: t("portfolio"), match: "/portfolio", icon: PortfolioIcon },
           ].map((item) => (
             <Link
               key={item.label}
@@ -195,16 +184,15 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
           ))}
         </div>
       </div>
-    </ToastContext.Provider>
   );
 }
 
 function Logo() {
   return (
     <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="var(--action-deep)" />
-      <path d="M16 7v18" stroke="var(--canvas)" strokeWidth="1.7" strokeLinecap="round" />
-      <circle cx="16" cy="12.5" r="2.5" fill="var(--canvas)" />
+      <circle cx="16" cy="16" r="11" fill="none" stroke="var(--ink)" strokeWidth="1.2" />
+      <circle cx="16" cy="16" r="2" fill="var(--action)" />
+      <path d="M16 5v4M16 23v4M5 16h4M23 16h4" stroke="var(--ink)" strokeWidth="1.2" />
     </svg>
   );
 }
@@ -283,7 +271,7 @@ function ThemeSwitch() {
   }, []);
 
   return (
-    <div role="radiogroup" aria-label="Theme" data-testid="theme-switcher" className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-pill p-0.5">
+    <div role="radiogroup" aria-label="Theme" data-testid="theme-switcher" className="grid grid-cols-3 gap-0.5 rounded-md border border-line p-0.5">
       {THEMES.map((item) => {
         const on = theme === item.id;
         return (
@@ -297,9 +285,10 @@ function ThemeSwitch() {
               applyTheme(item.id);
               setTheme(item.id);
             }}
-            className={cn("rounded-md px-1 py-1 text-[11px] font-medium", on ? "bg-card text-ink shadow-card" : "text-secondary hover:text-ink")}
+            className={cn("rounded-md px-1.5 py-1 text-[11px] font-medium", on ? "bg-card text-ink shadow-card" : "text-secondary hover:text-ink")}
           >
-            {item.label}
+            <span className="sm:hidden">{item.label.slice(0, 1)}</span>
+            <span className="hidden sm:inline">{item.label}</span>
           </button>
         );
       })}

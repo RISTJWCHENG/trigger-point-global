@@ -10,6 +10,8 @@ import { ProbChart } from "./prob-chart";
 import { RichText } from "./rich-text";
 import { parseMarkdown } from "@/lib/markdown";
 import { embedSnippet } from "@/lib/related";
+import { marketBrief, resolutionConfidence } from "@/lib/brief";
+import { useI18n } from "./lang";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
@@ -90,6 +92,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             />
           </div>
         )}
+        <MarketInsights market={market} signedIn={Boolean(user)} />
         <Description text={market.description} />
         {market.creatorBlocked && (
           <p className="mt-3 text-sm text-secondary" data-testid="creator-block-notice">
@@ -170,6 +173,83 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
       )}
       {subsidyOpen && <SubsidyModal slug={market.slug} balance={user?.balance ?? 0} onClose={() => setSubsidyOpen(false)} />}
     </div>
+  );
+}
+
+function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
+  const { t } = useI18n();
+  const brief = marketBrief({
+    trades: market.trades.map((trade) => ({
+      amount: trade.amount,
+      outcome: trade.outcome,
+      side: trade.side,
+      createdAt: trade.createdAt,
+      probBefore: trade.probBefore,
+      probAfter: trade.probAfter,
+    })),
+    comments: market.comments.map((comment) => ({ createdAt: comment.createdAt })),
+  });
+  const hours = Math.max(0, (new Date(market.closeAt).getTime() - Date.now()) / 3_600_000);
+  const bestYes = market.orderBook.yes[0]?.limitProb ?? market.probability;
+  const bestNo = market.orderBook.no[0]?.limitProb ?? 1 - market.probability;
+  const spread = Math.abs(1 - bestNo - bestYes);
+  const confidence = resolutionConfidence({ hoursToClose: hours, liquidity: market.liquidity, volume: market.volume, spread });
+  return (
+    <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <section className="surface p-4" data-testid="market-brief">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{t("brief")}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink">{brief.headline}</p>
+        <p className="mt-2 text-xs text-secondary">
+          {brief.lastMoveHours === null ? "No trades yet." : `Last move ${brief.lastMoveHours.toFixed(1)}h ago.`} {brief.recentComments} comments today.
+        </p>
+      </section>
+      <section className="surface p-4" data-testid="confidence">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{t("confidence")}</h2>
+        <p className="font-display mt-2 text-3xl text-ink">{confidence.label}</p>
+        <p className="mt-1 text-xs text-secondary">
+          {Math.round(hours)}h to close · {market.liquidity.toFixed(0)} TP depth · spread {(spread * 100).toFixed(1)} pts
+        </p>
+        <AlertForm slug={market.slug} signedIn={signedIn} />
+      </section>
+    </div>
+  );
+}
+
+function AlertForm({ slug, signedIn }: { slug: string; signedIn: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const { t } = useI18n();
+  const [threshold, setThreshold] = useState("60");
+  const [direction, setDirection] = useState<"above" | "below">("above");
+  async function save() {
+    if (!signedIn) {
+      router.push(`/signin?next=/market/${slug}`);
+      return;
+    }
+    try {
+      await postJson(`/api/markets/${slug}/alert`, { threshold: Number(threshold) / 100, direction });
+      toast("Alert set");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not set the alert");
+    }
+  }
+  return (
+    <form
+      className="mt-3 flex flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <select value={direction} onChange={(event) => setDirection(event.target.value === "below" ? "below" : "above")} className="h-8 rounded-md border border-line bg-card px-2 text-xs" aria-label="Alert direction">
+        <option value="above">Above</option>
+        <option value="below">Below</option>
+      </select>
+      <input value={threshold} onChange={(event) => setThreshold(event.target.value)} inputMode="decimal" className="field num h-8 w-16" aria-label="Threshold percent" data-testid="alert-threshold" />
+      <button type="submit" className="text-xs text-ink underline decoration-line underline-offset-4" data-testid="alert-save">
+        {t("alert")}
+      </button>
+    </form>
   );
 }
 
@@ -612,9 +692,10 @@ function Tabs({ market, signedIn }: { market: MarketDetail; signedIn: boolean })
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={cn("border-b-2 pb-2 text-sm", tab === id ? "border-action text-ink" : "border-transparent text-secondary")}
+            className={cn("relative pb-2 text-sm", tab === id ? "text-ink" : "text-secondary")}
           >
             {label}
+            {tab === id && <span className="tab-line absolute inset-x-0 -bottom-px h-px" />}
           </button>
         ))}
       </div>

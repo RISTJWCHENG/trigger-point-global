@@ -41,6 +41,7 @@ model User {
   tipsSent      Tip[]          @relation("TipsSent")
   tipsReceived  Tip[]          @relation("TipsReceived")
   topicFollows  TopicFollow[]
+  priceAlerts   PriceAlert[]
 }
 
 model Market {
@@ -79,6 +80,7 @@ model Market {
   limitOrders LimitOrder[]
   pollVotes   PollVote[]
   updates     MarketUpdate[]
+  priceAlerts PriceAlert[]
 
   @@index([topic, createdAt])
   @@index([resolvedAt])
@@ -192,6 +194,20 @@ model Comment {
   likes     CommentLike[]
 
   @@index([marketId, createdAt])
+}
+
+model PriceAlert {
+  id        String   @id
+  userId    String
+  marketId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  threshold Float
+  direction String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([marketId, active])
 }
 
 model TopicFollow {

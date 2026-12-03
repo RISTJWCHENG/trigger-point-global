@@ -18,7 +18,7 @@ export function MarketCard({ market, signedIn }: { market: Card; signedIn: boole
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
 
   return (
-    <article className="surface p-4 transition hover:border-secondary" data-testid="market-card" data-slug={market.slug}>
+    <article className="tile surface relative p-4" data-testid="market-card" data-slug={market.slug}>
       <div className="flex gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-xs text-secondary">
@@ -81,13 +81,37 @@ export function MarketCard({ market, signedIn }: { market: Card; signedIn: boole
           </p>
         </div>
         <Link href={`/market/${market.slug}`} className="flex shrink-0 flex-col items-end pt-5 text-right">
-          <div className="figure num text-[28px] font-medium leading-none tracking-tight">{formatPercent(headline)}</div>
+          <ProbArc value={headline} />
+          <div className="figure num mt-1 text-[28px] font-medium leading-none tracking-tight">{formatPercent(headline)}</div>
           <ChangePill change={market.change24h} />
           <Sparkline values={market.spark} />
           <div className="mt-1 max-w-[88px] truncate text-[11px] uppercase tracking-wide text-muted">{headlineLabel}</div>
         </Link>
       </div>
     </article>
+  );
+}
+
+function ProbArc({ value }: { value: number }) {
+  const radius = 16;
+  const circ = 2 * Math.PI * radius;
+  const dash = circ * Math.min(1, Math.max(0, value));
+  return (
+    <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden>
+      <circle cx="21" cy="21" r={radius} fill="none" stroke="var(--line)" strokeWidth="1.25" />
+      <circle
+        cx="21"
+        cy="21"
+        r={radius}
+        fill="none"
+        stroke="var(--action)"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeDasharray={`${dash} ${circ - dash}`}
+        transform="rotate(-90 21 21)"
+        className="arc-draw"
+      />
+    </svg>
   );
 }
 

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { Fraunces, Outfit } from "next/font/google";
+import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
 import { Shell, type ShellUser } from "@/components/shell";
 import { getCurrentUser } from "@/lib/auth";
 import { seedDatabase } from "@/lib/seed";
 import "./globals.css";
 
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", display: "swap" });
-const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
+const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+const display = Newsreader({ subsets: ["latin"], variable: "--font-display", display: "swap" });
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-num", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "TriggerPointGlobal", template: "%s · TriggerPointGlobal" },
@@ -47,11 +48,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem("tpg-theme");if(t==="dark")t="charcoal";if(t==="light")t="stone";if(t!=="stone"&&t!=="charcoal")t="atelier";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="atelier"}`,
+            __html: `try{var t=localStorage.getItem("tpg-theme");if(t==="dark")t="charcoal";if(t==="light")t="stone";if(t!=="stone"&&t!=="charcoal")t="atelier";document.documentElement.dataset.theme=t;var l=localStorage.getItem("tpg-lang");if(l!=="zh")l="en";document.documentElement.dataset.lang=l;document.documentElement.lang=l==="zh"?"zh-Hans":"en"}catch(e){document.documentElement.dataset.theme="atelier"}`,
           }}
         />
       </head>
-      <body className={`${outfit.variable} ${fraunces.variable} font-sans antialiased`}>
+      <body className={`${sans.variable} ${display.variable} ${mono.variable} font-sans antialiased`}>
         <Shell user={user}>{children}</Shell>
       </body>
     </html>
