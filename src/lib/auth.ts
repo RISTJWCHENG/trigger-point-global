@@ -63,6 +63,9 @@ const userSelect = {
   avatarColor: true,
   isDemo: true,
   lastBonusAt: true,
+  streak: true,
+  lastStreakOn: true,
+  questClaimedOn: true,
   createdAt: true,
 } as const;
 

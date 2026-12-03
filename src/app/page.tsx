@@ -20,6 +20,7 @@ export default async function HomePage({
     sort: one(params.sort) || "trending",
     type: one(params.type) || "all",
     fy: one(params.fy) === "1" ? "1" : "0",
+    saved: one(params.saved) === "1" ? "1" : "0",
   };
   const user = await getCurrentUser();
   const [markets, rail] = await Promise.all([getFeed({ ...query, userId: user?.id }), getHomeRail()]);
@@ -40,7 +41,15 @@ export default async function HomePage({
         </div>
         <aside className="mt-6 hidden xl:block">
           <div className="sticky top-6">
-            <FeedRail movers={rail.movers} trades={rail.trades} signedIn={Boolean(user)} bonusAvailable={bonusAvailable} />
+            <FeedRail
+              movers={rail.movers}
+              trades={rail.trades}
+              signedIn={Boolean(user)}
+              bonusAvailable={bonusAvailable}
+              streak={user?.streak ?? 0}
+              tradedToday={user?.lastStreakOn === new Date().toISOString().slice(0, 10)}
+              claimedToday={user?.questClaimedOn === new Date().toISOString().slice(0, 10)}
+            />
           </div>
         </aside>
       </div>

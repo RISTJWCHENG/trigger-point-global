@@ -14,15 +14,22 @@ export function FeedRail({
   trades,
   signedIn,
   bonusAvailable,
+  streak = 0,
+  tradedToday = false,
+  claimedToday = false,
 }: {
   movers: MarketCard[];
   trades: RailTrade[];
   signedIn: boolean;
   bonusAvailable: boolean;
+  streak?: number;
+  tradedToday?: boolean;
+  claimedToday?: boolean;
 }) {
   return (
     <div className="space-y-4">
       <DailyBonus signedIn={signedIn} available={bonusAvailable} />
+      <QuestPanel signedIn={signedIn} streak={streak} tradedToday={tradedToday} claimedToday={claimedToday} />
       <section className="surface p-4">
         <h2 className="text-sm font-medium text-ink">Market movers</h2>
         <p className="mt-0.5 text-xs text-muted">Largest probability shifts over 24 hours.</p>
@@ -67,6 +74,52 @@ export function FeedRail({
         </ul>
       </section>
     </div>
+  );
+}
+
+function QuestPanel({
+  signedIn,
+  streak,
+  tradedToday,
+  claimedToday,
+}: {
+  signedIn: boolean;
+  streak: number;
+  tradedToday: boolean;
+  claimedToday: boolean;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const [claimed, setClaimed] = useState(claimedToday);
+  async function claim() {
+    if (!signedIn) {
+      router.push("/signin?next=/");
+      return;
+    }
+    setPending(true);
+    try {
+      const result = await postJson<{ message: string; awarded: boolean }>("/api/quests", {});
+      if (result.awarded) setClaimed(true);
+      toast(result.message);
+      router.refresh();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not claim");
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <section className="surface p-4" data-testid="quest-panel">
+      <h2 className="text-sm font-medium text-ink">Streak</h2>
+      <p className="mt-1 text-xs leading-relaxed text-secondary">
+        <span className="num text-ink">{streak}</span> day{streak === 1 ? "" : "s"} with a trade.
+        {tradedToday ? " You traded today." : " A fill today keeps it alive."}
+      </p>
+      <button type="button" data-testid="quest-claim" disabled={pending || claimed || !tradedToday} onClick={() => void claim()} className="btn-primary mt-3 h-9 w-full text-xs">
+        {claimed ? "Bonus claimed" : pending ? "Adding" : "Claim 5 TP"}
+      </button>
+    </section>
   );
 }
 

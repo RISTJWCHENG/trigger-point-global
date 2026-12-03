@@ -87,14 +87,14 @@ export function resolutionLabel(
   resolution: string | null,
   resolutionProb: number | null,
   answers: { id: string; text: string }[],
-  type: "BINARY" | "MULTIPLE" | "POLL",
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC",
 ): string | null {
   if (!resolution) return null;
   if (resolution === "YES") return "Resolved YES";
   if (resolution === "NO") return "Resolved NO";
   if (resolution === "CANCEL") return "Cancelled";
   if (resolution === "MKT") {
-    if (type === "MULTIPLE") return "Resolved to a split";
+    if (type === "MULTIPLE" || type === "NUMERIC") return "Resolved to a split";
     return `Resolved ${formatPercent(resolutionProb ?? 0)}`;
   }
   const answer = answers.find((item) => item.id === resolution);

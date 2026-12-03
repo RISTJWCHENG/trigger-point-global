@@ -4,6 +4,7 @@ import { quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { aggregateOrderBook } from "./order-book";
 import { formatPercent, formatTp } from "./format";
 import { relatedMarkets } from "./related";
+import { brierScore } from "./desk";
 import { tallyPoll } from "./polls";
 import type {
   AnswerView,
@@ -41,9 +42,10 @@ type MarketRecord = {
   pollVotes?: { userId: string; answerId: string }[];
 };
 
-function asType(type: string): "BINARY" | "MULTIPLE" | "POLL" {
+function asType(type: string): "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" {
   if (type === "MULTIPLE") return "MULTIPLE";
   if (type === "POLL") return "POLL";
+  if (type === "NUMERIC") return "NUMERIC";
   return "BINARY";
 }
 
@@ -119,6 +121,7 @@ export async function getFeed(filters: {
   sort?: string;
   type?: string;
   fy?: string;
+  saved?: string;
   userId?: string | null;
 }) {
   const markets = await prisma.market.findMany({ include: marketInclude });
@@ -128,14 +131,19 @@ export async function getFeed(filters: {
   let interest = new Set<string>();
   let followed = new Set<string>();
   if (filters.fy === "1" && filters.userId) {
-    const [positions, follows] = await Promise.all([
+    const [positions, follows, topicFollows] = await Promise.all([
       prisma.position.findMany({
         where: { userId: filters.userId },
         select: { market: { select: { topic: true } } },
       }),
       prisma.follow.findMany({ where: { followerId: filters.userId }, select: { followingId: true } }),
+      prisma.topicFollow.findMany({ where: { userId: filters.userId }, select: { topic: true } }),
     ]);
     interest = new Set(positions.map((position) => position.market.topic));
+    for (const row of topicFollows) {
+      const label = TOPICS.find((topic) => topic.id === row.topic)?.label;
+      if (label) interest.add(label);
+    }
     followed = new Set(follows.map((follow) => follow.followingId));
   }
 
@@ -144,12 +152,22 @@ export async function getFeed(filters: {
     if (filters.type === "binary" && market.type !== "BINARY") return false;
     if (filters.type === "multiple" && market.type !== "MULTIPLE") return false;
     if (filters.type === "poll" && market.type !== "POLL") return false;
+    if (filters.type === "numeric" && market.type !== "NUMERIC") return false;
     if (filters.sort === "resolved" && !market.resolution) return false;
     if (!q) return true;
     const answers = market.answers.map((answer) => answer.text.toLowerCase()).join(" ");
     const haystack = `${market.question} ${market.description} ${market.creator.username} ${market.creator.name} ${answers}`.toLowerCase();
     return haystack.includes(q);
   });
+
+  if (filters.saved === "1") {
+    if (!filters.userId) rows = [];
+    else {
+      const marks = await prisma.bookmark.findMany({ where: { userId: filters.userId }, select: { marketId: true } });
+      const ids = new Set(marks.map((mark) => mark.marketId));
+      rows = rows.filter((market) => ids.has(market.id));
+    }
+  }
 
   const now = Date.now();
   const score = (market: (typeof rows)[number]) => {
@@ -192,7 +210,7 @@ export async function getTopics(): Promise<TopicSummary[]> {
 }
 
 function badgeFor(
-  type: "BINARY" | "MULTIPLE" | "POLL",
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC",
   positions: { userId: string; answerId: string; sharesYes: number; sharesNo: number; shares: number }[],
   answers: AnswerView[],
   userId: string,
@@ -609,6 +627,8 @@ async function buildPortfolio(
     createdAt: trade.createdAt.toISOString(),
   }));
 
+  const calibration = await calibrationFor(user.id);
+
   return {
     user: {
       username: user.username,
@@ -623,6 +643,7 @@ async function buildPortfolio(
     followers,
     following,
     viewerFollows: Boolean(viewerFollow),
+    calibration,
     netWorth,
     cash,
     positionValue,
@@ -640,7 +661,10 @@ async function buildPortfolio(
   };
 }
 
-export async function getLeaderboard(window: "all" | "week" | "month", metric: "profit" | "volume"): Promise<LeaderRow[]> {
+export async function getLeaderboard(
+  window: "all" | "week" | "month",
+  metric: "profit" | "volume" | "creators" | "calibration",
+): Promise<LeaderRow[]> {
   const since =
     window === "week" ? new Date(Date.now() - 7 * 86_400_000) : window === "month" ? new Date(Date.now() - 30 * 86_400_000) : null;
   const users = await prisma.user.findMany({
@@ -678,17 +702,90 @@ export async function getLeaderboard(window: "all" | "week" | "month", metric: "
     profitOf = new Map(groups.map((group) => [group.userId, group._sum.amount ?? 0]));
   }
 
+  if (metric === "creators") {
+    const created = await prisma.market.findMany({ select: { creatorId: true, volume: true, createdAt: true } });
+    const scoreOf = new Map<string, number>();
+    for (const market of created) {
+      if (since && market.createdAt < since) continue;
+      scoreOf.set(market.creatorId, (scoreOf.get(market.creatorId) ?? 0) + market.volume);
+    }
+    return users
+      .map((user) => ({
+        user: { username: user.username, name: user.name, avatarColor: user.avatarColor, isBot: user.isBot },
+        profit: profitOf.get(user.id) ?? 0,
+        volume: volumeOf.get(user.id) ?? 0,
+        score: scoreOf.get(user.id) ?? 0,
+      }))
+      .filter((row) => (row.score ?? 0) > 0)
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+      .slice(0, 25)
+      .map((row, index) => ({ ...row, rank: index + 1 }));
+  }
+
+  if (metric === "calibration") {
+    const markets = await prisma.market.findMany({
+      where: { resolution: { in: ["YES", "NO"] } },
+      select: { id: true, resolution: true },
+    });
+    const outcome = new Map(markets.map((market) => [market.id, market.resolution === "YES" ? 1 : 0]));
+    const trades = await prisma.trade.findMany({
+      where: { marketId: { in: [...outcome.keys()] }, side: { in: ["BUY", "SELL"] } },
+      orderBy: { createdAt: "asc" },
+      select: { userId: true, marketId: true, probAfter: true },
+    });
+    const last = new Map<string, { userId: string; forecast: number; outcome: number }>();
+    for (const trade of trades) {
+      last.set(`${trade.userId}:${trade.marketId}`, {
+        userId: trade.userId,
+        forecast: trade.probAfter,
+        outcome: outcome.get(trade.marketId) ?? 0,
+      });
+    }
+    const grouped = new Map<string, { forecast: number; outcome: number }[]>();
+    for (const row of last.values()) {
+      const list = grouped.get(row.userId) ?? [];
+      list.push(row);
+      grouped.set(row.userId, list);
+    }
+    return users
+      .map((user) => ({
+        user: { username: user.username, name: user.name, avatarColor: user.avatarColor, isBot: user.isBot },
+        profit: profitOf.get(user.id) ?? 0,
+        volume: volumeOf.get(user.id) ?? 0,
+        score: brierScore(grouped.get(user.id) ?? []),
+      }))
+      .filter((row) => row.score !== null)
+      .sort((a, b) => (a.score ?? 1) - (b.score ?? 1))
+      .slice(0, 25)
+      .map((row, index) => ({ ...row, rank: index + 1 }));
+  }
+
   const rows = users
     .map((user) => ({
       user: { username: user.username, name: user.name, avatarColor: user.avatarColor, isBot: user.isBot },
       profit: profitOf.get(user.id) ?? 0,
       volume: volumeOf.get(user.id) ?? 0,
+      score: null as number | null,
     }))
     .filter((row) => Math.abs(row.profit) > 0.01 || row.volume > 0.01)
     .sort((a, b) => (metric === "volume" ? b.volume - a.volume : b.profit - a.profit))
     .slice(0, 25)
     .map((row, index) => ({ ...row, rank: index + 1 }));
   return rows;
+}
+
+async function calibrationFor(userId: string) {
+  const trades = await prisma.trade.findMany({
+    where: { userId, side: { in: ["BUY", "SELL"] }, market: { resolution: { in: ["YES", "NO"] } } },
+    orderBy: { createdAt: "asc" },
+    select: { marketId: true, probAfter: true, market: { select: { resolution: true } } },
+  });
+  const last = new Map<string, { forecast: number; outcome: number }>();
+  for (const trade of trades) {
+    last.set(trade.marketId, { forecast: trade.probAfter, outcome: trade.market.resolution === "YES" ? 1 : 0 });
+  }
+  const points = [...last.values()];
+  return { score: brierScore(points), points };
 }
 
 export async function getHomeRail(): Promise<{ movers: MarketCard[]; trades: RailTrade[] }> {

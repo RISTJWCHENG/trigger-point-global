@@ -20,6 +20,9 @@ model User {
   isDemo          Boolean   @default(false)
   isBot           Boolean   @default(false)
   lastBonusAt     DateTime?
+  streak          Int       @default(0)
+  lastStreakOn    String?
+  questClaimedOn  String?
   createdAt       DateTime  @default(now())
 
   positions     Position[]
@@ -37,6 +40,7 @@ model User {
   followers     Follow[]       @relation("Followers")
   tipsSent      Tip[]          @relation("TipsSent")
   tipsReceived  Tip[]          @relation("TipsReceived")
+  topicFollows  TopicFollow[]
 }
 
 model Market {
@@ -188,6 +192,15 @@ model Comment {
   likes     CommentLike[]
 
   @@index([marketId, createdAt])
+}
+
+model TopicFollow {
+  userId    String
+  topic     String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, topic])
 }
 
 model Follow {

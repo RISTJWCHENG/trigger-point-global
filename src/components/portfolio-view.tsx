@@ -34,6 +34,8 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
       <ProfileSocial data={data} />
 
       {data.worth.length > 1 && <WorthChart points={data.worth} />}
+      {data.calibration.points.length > 0 && <CalibrationChart score={data.calibration.score} points={data.calibration.points} />}
+      {data.trades.length > 1 && <TradeChart trades={data.trades} />}
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {data.isOwn && <Stat label="Net worth" value={`${formatTp(data.netWorth)} TP`} />}
@@ -128,6 +130,49 @@ function ProfileSocial({ data }: { data: PortfolioData }) {
         </div>
       )}
     </div>
+  );
+}
+
+function CalibrationChart({ score, points }: { score: number | null; points: { forecast: number; outcome: number }[] }) {
+  return (
+    <section className="surface mt-5 p-4" data-testid="calibration-chart">
+      <h2 className="text-sm font-medium text-ink">Calibration</h2>
+      <p className="mt-0.5 text-xs text-muted">Brier score {score === null ? "—" : score.toFixed(3)}. Lower is closer to the outcomes.</p>
+      <ul className="mt-3 space-y-1.5">
+        {points.slice(-8).map((point, index) => (
+          <li key={index} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-xs">
+            <span className={point.outcome ? "text-yes" : "text-no"}>{point.outcome ? "YES" : "NO"}</span>
+            <span className="h-1.5 overflow-hidden rounded-full bg-pill">
+              <span className="block h-full rounded-full bg-action" style={{ width: `${Math.max(2, point.forecast * 100)}%` }} />
+            </span>
+            <span className="num text-secondary">{Math.round(point.forecast * 100)}%</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function TradeChart({ trades }: { trades: PortfolioData["trades"] }) {
+  const points = [...trades].reverse();
+  const width = 640;
+  const height = 120;
+  const max = Math.max(...points.map((trade) => trade.amount), 1);
+  const d = points
+    .map((trade, index) => {
+      const x = (index / Math.max(1, points.length - 1)) * (width - 16) + 8;
+      const y = height - 16 - (trade.amount / max) * (height - 28);
+      return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return (
+    <section className="surface mt-5 p-4" data-testid="trade-chart">
+      <h2 className="text-sm font-medium text-ink">Trade size</h2>
+      <p className="mt-0.5 text-xs text-muted">Each fill, oldest to newest.</p>
+      <svg viewBox={`0 0 ${width} ${height}`} className="mt-2 h-[120px] w-full" role="img" aria-label="Trade size history">
+        <path d={d} fill="none" stroke="var(--action)" strokeWidth="1.8" />
+      </svg>
+    </section>
   );
 }
 
@@ -305,7 +350,10 @@ function CardList({
   return (
     <div className="space-y-3">
       {markets.map((market) => (
-        <MarketCard key={market.slug} market={market} signedIn={signedIn} />
+        <div key={market.slug}>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{market.resolution ? "Settled" : "Open"}</p>
+          <MarketCard market={market} signedIn={signedIn} />
+        </div>
       ))}
     </div>
   );

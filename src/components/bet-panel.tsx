@@ -153,7 +153,7 @@ export function BetPanel({
       } else if (side === "BUY") {
         const result = await postJson<{ shares: number; probAfter: number; outcome: string; balance: number }>(
           `/api/markets/${market.slug}/bet`,
-          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "MULTIPLE" ? answerId : undefined },
+          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId },
         );
         setNote(`Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`);
         if (comment.trim()) {
@@ -165,7 +165,7 @@ export function BetPanel({
         const result = await postJson<{ amount: number; probAfter: number; realizedPnl: number }>(`/api/markets/${market.slug}/sell`, {
           shares: Math.min(selling, heldShares),
           outcome: market.type === "BINARY" ? outcome : undefined,
-          answerId: market.type === "MULTIPLE" ? answerId : undefined,
+          answerId: market.type === "BINARY" ? undefined : answerId,
         });
         setNote(`Sold for ${formatTp(result.amount)} TP · ${formatSignedTp(result.realizedPnl)} realized`);
         setShareText("");
@@ -213,7 +213,7 @@ export function BetPanel({
             onClick={() => {
               setSide(item);
               setError(null);
-              if (item === "SELL" && market.type === "MULTIPLE") {
+              if (item === "SELL" && market.type !== "BINARY") {
                 const held = market.holdings.find((holding) => holding.shares > 0.01);
                 if (held) setAnswerId(held.answerId);
               }

@@ -43,7 +43,7 @@ type Spec = {
   demo?: { amount: number; outcome?: "YES" | "NO"; answer?: string; daysAgo: number };
 } & (
   | { type: "BINARY"; probability: number; path: number[] }
-  | { type: "MULTIPLE"; answers: AnswerSpec[]; path: number[][] }
+  | { type: "MULTIPLE" | "NUMERIC"; answers: AnswerSpec[]; path: number[][] }
 ) &
   (
     | { resolve?: undefined }
@@ -550,6 +550,35 @@ function specs(now: number): Spec[] {
       trades: 14,
       comments: [
         { user: "usr_calibrated", body: "A written log is the whole product. Small YES.", daysAgo: 2 },
+      ],
+    },
+    {
+      slug: "cpi-print-2027",
+      type: "NUMERIC",
+      question: "Where will the June 2027 CPI print land?",
+      description:
+        "Resolves to the bucket that contains the first year-over-year CPI-U print for June 2027, in percent. The source is the BLS news release. The edges are inclusive on the right.",
+      topic: "Economics",
+      creator: "usr_marcus",
+      ante: 160,
+      answers: [
+        { key: "below", text: "Below 2", probability: 0.18 },
+        { key: "mid", text: "2 – 2.5", probability: 0.34 },
+        { key: "high", text: "2.5 – 3", probability: 0.28 },
+        { key: "above", text: "3 or above", probability: 0.2 },
+      ],
+      path: [
+        [0.18, 0.34, 0.28, 0.2],
+        [0.16, 0.36, 0.3, 0.18],
+        [0.14, 0.32, 0.34, 0.2],
+        [0.15, 0.3, 0.33, 0.22],
+      ],
+      createdDaysAgo: 20,
+      closeInDays: 220,
+      closeOn: "2027-07-20T16:00:00.000Z",
+      trades: 28,
+      comments: [
+        { user: "usr_elena", body: "The middle buckets are where the committee's own dots still live.", daysAgo: 4 },
       ],
     },
   ];

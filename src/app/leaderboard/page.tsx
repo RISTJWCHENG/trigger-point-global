@@ -17,7 +17,8 @@ export default async function LeaderboardPage({
   const params = await searchParams;
   const windowParam = one(params.window);
   const window = windowParam === "week" || windowParam === "month" ? windowParam : "all";
-  const metric = one(params.metric) === "volume" ? "volume" : "profit";
+  const metricParam = one(params.metric);
+  const metric = metricParam === "volume" || metricParam === "creators" || metricParam === "calibration" ? metricParam : "profit";
   const rows = await getLeaderboard(window, metric);
 
   function href(patch: { window?: string; metric?: string }) {
@@ -37,7 +38,7 @@ export default async function LeaderboardPage({
         All-time profit includes open positions at liquidation value. Weekly and monthly profit counts realized gains only.
       </p>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex rounded-lg bg-pill p-0.5 text-sm">
+        <div className="flex max-w-full flex-wrap rounded-lg bg-pill p-0.5 text-sm">
           {(
             [
               ["all", "All-time"],
@@ -50,11 +51,13 @@ export default async function LeaderboardPage({
             </Link>
           ))}
         </div>
-        <div className="flex rounded-lg bg-pill p-0.5 text-sm">
+        <div className="flex max-w-full flex-wrap rounded-lg bg-pill p-0.5 text-sm">
           {(
             [
               ["profit", "Profit"],
               ["volume", "Volume"],
+              ["creators", "Creators"],
+              ["calibration", "Calibration"],
             ] as const
           ).map(([id, label]) => (
             <Link key={id} href={href({ metric: id })} className={cn("rounded-md px-3 py-1.5", metric === id ? "bg-card text-ink shadow-card" : "text-secondary")}>
@@ -69,7 +72,7 @@ export default async function LeaderboardPage({
             <tr>
               <th className="px-4 py-3 font-medium">Rank</th>
               <th className="px-3 py-3 font-medium">Trader</th>
-              <th className="px-3 py-3 font-medium">Profit</th>
+              <th className="px-3 py-3 font-medium">{metric === "calibration" ? "Brier" : metric === "creators" ? "Created vol" : "Profit"}</th>
               <th className="px-4 py-3 font-medium">Volume</th>
             </tr>
           </thead>
@@ -84,7 +87,9 @@ export default async function LeaderboardPage({
                     {row.user.isBot && <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-secondary">BOT</span>}
                   </Link>
                 </td>
-                <td className={cn("num px-3 py-3", row.profit >= 0 ? "text-yes" : "text-no")}>{formatSignedTp(row.profit)}</td>
+                <td className={cn("num px-3 py-3", metric === "profit" ? (row.profit >= 0 ? "text-yes" : "text-no") : "text-ink")}>
+                  {metric === "calibration" ? (row.score === null ? "—" : row.score.toFixed(3)) : metric === "creators" ? formatTp(row.score ?? 0, "compact") : formatSignedTp(row.profit)}
+                </td>
                 <td className="num px-4 py-3 text-secondary">{formatTp(row.volume, "compact")}</td>
               </tr>
             ))}
