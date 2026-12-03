@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "./lang";
 import { MIN_ANTE, TOPICS } from "@/lib/constants";
+import { topicCopyKey } from "@/lib/i18n";
 import { postJson } from "@/lib/client";
 import { cn, formatTp } from "@/lib/format";
 import { dateBuckets, valueBuckets } from "@/lib/desk";
@@ -14,6 +16,7 @@ function localInput(date: Date) {
 
 export function CreateForm({ balance }: { balance: number }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [type, setType] = useState<"BINARY" | "MULTIPLE" | "POLL" | "NUMERIC">("BINARY");
   const [edges, setEdges] = useState("2, 2.5, 3");
   const [dates, setDates] = useState(false);
@@ -29,8 +32,51 @@ export function CreateForm({ balance }: { balance: number }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [creatorBlocked, setCreatorBlocked] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [duplicate, setDuplicate] = useState<string | null>(null);
+  const [allowDuplicate, setAllowDuplicate] = useState(false);
 
   const oddsSum = useMemo(() => odds.reduce((sum, value) => sum + (Number(value) || 0), 0), [odds]);
+
+  useEffect(() => {
+    const title = question.trim();
+    if (title.length < 10) {
+      setDuplicate(null);
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      void fetch(`/api/search?q=${encodeURIComponent(title)}`)
+        .then((response) => response.json())
+        .then((data: { markets?: { question: string }[] }) => {
+          const hit = (data.markets ?? []).find((market) => market.question.trim().toLowerCase() === title.toLowerCase());
+          setDuplicate(hit?.question ?? null);
+        })
+        .catch(() => setDuplicate(null));
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [question]);
+
+  function applyTemplate(id: "binary" | "choice" | "numeric") {
+    setPreview(false);
+    if (id === "binary") {
+      setType("BINARY");
+      setQuestion("Will this event happen before the close?");
+      setDescription("Resolves YES if the named source reports the event before the close. Otherwise it resolves NO.");
+      setProbability(50);
+    } else if (id === "choice") {
+      setType("MULTIPLE");
+      setQuestion("Which of these outcomes happens?");
+      setDescription("Resolves to the answer that matches the named source. The weights are a starting price, not a promise.");
+      setAnswers(["First outcome", "Second outcome", "Neither"]);
+      setOdds(["34", "33", "33"]);
+    } else {
+      setType("NUMERIC");
+      setQuestion("Where will this number land?");
+      setDescription("Resolves to the bucket that contains the official print. The right edge of each bucket is inclusive.");
+      setEdges("2, 2.5, 3");
+      setDates(false);
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -45,6 +91,7 @@ export function CreateForm({ balance }: { balance: number }) {
         closeAt: new Date(closeAt).toISOString(),
         ante: type === "POLL" ? 0 : Number(ante),
         creatorBlocked: type !== "POLL" && creatorBlocked,
+        allowDuplicate,
       };
       if (type === "BINARY") payload.probability = probability / 100;
       else if (type === "NUMERIC") {
@@ -67,7 +114,20 @@ export function CreateForm({ balance }: { balance: number }) {
 
   return (
     <form onSubmit={submit} className="surface p-5 sm:p-6">
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm sm:grid-cols-4">
+      <div className="flex flex-wrap gap-2 text-sm">
+        {(
+          [
+            ["binary", "Binary template"],
+            ["choice", "Choice template"],
+            ["numeric", "Numeric template"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => applyTemplate(id)} className="rounded-full bg-pill px-3 py-1 text-secondary hover:text-ink" data-testid={`template-${id}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm sm:grid-cols-4">
         {(
           [
             ["BINARY", "Binary"],
@@ -98,6 +158,15 @@ export function CreateForm({ balance }: { balance: number }) {
           className="field mt-1"
         />
       </label>
+      {duplicate && (
+        <p className="mt-2 text-sm text-no" data-testid="duplicate-warning">
+          A market already asks “{duplicate}”.
+          <label className="mt-1 flex items-center gap-2 text-secondary">
+            <input type="checkbox" checked={allowDuplicate} onChange={(event) => setAllowDuplicate(event.target.checked)} />
+            Publish a duplicate anyway
+          </label>
+        </p>
+      )}
       <label className="mt-4 block text-sm text-secondary">
         Resolution criteria
         <textarea
@@ -115,7 +184,7 @@ export function CreateForm({ balance }: { balance: number }) {
           <select value={topic} onChange={(event) => setTopic(event.target.value)} className="field mt-1" data-testid="create-topic">
             {TOPICS.filter((item) => item.id !== "all").map((item) => (
               <option key={item.id} value={item.id}>
-                {item.label}
+                {t(topicCopyKey(item.id))}
               </option>
             ))}
           </select>
@@ -245,10 +314,27 @@ export function CreateForm({ balance }: { balance: number }) {
         </label>
       )}
 
-      {error && <p className="mt-4 text-sm text-no">{error}</p>}
-      <button type="submit" disabled={pending} data-testid="create-submit" className="btn-primary mt-5 h-11 w-full sm:w-auto sm:px-8">
-        {pending ? "Creating" : "Create market"}
-      </button>
+      {preview && (
+        <div className="surface mt-5 p-4" data-testid="create-preview">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Preview · {type}</p>
+          <h2 className="mt-2 text-lg font-medium text-ink">{question || "Untitled question"}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-secondary">{description || "Resolution criteria will appear here."}</p>
+          <p className="mt-2 text-xs text-muted">
+            {topic} · closes {closeAt.replace("T", " ")}
+            {type !== "POLL" ? ` · ${ante || "0"} TP ante` : ""}
+          </p>
+        </div>
+      )}
+
+      {error && <p className="mt-4 text-sm text-no" role="alert">{error}</p>}
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button type="button" onClick={() => setPreview((value) => !value)} className="btn h-11 border border-line bg-card px-4 text-ink hover:bg-pill" data-testid="create-preview-toggle">
+          {preview ? "Hide preview" : "Preview"}
+        </button>
+        <button type="submit" disabled={pending || (Boolean(duplicate) && !allowDuplicate)} data-testid="create-submit" className="btn-primary h-11 w-full sm:w-auto sm:px-8">
+          {pending ? "Creating" : "Publish market"}
+        </button>
+      </div>
     </form>
   );
 }

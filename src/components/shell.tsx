@@ -119,9 +119,14 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
                       <span className="ml-1 text-xs font-normal text-secondary">TP</span>
                     </div>
                   </div>
-                  <button type="button" onClick={signOut} className="text-xs text-secondary hover:text-ink">
-                    {t("signOut")}
-                  </button>
+                  <span className="flex items-center gap-2">
+                    <Link href="/settings" className="text-xs text-secondary hover:text-ink">
+                      Settings
+                    </Link>
+                    <button type="button" onClick={signOut} className="text-xs text-secondary hover:text-ink">
+                      {t("signOut")}
+                    </button>
+                  </span>
                 </div>
               </div>
             ) : (
@@ -205,7 +210,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
           ))}
         </nav>
 
-        <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(100%-2rem,320px)] flex-col gap-2 lg:right-6 lg:top-6">
+        <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(100%-2rem,320px)] flex-col gap-2 lg:right-6 lg:top-6" role="status" aria-live="polite">
           {toasts.map((item) => (
             <div key={item.id} className="pointer-events-auto rounded-xl border border-line bg-card px-3.5 py-2.5 text-sm text-ink shadow-sheet">
               {item.message}
@@ -293,7 +298,7 @@ function applyTheme(id: ThemeId) {
   localStorage.setItem("tpg-theme", id);
 }
 
-function ThemeSwitch() {
+export function ThemeSwitch() {
   const [theme, setTheme] = useState<ThemeId>("atelier");
   useEffect(() => {
     const current = document.documentElement.dataset.theme;

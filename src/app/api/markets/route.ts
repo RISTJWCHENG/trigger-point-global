@@ -18,6 +18,7 @@ export async function POST(request: Request) {
       probability?: number;
       answers?: { text?: string; probability?: number }[];
       creatorBlocked?: boolean;
+      allowDuplicate?: boolean;
     };
     const result = await createMarket({
       creatorId: user.id,
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
       probability: body.probability,
       answers: (body.answers ?? []).map((answer) => ({ text: answer.text ?? "", probability: answer.probability })),
       creatorBlocked: Boolean(body.creatorBlocked),
+      allowDuplicate: Boolean(body.allowDuplicate),
     });
     return NextResponse.json(result);
   } catch (error) {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "./lang";
 import { SORTS, TOPICS, TYPE_FILTERS } from "@/lib/constants";
 import { cn } from "@/lib/format";
-import type { CopyKey } from "@/lib/i18n";
+import { topicCopyKey, type CopyKey } from "@/lib/i18n";
 
 export type FeedQuery = {
   q: string;
@@ -107,7 +107,7 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
                 on ? "bg-actionDeep text-[var(--action-ink)]" : "bg-pill text-secondary hover:text-ink",
               )}
             >
-              {topic.label}
+              {t(topicCopyKey(topic.id))}
             </Link>
           );
         })}

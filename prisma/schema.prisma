@@ -23,6 +23,10 @@ model User {
   streak          Int       @default(0)
   lastStreakOn    String?
   questClaimedOn  String?
+  notifyTrades    Boolean  @default(true)
+  notifyMoves     Boolean  @default(true)
+  notifyResolutions Boolean @default(true)
+  notifySocial    Boolean  @default(true)
   createdAt       DateTime  @default(now())
 
   positions     Position[]
@@ -42,6 +46,8 @@ model User {
   tipsReceived  Tip[]          @relation("TipsReceived")
   topicFollows  TopicFollow[]
   priceAlerts   PriceAlert[]
+  reports       MarketReport[]
+  savedSearches SavedSearch[]
 }
 
 model Market {
@@ -81,6 +87,7 @@ model Market {
   pollVotes   PollVote[]
   updates     MarketUpdate[]
   priceAlerts PriceAlert[]
+  reports     MarketReport[]
 
   @@index([topic, createdAt])
   @@index([resolvedAt])
@@ -194,6 +201,32 @@ model Comment {
   likes     CommentLike[]
 
   @@index([marketId, createdAt])
+}
+
+model MarketReport {
+  id        String   @id
+  userId    String
+  marketId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  reason    String
+  note      String   @default("")
+  status    String   @default("open")
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@index([marketId])
+}
+
+model SavedSearch {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String
+  query     String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model PriceAlert {

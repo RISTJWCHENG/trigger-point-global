@@ -511,6 +511,9 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
   const [manage, setManage] = useState<"note" | "close" | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [saved, setSaved] = useState(market.bookmarked);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reason, setReason] = useState("criteria");
+  const [reportNote, setReportNote] = useState("");
 
   async function bookmark() {
     if (!user) {
@@ -544,9 +547,49 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
 
   return (
     <>
+      {reportOpen && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          data-testid="report-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!user) {
+              router.push(`/signin?next=/market/${market.slug}`);
+              return;
+            }
+            void postJson(`/api/markets/${market.slug}/report`, { reason, note: reportNote })
+              .then(() => {
+                toast("Flagged for the queue");
+                setReportOpen(false);
+                setReportNote("");
+              })
+              .catch((error: unknown) => toast(error instanceof Error ? error.message : "Could not flag this market"));
+          }}
+        >
+          <label className="text-sm text-secondary">
+            Reason
+            <select value={reason} onChange={(event) => setReason(event.target.value)} className="field mt-1 h-9" aria-label="Report reason">
+              <option value="criteria">Unclear criteria</option>
+              <option value="duplicate">Duplicate</option>
+              <option value="abuse">Abuse</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label className="min-w-[180px] flex-1 text-sm text-secondary">
+            Note
+            <input value={reportNote} onChange={(event) => setReportNote(event.target.value)} className="field mt-1 h-9" aria-label="Report note" />
+          </label>
+          <button type="submit" className="btn h-9 border border-line bg-card px-3 text-sm text-ink hover:bg-pill" data-testid="report-submit">
+            Flag
+          </button>
+        </form>
+      )}
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => void bookmark()} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
           {saved ? "Saved" : "Save"}
+        </button>
+        <button type="button" data-testid="report-open" onClick={() => setReportOpen((value) => !value)} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
+          Report
         </button>
         <div className="relative">
           <button type="button" data-testid="share-open" onClick={() => setShareOpen((value) => !value)} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
@@ -745,10 +788,31 @@ function Comments({ market, signedIn }: { market: MarketDetail; signedIn: boolea
 }
 
 function Activity({ market }: { market: MarketDetail }) {
+  const [who, setWho] = useState("");
+  const [side, setSide] = useState("all");
   if (market.trades.length === 0) return <p className="text-sm text-secondary">No trades yet.</p>;
+  const needle = who.trim().toLowerCase();
+  const rows = market.trades.filter((trade) => {
+    if (side !== "all" && trade.side !== side) return false;
+    if (!needle) return true;
+    return trade.user.username.toLowerCase().includes(needle) || trade.user.name.toLowerCase().includes(needle);
+  });
   return (
-    <ul className="divide-y divide-line">
-      {market.trades.map((trade) => (
+    <div data-testid="activity-panel">
+      <div className="flex flex-wrap gap-2">
+        <input value={who} onChange={(event) => setWho(event.target.value)} placeholder="Filter by trader" className="field h-9 max-w-xs text-sm" aria-label="Filter trades by trader" data-testid="activity-user" />
+        <select value={side} onChange={(event) => setSide(event.target.value)} className="h-9 rounded-lg border border-line bg-card px-2 text-sm" aria-label="Filter trades by side" data-testid="activity-side">
+          <option value="all">All sides</option>
+          <option value="BUY">Buys</option>
+          <option value="SELL">Sells</option>
+          <option value="SUBSIDY">Liquidity</option>
+        </select>
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-secondary">No trades match those filters.</p>
+      ) : (
+    <ul className="mt-2 divide-y divide-line">
+      {rows.map((trade) => (
         <li key={trade.id} className="flex items-start justify-between gap-3 py-3 text-sm">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -773,6 +837,8 @@ function Activity({ market }: { market: MarketDetail }) {
         </li>
       ))}
     </ul>
+      )}
+    </div>
   );
 }
 
@@ -782,9 +848,12 @@ function Holders({ market }: { market: MarketDetail }) {
     const yes = market.holders.filter((holder) => holder.side === "YES");
     const no = market.holders.filter((holder) => holder.side === "NO");
     return (
-      <div className="grid gap-4 sm:grid-cols-2">
-        <HolderColumn title="YES" rows={yes} tone="yes" />
-        <HolderColumn title="NO" rows={no} tone="no" />
+      <div data-testid="holders-panel">
+        <p className="mb-3 text-sm text-secondary">Top holders, largest open position first.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <HolderColumn title="YES" rows={yes} tone="yes" />
+          <HolderColumn title="NO" rows={no} tone="no" />
+        </div>
       </div>
     );
   }
@@ -827,7 +896,21 @@ function HolderColumn({ title, rows, tone }: { title: string; rows: MarketDetail
 function About({ market }: { market: MarketDetail }) {
   return (
     <div className="max-w-2xl" data-testid="about-panel">
-      <h3 className="text-sm font-medium text-ink">Pool mechanics</h3>
+      <h3 className="text-sm font-medium text-ink">Creator record</h3>
+      <p className="mt-2 text-sm text-secondary" data-testid="creator-record">
+        {market.creator.name} has resolved {market.creatorRecord.resolved} of {market.creatorRecord.created} markets.
+      </p>
+      {market.creatorRecord.recent.length > 0 && (
+        <ul className="mt-2 space-y-1 text-sm">
+          {market.creatorRecord.recent.map((item) => (
+            <li key={item.slug} className="flex justify-between gap-3">
+              <Link href={`/market/${item.slug}`} className="min-w-0 truncate text-ink hover:underline">{item.question}</Link>
+              <span className="shrink-0 text-secondary">{item.resolution}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="mt-6 text-sm font-medium text-ink">Pool mechanics</h3>
       <p className="mt-2 text-sm leading-relaxed text-secondary">
         {market.type === "POLL"
           ? "Polls do not use a pool. Each person has one changeable vote."
