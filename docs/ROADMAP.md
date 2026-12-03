@@ -14,10 +14,12 @@ Round 10 adds the closed-awaiting state, a 48-hour dispute note, one-level repli
 
 Round 11 replaces the feed's separate search, topic pills, and dropdowns with one command bar: typed filter tokens, a filters sheet, URL state, and grouped suggestions.
 
+Round 12 stores language and theme on the user, requires two agreements to dismiss a flag, extends limit orders to multiple-choice and numeric markets, and adds a share preview.
+
 ## Known gaps
 
-- Moderation has no roles. Any signed-in user can dismiss a flag.
-- Language and theme are stored in the browser, not on the user row.
+- Moderation still has no resolver role. Two agreements dismiss a flag, and either person can be any signed-in user except the reporter.
+- Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
 - Saved searches and recent searches are separate. Recent searches are local only.
 - The public API does not require a key.
 - Rate limits reset when the process restarts.
@@ -27,8 +29,6 @@ Round 11 replaces the feed's separate search, topic pills, and dropdowns with on
 
 ## Next ideas
 
-- A real resolver role, or a requirement that two users agree before a flag is dismissed.
-- Persist the language on the user, so a new browser matches settings.
-- Include numeric and multiple-choice markets in the limit-order book.
+- A resolver role, so a flag needs a designated reviewer rather than any two accounts.
 - A Postgres CI job.
 - Wire `e2e/smoke.mjs` into CI once the image has a browser.

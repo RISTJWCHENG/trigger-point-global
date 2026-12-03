@@ -634,7 +634,12 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
             Share
           </button>
           {shareOpen && (
-            <div className="absolute left-0 z-20 mt-1 w-44 rounded-xl border border-line bg-card p-1 shadow-card" data-testid="share-menu">
+            <div className="absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="share-menu">
+              <div className="px-3 py-2" data-testid="share-preview">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{market.topic}</p>
+                <p className="mt-1 text-sm font-medium leading-snug text-ink">{market.question}</p>
+                <p className="num mt-1 text-sm text-ink">{formatPercent(market.probability)}</p>
+              </div>
               <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill" data-testid="share-link" onClick={() => void copy(window.location.href, "Link copied")}>
                 Copy link
               </button>

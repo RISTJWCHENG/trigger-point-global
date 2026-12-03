@@ -15,7 +15,7 @@ import {
 } from "./ledger";
 import { binaryProbability, quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { subsidizeBinary, subsidizeMulti } from "./liquidity";
-import { fillLimitOrders, type LimitOrderState } from "./limits";
+import { fillAnswerLimitOrders, fillLimitOrders, type LimitOrderState } from "./limits";
 import { tallyPoll } from "./polls";
 import { alertCrossed } from "./brief";
 import { nextStreak, shouldAlertSaver, utcDay } from "./desk";
@@ -689,7 +689,7 @@ export async function markNotificationsRead(userId: string, id?: string) {
 }
 
 async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
-  if (market.type !== "BINARY" || market.resolution) return;
+  if (market.resolution || (market.type !== "BINARY" && market.type !== "MULTIPLE")) return;
   const rows = await tx.limitOrder.findMany({ where: { marketId: market.id, status: "OPEN" } });
   if (!rows.length) return;
   const users = await tx.user.findMany({ where: { id: { in: rows.map((row) => row.userId) } } });
@@ -697,13 +697,14 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
   const orders: LimitOrderState[] = rows.map((row) => ({
     id: row.id,
     userId: row.userId,
-    outcome: row.outcome === "NO" ? "NO" : "YES",
+    outcome: row.outcome,
+    answerId: row.answerId || undefined,
     limitProb: row.limitProb,
     remaining: row.remaining,
     status: "OPEN",
     createdAt: row.createdAt.getTime(),
   }));
-  const fills = fillLimitOrders(market, wallets, orders);
+  const fills = market.type === "BINARY" ? fillLimitOrders(market, wallets, orders) : fillAnswerLimitOrders(market, wallets, orders);
   if (!fills.length) return;
   await saveMarketState(tx, market, 0);
   for (const user of users) {
@@ -717,11 +718,14 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
       data: { remaining: order.remaining, status: order.status },
     });
   }
+  const saved = new Set<string>();
   const touched = new Set<string>();
   for (const fill of fills) {
-    if (touched.has(fill.userId)) continue;
     touched.add(fill.userId);
-    await savePosition(tx, market, fill.userId, "");
+    const key = `${fill.userId}:${fill.answerId}`;
+    if (saved.has(key)) continue;
+    saved.add(key);
+    await savePosition(tx, market, fill.userId, fill.answerId);
   }
   const createdAt = new Date();
   for (const fill of fills) {
@@ -730,7 +734,7 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
         id: uid("trd"),
         userId: fill.userId,
         marketId: market.id,
-        answerId: "",
+        answerId: fill.answerId,
         outcome: fill.outcome,
         side: "BUY",
         amount: fill.amount,
@@ -761,7 +765,7 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
 export async function placeLimitOrder(
   userId: string,
   slug: string,
-  input: { outcome?: "YES" | "NO"; limitProb: number; amount: number },
+  input: { outcome?: "YES" | "NO"; answerId?: string; limitProb: number; amount: number },
 ) {
   const amount = input.amount;
   const limitProb = input.limitProb;
@@ -769,15 +773,24 @@ export async function placeLimitOrder(
   if (!Number.isFinite(limitProb) || limitProb < 0.01 || limitProb > 0.99) {
     throw new TradeError("Limit probability must be between 1% and 99%");
   }
-  if (input.outcome !== "YES" && input.outcome !== "NO") throw new TradeError("Choose YES or NO");
-  const outcome = input.outcome;
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new TradeError("Sign in required", 401);
     if (user.balance + 1e-8 < amount) throw new TradeError("Not enough TP in your balance");
     const dbMarket = await loadOpen(tx, slug);
     if (dbMarket.resolution) throw new TradeError("This market is already resolved");
-    if (dbMarket.type !== "BINARY") throw new TradeError("Limit orders are available on binary markets");
+    if (dbMarket.type === "POLL") throw new TradeError("Limit orders are not available on polls");
+    let outcome = "";
+    let answerId = "";
+    if (dbMarket.type === "BINARY") {
+      if (input.outcome !== "YES" && input.outcome !== "NO") throw new TradeError("Choose YES or NO");
+      outcome = input.outcome;
+    } else {
+      const answer = dbMarket.answers.find((item) => item.id === input.answerId);
+      if (!answer) throw new TradeError("Choose an answer");
+      outcome = answer.text;
+      answerId = answer.id;
+    }
     assertCanTrade(userId, dbMarket);
     const market = toLedger(dbMarket);
     await tx.user.update({ where: { id: user.id }, data: { balance: user.balance - amount } });
@@ -788,6 +801,7 @@ export async function placeLimitOrder(
         userId,
         marketId: market.id,
         outcome,
+        answerId,
         limitProb,
         amount,
         remaining: amount,
@@ -798,6 +812,7 @@ export async function placeLimitOrder(
     await snapshotWorth(tx, userId);
     const order = await tx.limitOrder.findUniqueOrThrow({ where: { id: orderId } });
     const updated = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    const priced = answerId ? market.answers.find((item) => item.id === answerId)?.probability : market.probability;
     return {
       id: order.id,
       status: order.status,
@@ -805,7 +820,7 @@ export async function placeLimitOrder(
       limitProb: order.limitProb,
       outcome: order.outcome,
       balance: updated.balance,
-      probability: market.probability,
+      probability: priced ?? market.probability,
     };
   });
 }
@@ -1091,23 +1106,39 @@ export async function reportMarket(userId: string, slug: string, reason: string,
   return { ok: true };
 }
 
-export async function listOpenReports() {
-  return prisma.marketReport.findMany({
+export async function listOpenReports(viewerId: string) {
+  const rows = await prisma.marketReport.findMany({
     where: { status: "open" },
     orderBy: { createdAt: "desc" },
     take: 50,
     include: {
       user: { select: { username: true, name: true } },
       market: { select: { slug: true, question: true } },
+      reviews: { select: { userId: true } },
     },
   });
+  return rows.map((report) => ({
+    ...report,
+    reviewCount: report.reviews.length,
+    agreed: report.reviews.some((review) => review.userId === viewerId),
+    own: report.userId === viewerId,
+  }));
 }
 
-export async function dismissReport(id: string) {
-  const report = await prisma.marketReport.findUnique({ where: { id } });
-  if (!report) throw new TradeError("Report not found", 404);
-  await prisma.marketReport.update({ where: { id }, data: { status: "dismissed" } });
-  return { ok: true };
+const REVIEWS_TO_DISMISS = 2;
+
+export async function dismissReport(userId: string, id: string) {
+  const report = await prisma.marketReport.findUnique({ where: { id }, include: { reviews: true } });
+  if (!report || report.status !== "open") throw new TradeError("Report not found", 404);
+  if (report.userId === userId) throw new TradeError("You can't dismiss a flag you filed");
+  if (report.reviews.some((review) => review.userId === userId)) {
+    return { ok: true, dismissed: false, reviews: report.reviews.length, needed: REVIEWS_TO_DISMISS };
+  }
+  await prisma.reportReview.create({ data: { id: uid("rev"), reportId: report.id, userId } });
+  const reviews = report.reviews.length + 1;
+  const dismissed = reviews >= REVIEWS_TO_DISMISS;
+  if (dismissed) await prisma.marketReport.update({ where: { id }, data: { status: "dismissed" } });
+  return { ok: true, dismissed, reviews, needed: REVIEWS_TO_DISMISS };
 }
 
 export async function saveSearch(userId: string, label: string, query: string) {
@@ -1137,6 +1168,8 @@ export async function updateSettings(
     notifyResolutions?: boolean;
     notifySocial?: boolean;
     feedDensity?: string;
+    lang?: string;
+    theme?: string;
   },
 ) {
   const data: {
@@ -1148,6 +1181,8 @@ export async function updateSettings(
     notifyResolutions?: boolean;
     notifySocial?: boolean;
     feedDensity?: string;
+    lang?: string;
+    theme?: string;
   } = {};
   if (input.name !== undefined) {
     const name = input.name.trim();
@@ -1163,6 +1198,14 @@ export async function updateSettings(
     data.avatarColor = input.avatarColor;
   }
   if (input.feedDensity === "compact" || input.feedDensity === "comfortable") data.feedDensity = input.feedDensity;
+  if (input.lang !== undefined) {
+    if (input.lang !== "en" && input.lang !== "zh") throw new TradeError("Choose English or 中文");
+    data.lang = input.lang;
+  }
+  if (input.theme !== undefined) {
+    if (input.theme !== "atelier" && input.theme !== "stone" && input.theme !== "charcoal") throw new TradeError("Choose a theme");
+    data.theme = input.theme;
+  }
   for (const key of ["notifyTrades", "notifyMoves", "notifyResolutions", "notifySocial"] as const) {
     if (typeof input[key] === "boolean") data[key] = input[key];
   }

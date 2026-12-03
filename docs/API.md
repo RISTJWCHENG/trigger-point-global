@@ -26,7 +26,7 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 | POST | `/api/markets` | yes | Creates a market. Body: `question`, `description`, `type` (`BINARY`, `MULTIPLE`, `POLL`, `NUMERIC`), `topic` (id or label), `closeAt`, `ante`, optional `probability`, `answers`, `creatorBlocked`, `allowDuplicate`. Duplicate titles return 409 `duplicate_title` unless `allowDuplicate` is true. |
 | POST | `/api/markets/[slug]/bet` | yes | `{ amount, outcome?, answerId? }`. Limit 30/min. Returns shares, amount, outcome, probabilities, balance. |
 | POST | `/api/markets/[slug]/sell` | yes | `{ shares, outcome?, answerId? }`. |
-| POST | `/api/markets/[slug]/limit` | yes | Binary limit. `{ amount, outcome, limitProb }`. |
+| POST | `/api/markets/[slug]/limit` | yes | `{ amount, limitProb, outcome? }` for binary, or `{ amount, limitProb, answerId }` for multiple-choice and numeric. Polls are rejected. |
 | POST | `/api/markets/[slug]/liquidity` | yes | `{ amount }` subsidy. |
 | POST | `/api/markets/[slug]/resolve` | creator | `{ resolution, probability?, answerId?, note? }`. |
 | POST | `/api/markets/[slug]/manage` | creator | Update text or `closeAt`. |
@@ -49,8 +49,8 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 | GET | `/api/search/save` | yes | The caller's saved searches. |
 | POST | `/api/search/save` | yes | `{ label, query }`. At most 12. |
 | POST | `/api/notifications/read` | yes | `{ id? }`. Omitting `id` marks every notification read. |
-| POST | `/api/settings` | yes | `{ name?, bio?, avatarColor?, notifyTrades?, notifyMoves?, notifyResolutions?, notifySocial?, feedDensity? }`. `feedDensity` is `compact` or `comfortable`. |
-| POST | `/api/moderation/[id]` | yes | Dismisses an open report. Any signed-in user may do this. |
+| POST | `/api/settings` | yes | `{ name?, bio?, avatarColor?, notifyTrades?, notifyMoves?, notifyResolutions?, notifySocial?, feedDensity?, lang?, theme? }`. `feedDensity` is `compact` or `comfortable`. `lang` is `en` or `zh`. `theme` is `atelier`, `stone`, or `charcoal`. |
+| POST | `/api/moderation/[id]` | yes | Records an agreement. Returns `{ dismissed, reviews, needed }`. The reporter cannot agree. The second distinct agreement dismisses the flag. |
 | POST | `/api/bonus` | yes | Daily grant. |
 | POST | `/api/quests` | yes | Streak claim, 5 TP. |
 | POST | `/api/topics/[id]/follow` | yes | Toggles a topic follow. `id` is the slug, including `culture`. |

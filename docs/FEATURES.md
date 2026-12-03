@@ -18,7 +18,9 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 - Market brief and resolution confidence from `src/lib/brief.ts` (`brief.test.ts`).
 - Probability alert form posts to `/api/markets/[slug]/alert`. Crossing logic is `alertCrossed`.
 - Activity tab filters trades by trader and side. Holders lists the largest open positions. About shows pool facts and the creator's resolution record (`creatorRecord` on `getMarket`).
-- Report opens a flag form (`reportMarket`). The queue is `/moderation` (`listOpenReports`, `dismissReport`). Any signed-in user can dismiss a flag.
+- The trade panel's Limit control is on binary, multiple-choice, and numeric markets. A non-binary limit names the selected answer (`placeLimitOrder`, `fillAnswerLimitOrders`).
+- Share opens a preview of the question, topic, and probability, then copies the link or the embed snippet.
+- Report opens a flag form (`reportMarket`). The queue is `/moderation` (`listOpenReports`, `dismissReport`). Two people other than the reporter must agree before the flag is dismissed.
 
 ## Create
 
@@ -36,7 +38,7 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 
 `src/components/notifications-view.tsx` groups by type and marks all read through `/api/notifications/read` (`markNotificationsRead`). Preferences are on `/settings` (`updateSettings`). `wantsNotification` in `src/lib/errors.ts` decides whether `pushNote` writes the row. Test: `errors.test.ts`.
 
-Settings also edits display name, bio, and avatar color, and exposes the same language and theme controls as the sidebar.
+Settings also edits display name, bio, and avatar color, and exposes the same language and theme controls as the sidebar. Those two choices are saved on the user (`updateSettings`).
 
 ## Keyboard and language
 

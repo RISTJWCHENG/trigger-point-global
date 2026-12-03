@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "./lang";
 import { TOPICS } from "@/lib/constants";
 import { topicCopyKey } from "@/lib/i18n";
+import { saveAccountPref } from "@/lib/client";
 import { formatPercent } from "@/lib/format";
 
 type HitMarket = { slug: string; question: string; probability: number; topic: string };
@@ -101,6 +102,7 @@ export function CommandPalette() {
   function setTheme(id: (typeof THEMES)[number]["id"]) {
     document.documentElement.dataset.theme = id;
     localStorage.setItem("tpg-theme", id);
+    saveAccountPref({ theme: id });
     setOpen(false);
   }
 

@@ -18,7 +18,7 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
   const profitTone = data.profit > 0.5 ? "text-yes" : data.profit < -0.5 ? "text-no" : "text-ink";
 
   return (
-    <div className="mx-auto max-w-[980px] px-4 py-6 lg:px-8">
+    <div className="mx-auto min-w-0 max-w-[980px] px-4 py-6 lg:px-8">
       <div className="flex items-center gap-3">
         <Avatar name={data.user.name} color={data.user.avatarColor} size={48} />
         <div>
@@ -230,18 +230,18 @@ function Allocation({ positions }: { positions: PortfolioData["positions"] }) {
         role="img"
         aria-label="Position allocation"
       />
-      <div>
+      <div className="min-w-0">
         <h2 className="text-sm font-medium text-ink">Allocation</h2>
         <ul className="mt-2 space-y-1.5 text-sm">
           {rows.slice(0, 4).map((row) => (
             <li key={`${row.slug}-${row.side}-${row.answerId}`} className="flex justify-between gap-3">
-              <span className="truncate text-secondary">{row.question}</span>
+              <span className="min-w-0 truncate text-secondary">{row.question}</span>
               <span className={cn("num shrink-0", row.pnl >= 0 ? "text-yes" : "text-no")}>{formatSignedTp(row.pnl)}</span>
             </li>
           ))}
         </ul>
         {best && worst && (
-          <p className="mt-3 text-sm text-muted">
+          <p className="mt-3 text-sm text-muted [overflow-wrap:anywhere]">
             Best {best.question.slice(0, 48)} · Worst {worst.question.slice(0, 48)}
           </p>
         )}
@@ -367,7 +367,7 @@ function Positions({ data }: { data: PortfolioData }) {
       {showOpen && data.positions.length === 0 ? (
         <p className="text-sm text-secondary">No open positions. Browse the feed and take a side.</p>
       ) : (
-        <div className="surface overflow-x-auto">
+        <div className="surface max-w-full overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="text-xs uppercase tracking-wide text-muted">
               <tr>

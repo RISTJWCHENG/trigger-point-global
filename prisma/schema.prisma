@@ -28,6 +28,8 @@ model User {
   notifyResolutions Boolean @default(true)
   notifySocial    Boolean  @default(true)
   feedDensity     String   @default("comfortable")
+  lang            String   @default("en")
+  theme           String   @default("atelier")
   createdAt       DateTime  @default(now())
 
   positions     Position[]
@@ -50,6 +52,7 @@ model User {
   reports       MarketReport[]
   savedSearches SavedSearch[]
   disputes      Dispute[]
+  reportReviews ReportReview[]
 }
 
 model Market {
@@ -162,6 +165,7 @@ model LimitOrder {
   marketId  String
   market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
   outcome   String
+  answerId  String   @default("")
   limitProb Float
   amount    Float
   remaining Float
@@ -231,9 +235,22 @@ model MarketReport {
   note      String   @default("")
   status    String   @default("open")
   createdAt DateTime @default(now())
+  reviews   ReportReview[]
 
   @@index([status, createdAt])
   @@index([marketId])
+}
+
+model ReportReview {
+  id        String       @id
+  reportId  String
+  report    MarketReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@unique([reportId, userId])
+  @@index([reportId])
 }
 
 model SavedSearch {

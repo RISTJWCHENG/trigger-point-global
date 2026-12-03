@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { registerUser } from "./auth";
 import { prisma } from "./db";
-import { addLiquidity, claimQuest, createMarket, deleteComment, editComment, placeBet, postComment, sellShares, sendTip, setFollow, settleMarket, toggleBookmark, toggleCommentLike, updateMarketByCreator } from "./market-service";
+import { addLiquidity, claimQuest, createMarket, deleteComment, dismissReport, editComment, placeBet, placeLimitOrder, postComment, reportMarket, sellShares, sendTip, setFollow, settleMarket, toggleBookmark, toggleCommentLike, updateMarketByCreator, updateSettings } from "./market-service";
 
 async function reset() {
   await prisma.commentLike.deleteMany();
@@ -9,6 +9,7 @@ async function reset() {
   await prisma.follow.deleteMany();
   await prisma.topicFollow.deleteMany();
   await prisma.priceAlert.deleteMany();
+  await prisma.reportReview.deleteMany();
   await prisma.marketReport.deleteMany();
   await prisma.dispute.deleteMany();
   await prisma.savedSearch.deleteMany();
@@ -326,4 +327,68 @@ it("notifies someone who saved a market after a 10 point move", async () => {
   await placeBet(maker.id, created.slug, { amount: 40, outcome: "YES" });
   const notes = await prisma.notification.findMany({ where: { userId: watcher.id, type: "MOVE" } });
   expect(notes.length).toBeGreaterThan(0);
+});
+
+it("stores language and theme on the user and rejects unknown values", async () => {
+  const user = await registerUser({ username: "pref", name: "Pref Lane", email: "pref@example.com", password: "secret12" });
+  await updateSettings(user.id, { lang: "zh", theme: "charcoal" });
+  const saved = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+  expect(saved.lang).toBe("zh");
+  expect(saved.theme).toBe("charcoal");
+  await expect(updateSettings(user.id, { lang: "fr" })).rejects.toThrow(/English/);
+  await expect(updateSettings(user.id, { theme: "neon" })).rejects.toThrow(/theme/);
+  expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lang).toBe("zh");
+});
+
+it("dismisses a flag only after two people who did not file it agree", async () => {
+  const maker = await registerUser({ username: "flagm", name: "Flag Maker", email: "flagm@example.com", password: "secret12" });
+  const reporter = await registerUser({ username: "flagr", name: "Flag Reporter", email: "flagr@example.com", password: "secret12" });
+  const first = await registerUser({ username: "flag1", name: "Flag One", email: "flag1@example.com", password: "secret12" });
+  const second = await registerUser({ username: "flag2", name: "Flag Two", email: "flag2@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: maker.id,
+    question: "Will this flag need two agreements?",
+    description: "A binary used to check the moderation queue.",
+    type: "BINARY",
+    topic: "tech",
+    closeAt: future(),
+    ante: 50,
+    probability: 0.5,
+  });
+  await reportMarket(reporter.id, created.slug, "criteria", "The source is missing.");
+  const report = await prisma.marketReport.findFirstOrThrow({ where: { marketId: (await prisma.market.findUniqueOrThrow({ where: { slug: created.slug } })).id } });
+  await expect(dismissReport(reporter.id, report.id)).rejects.toThrow(/filed/);
+  const once = await dismissReport(first.id, report.id);
+  expect(once).toMatchObject({ dismissed: false, reviews: 1, needed: 2 });
+  expect((await prisma.marketReport.findUniqueOrThrow({ where: { id: report.id } })).status).toBe("open");
+  const twice = await dismissReport(second.id, report.id);
+  expect(twice).toMatchObject({ dismissed: true, reviews: 2 });
+  expect((await prisma.marketReport.findUniqueOrThrow({ where: { id: report.id } })).status).toBe("dismissed");
+  await expect(dismissReport(first.id, report.id)).rejects.toThrow(/not found/i);
+});
+
+it("rests and fills a numeric limit on one bucket", async () => {
+  const user = await registerUser({ username: "limn", name: "Lim Num", email: "limn@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: user.id,
+    question: "Which bucket gets the limit order?",
+    description: "Resolves to the bucket that contains the official print.",
+    type: "NUMERIC",
+    topic: "economics",
+    closeAt: future(),
+    ante: 120,
+    answers: [{ text: "Below 2" }, { text: "2 to 3" }, { text: "3 or above" }],
+  });
+  const market = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: { orderBy: { sortIndex: "asc" } } } });
+  const target = market.answers[1];
+  await expect(placeLimitOrder(user.id, created.slug, { amount: 15, limitProb: 0.4 })).rejects.toThrow(/answer/);
+  const resting = await placeLimitOrder(user.id, created.slug, { amount: 15, answerId: target.id, limitProb: 0.2 });
+  expect(resting.status).toBe("OPEN");
+  expect(resting.remaining).toBe(15);
+  const crossing = await placeLimitOrder(user.id, created.slug, { amount: 25, answerId: target.id, limitProb: 0.7 });
+  expect(crossing.status === "FILLED" || crossing.remaining < 25).toBe(true);
+  const after = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: true } });
+  const priced = after.answers.find((answer) => answer.id === target.id)!;
+  expect(priced.probability).toBeGreaterThan(target.probability);
+  expect(priced.probability).toBeLessThanOrEqual(0.72);
 });

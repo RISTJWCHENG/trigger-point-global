@@ -9,7 +9,7 @@ Invariants that matter:
 - A multiple-choice or numeric market has at least two `Answer` rows. Numeric markets are multiple-choice markets whose answers are buckets.
 - A poll has answers and `PollVote` rows and a zero pot. One vote per user, replaceable.
 - An open `PriceAlert` fires once, when the traded probability crosses the threshold, then `active` becomes false.
-- A user can have one open `MarketReport` per market.
+- A user can have one open `MarketReport` per market. Dismissing it takes two `ReportReview` rows from other users.
 - Notification rows are skipped when the matching preference on `User` is false.
 
 ```mermaid
@@ -24,6 +24,8 @@ erDiagram
   User ||--o{ PollVote : casts
   User ||--o{ PriceAlert : watches
   User ||--o{ MarketReport : flags
+  User ||--o{ ReportReview : agrees
+  MarketReport ||--o{ ReportReview : needs
   User ||--o{ SavedSearch : stores
   User ||--o{ TopicFollow : follows
   User ||--o{ Follow : follows
@@ -43,9 +45,9 @@ erDiagram
 
 ## User
 
-`id`, unique `username`, `name`, unique `email`, `passwordHash`, `balance`, `startingBalance`, `bio`, `avatarColor`, `isDemo`, `isBot`, `lastBonusAt`, `streak`, `lastStreakOn`, `questClaimedOn`, `notifyTrades`, `notifyMoves`, `notifyResolutions`, `notifySocial`, `createdAt`.
+`id`, unique `username`, `name`, unique `email`, `passwordHash`, `balance`, `startingBalance`, `bio`, `avatarColor`, `isDemo`, `isBot`, `lastBonusAt`, `streak`, `lastStreakOn`, `questClaimedOn`, `notifyTrades`, `notifyMoves`, `notifyResolutions`, `notifySocial`, `lang` (`en` or `zh`), `theme` (`atelier`, `stone`, or `charcoal`), `createdAt`.
 
-Preferences default to true. `notifyMoves` covers both saved-market moves and probability alerts. `feedDensity` is `comfortable` or `compact`.
+Preferences default to true. `notifyMoves` covers both saved-market moves and probability alerts. `feedDensity` is `comfortable` or `compact`. `lang` defaults to `en` and `theme` to `atelier`.
 
 ## Market
 
@@ -73,11 +75,11 @@ One row per user and answer (binary uses an empty `answerId`). `sharesYes`, `sha
 
 `Notification` has `type` (`TRADE`, `MOVE`, `ALERT`, `RESOLUTION`, `REPLY`, `TIP`, `BONUS`), `title`, `body`, `href`, `read`.
 
-`Bookmark` is the saved list. `PnlEntry` is realized profit. `WorthPoint` is the portfolio chart. `LimitOrder` is binary only (`OPEN`, `FILLED`, `CANCELLED`). `PollVote` is unique per user and market. `Follow` and `TopicFollow` are the social graph. `Tip` moves TP between users. `MarketUpdate` is the creator log (`kind`, `body`).
+`Bookmark` is the saved list. `PnlEntry` is realized profit. `WorthPoint` is the portfolio chart. `LimitOrder` is `OPEN`, `FILLED`, or `CANCELLED`. Binary orders leave `answerId` empty. Multiple-choice and numeric orders set `answerId` and store the answer text in `outcome`. `PollVote` is unique per user and market. `Follow` and `TopicFollow` are the social graph. `Tip` moves TP between users. `MarketUpdate` is the creator log (`kind`, `body`).
 
 `PriceAlert` stores `threshold` (0 to 1), `direction` (`above` or `below`), and `active`.
 
-`MarketReport` stores `reason` (`criteria`, `duplicate`, `abuse`, `other`), `note`, and `status` (`open` or `dismissed`).
+`MarketReport` stores `reason` (`criteria`, `duplicate`, `abuse`, `other`), `note`, and `status` (`open` or `dismissed`). `ReportReview` is one agreement, unique per report and user. Two reviews from people other than the reporter set `status` to `dismissed`.
 
 `SavedSearch` stores a `label` and the query string used by `/search`.
 
