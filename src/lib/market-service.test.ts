@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { registerUser } from "./auth";
 import { prisma } from "./db";
-import { addLiquidity, createMarket, deleteComment, editComment, placeBet, postComment, sellShares, sendTip, setFollow, settleMarket, toggleCommentLike, updateMarketByCreator } from "./market-service";
+import { addLiquidity, claimQuest, createMarket, deleteComment, editComment, placeBet, postComment, sellShares, sendTip, setFollow, settleMarket, toggleBookmark, toggleCommentLike, updateMarketByCreator } from "./market-service";
 
 async function reset() {
   await prisma.commentLike.deleteMany();
   await prisma.tip.deleteMany();
   await prisma.follow.deleteMany();
+  await prisma.topicFollow.deleteMany();
   await prisma.marketUpdate.deleteMany();
   await prisma.limitOrder.deleteMany();
   await prisma.pollVote.deleteMany();
@@ -276,4 +277,49 @@ it("lets only the creator rewrite criteria and move the close", async () => {
   expect(market.description).toContain("Revised criteria");
   expect(market.closeAt.toISOString()).toBe(nextClose);
   expect(market.updates.map((update) => update.kind).sort()).toEqual(["close", "description", "note"]);
+});
+
+it("prices a numeric bucket market without leaking TP", async () => {
+  const user = await registerUser({ username: "num", name: "Num Lane", email: "num@example.com", password: "secret12" });
+  const before = await wealth();
+  const created = await createMarket({
+    creatorId: user.id,
+    question: "Which bucket holds the June print?",
+    description: "Resolves to the bucket that contains the official print.",
+    type: "NUMERIC",
+    topic: "economics",
+    closeAt: future(),
+    ante: 100,
+    answers: [{ text: "Below 2" }, { text: "2 – 3" }, { text: "3 or above" }],
+  });
+  const market = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: { orderBy: { sortIndex: "asc" } } } });
+  expect(market.type).toBe("NUMERIC");
+  expect(market.answers.reduce((sum, answer) => sum + answer.probability, 0)).toBeCloseTo(1, 6);
+  const target = market.answers[1];
+  const bought = await placeBet(user.id, created.slug, { amount: 20, answerId: target.id });
+  expect(bought.probAfter).toBeGreaterThan(target.probability);
+  expect(await wealth()).toBeCloseTo(before, 2);
+  const quest = await claimQuest(user.id);
+  expect(quest.awarded).toBe(true);
+  expect(quest.streak).toBe(1);
+  expect(await claimQuest(user.id)).toMatchObject({ awarded: false });
+});
+
+it("notifies someone who saved a market after a 10 point move", async () => {
+  const maker = await registerUser({ username: "mak", name: "Mak Lane", email: "mak@example.com", password: "secret12" });
+  const watcher = await registerUser({ username: "wat", name: "Wat Lane", email: "wat@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: maker.id,
+    question: "Will this saved market jump ten points?",
+    description: "A binary used to check the saver alert threshold.",
+    type: "BINARY",
+    topic: "tech",
+    closeAt: future(),
+    ante: 80,
+    probability: 0.4,
+  });
+  await toggleBookmark(watcher.id, created.slug);
+  await placeBet(maker.id, created.slug, { amount: 40, outcome: "YES" });
+  const notes = await prisma.notification.findMany({ where: { userId: watcher.id, type: "MOVE" } });
+  expect(notes.length).toBeGreaterThan(0);
 });

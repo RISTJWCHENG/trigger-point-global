@@ -11,6 +11,7 @@ export type FeedQuery = {
   sort: string;
   type: string;
   fy: string;
+  saved: string;
 };
 
 export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: boolean }) {
@@ -24,6 +25,7 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
     if (next.sort && next.sort !== "trending") params.set("sort", next.sort);
     if (next.type && next.type !== "all") params.set("type", next.type);
     params.set("fy", next.fy === "1" ? "1" : "0");
+    if (next.saved === "1") params.set("saved", "1");
     return `/?${params.toString()}`;
   }
 
@@ -35,12 +37,15 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
           <p className="text-sm text-secondary">Play-money forecasts, priced by a constant-product pool.</p>
         </div>
         {signedIn && (
-          <div className="hidden rounded-lg bg-pill p-0.5 text-sm sm:flex">
-            <Link href={href({ fy: "0" })} className={cn("rounded-md px-2.5 py-1", query.fy !== "1" ? "bg-card text-ink shadow-card" : "text-secondary")}>
+          <div className="flex rounded-lg bg-pill p-0.5 text-sm">
+            <Link href={href({ fy: "0", saved: "0" })} className={cn("rounded-md px-2.5 py-1", query.fy !== "1" && query.saved !== "1" ? "bg-card text-ink shadow-card" : "text-secondary")}>
               All
             </Link>
-            <Link href={href({ fy: "1" })} className={cn("rounded-md px-2.5 py-1", query.fy === "1" ? "bg-card text-ink shadow-card" : "text-secondary")}>
+            <Link href={href({ fy: "1", saved: "0" })} className={cn("rounded-md px-2.5 py-1", query.fy === "1" && query.saved !== "1" ? "bg-card text-ink shadow-card" : "text-secondary")}>
               For you
+            </Link>
+            <Link href={href({ saved: "1", fy: "0" })} className={cn("rounded-md px-2.5 py-1", query.saved === "1" ? "bg-card text-ink shadow-card" : "text-secondary")} data-testid="saved-tab">
+              Saved
             </Link>
           </div>
         )}
@@ -76,7 +81,7 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
           return (
             <Link
               key={topic.id}
-              href={href({ topic: topic.id })}
+              href={topic.id === "all" ? href({ topic: "all", saved: "0" }) : `/topics/${topic.id}`}
               data-testid={`topic-${topic.id}`}
               className={cn(
                 "shrink-0 rounded-full px-3 py-1.5 text-sm transition",

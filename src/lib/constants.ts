@@ -25,6 +25,7 @@ export const TYPE_FILTERS = [
   { id: "binary", label: "Binary" },
   { id: "multiple", label: "Multiple Choice" },
   { id: "poll", label: "Polls" },
+  { id: "numeric", label: "Numeric" },
 ] as const;
 
 export const QUICK_AMOUNTS = [10, 25, 50, 100, 250] as const;

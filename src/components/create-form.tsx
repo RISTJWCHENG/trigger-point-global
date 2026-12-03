@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { MIN_ANTE, TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { cn, formatTp } from "@/lib/format";
+import { dateBuckets, valueBuckets } from "@/lib/desk";
 
 function localInput(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -13,7 +14,9 @@ function localInput(date: Date) {
 
 export function CreateForm({ balance }: { balance: number }) {
   const router = useRouter();
-  const [type, setType] = useState<"BINARY" | "MULTIPLE" | "POLL">("BINARY");
+  const [type, setType] = useState<"BINARY" | "MULTIPLE" | "POLL" | "NUMERIC">("BINARY");
+  const [edges, setEdges] = useState("2, 2.5, 3");
+  const [dates, setDates] = useState(false);
   const [question, setQuestion] = useState("");
   const [description, setDescription] = useState("");
   const [topic, setTopic] = useState("economics");
@@ -44,7 +47,10 @@ export function CreateForm({ balance }: { balance: number }) {
         creatorBlocked: type !== "POLL" && creatorBlocked,
       };
       if (type === "BINARY") payload.probability = probability / 100;
-      else {
+      else if (type === "NUMERIC") {
+        const labels = dates ? dateBuckets(edges.split(",")) : valueBuckets(edges.split(",").map((edge) => Number(edge.trim())));
+        payload.answers = labels.map((text) => ({ text }));
+      } else {
         payload.answers = answers.map((text, index) => ({
           text,
           probability: customOdds ? Number(odds[index] || 0) : undefined,
@@ -61,11 +67,12 @@ export function CreateForm({ balance }: { balance: number }) {
 
   return (
     <form onSubmit={submit} className="surface p-5 sm:p-6">
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-pill p-1 text-sm">
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm sm:grid-cols-4">
         {(
           [
             ["BINARY", "Binary"],
             ["MULTIPLE", "Choice"],
+            ["NUMERIC", "Numeric"],
             ["POLL", "Poll"],
           ] as const
         ).map(([id, label]) => (
@@ -126,7 +133,19 @@ export function CreateForm({ balance }: { balance: number }) {
         </label>
       </div>
 
-      {type === "POLL" ? (
+      {type === "NUMERIC" ? (
+        <div className="mt-4">
+          <label className="block text-sm text-secondary">
+            {dates ? "Date edges" : "Value edges"}
+            <input data-testid="create-edges" value={edges} onChange={(event) => setEdges(event.target.value)} className="field mt-1" placeholder={dates ? "2027-03-01, 2027-06-01" : "2, 2.5, 3"} />
+          </label>
+          <label className="mt-3 flex items-center gap-2 text-sm text-secondary">
+            <input type="checkbox" checked={dates} onChange={(event) => { setDates(event.target.checked); setEdges(event.target.checked ? "2027-03-01, 2027-06-01" : "2, 2.5, 3"); }} />
+            These edges are dates
+          </label>
+          <p className="mt-2 text-xs text-muted">Each edge splits the line into buckets, including below the first and above the last.</p>
+        </div>
+      ) : type === "POLL" ? (
         <p className="mt-4 text-sm text-secondary">Polls are free. People can cast one vote and change it until the close.</p>
       ) : type === "BINARY" ? (
         <label className="mt-4 block text-sm text-secondary">

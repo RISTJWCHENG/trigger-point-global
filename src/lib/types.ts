@@ -16,7 +16,7 @@ export type AnswerView = {
 export type MarketCard = {
   slug: string;
   question: string;
-  type: "BINARY" | "MULTIPLE" | "POLL";
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC";
   topic: string;
   probability: number;
   volume: number;
@@ -120,7 +120,7 @@ export type PositionRow = {
   slug: string;
   question: string;
   topic: string;
-  type: "BINARY" | "MULTIPLE" | "POLL";
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC";
   side: string;
   outcome: "YES" | "NO" | null;
   answerId: string;
@@ -150,6 +150,7 @@ export type PortfolioData = {
   followers: number;
   following: number;
   viewerFollows: boolean;
+  calibration: { score: number | null; points: { forecast: number; outcome: number }[] };
   netWorth: number;
   cash: number;
   positionValue: number;
@@ -168,6 +169,7 @@ export type LeaderRow = {
   user: Creator;
   profit: number;
   volume: number;
+  score: number | null;
 };
 
 export type NotificationView = {

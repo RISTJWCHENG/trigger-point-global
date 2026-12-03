@@ -44,7 +44,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             {market.topic}
           </Link>
           <span className="text-muted">·</span>
-          <span>{market.type === "BINARY" ? "Binary" : market.type === "POLL" ? "Poll" : "Multiple choice"}</span>
+          <span>{market.type === "BINARY" ? "Binary" : market.type === "POLL" ? "Poll" : market.type === "NUMERIC" ? "Numeric" : "Multiple choice"}</span>
         </div>
         <div className="mt-3 flex items-start justify-between gap-4">
           <h1 className="text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
@@ -73,7 +73,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             <ProbChart
               points={market.points}
               answers={market.answers}
-              type={market.type}
+              type={market.type === "NUMERIC" ? "MULTIPLE" : market.type}
               markers={
                 user
                   ? market.trades
@@ -99,6 +99,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
         {market.type === "MULTIPLE" && !market.resolution && (
           <OutcomeBoard market={market} selected={answerId} onSelect={setAnswerId} />
         )}
+        {market.type === "NUMERIC" && <Histogram market={market} selected={answerId} onSelect={setAnswerId} />}
         {market.type === "POLL" && <PollBoard market={market} signedIn={Boolean(user)} />}
         {market.type === "BINARY" && <OrderBook book={market.orderBook} />}
         <Tabs market={market} signedIn={Boolean(user)} />
@@ -317,6 +318,43 @@ function PollBoard({ market, signedIn }: { market: MarketDetail; signedIn: boole
   );
 }
 
+function Histogram({
+  market,
+  selected,
+  onSelect,
+}: {
+  market: MarketDetail;
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <section className="surface mt-4 p-4" data-testid="histogram">
+      <h2 className="text-sm font-medium text-ink">Distribution</h2>
+      <p className="mt-0.5 text-xs text-muted">Each bar is that bucket’s share of the pool. Pick one to trade it.</p>
+      <ul className="mt-3 space-y-2">
+        {market.answers.map((answer) => (
+          <li key={answer.id}>
+            <button
+              type="button"
+              data-testid={`bucket-${answer.id}`}
+              onClick={() => onSelect(answer.id)}
+              className={cn("grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm", selected === answer.id && "bg-pill")}
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{answer.text}</span>
+                <span className="mt-1 block h-2 overflow-hidden rounded-full bg-warm">
+                  <span className="block h-full rounded-full bg-action" style={{ width: `${Math.max(answer.probability ? 2 : 0, answer.probability * 100)}%` }} />
+                </span>
+              </span>
+              <span className="num">{formatPercent(answer.probability, 1)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function OutcomeBoard({
   market,
   selected,
@@ -496,7 +534,7 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
               {item.label}
             </button>
           ))}
-          {market.type === "MULTIPLE" &&
+          {(market.type === "MULTIPLE" || market.type === "NUMERIC") &&
             market.answers.map((answer) => (
               <button
                 key={answer.id}
@@ -507,7 +545,7 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
                 {answer.text}
               </button>
             ))}
-          {market.type === "MULTIPLE" && (
+          {(market.type === "MULTIPLE" || market.type === "NUMERIC") && (
             <>
               <button type="button" onClick={() => setChoice("MKT")} className={cn("rounded-lg border px-3 py-2 text-sm", choice === "MKT" ? "border-action bg-pill" : "border-line text-secondary")}>
                 Split
@@ -524,7 +562,7 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
             <input type="range" min={0} max={100} value={percent} onChange={(event) => setPercent(Number(event.target.value))} className="mt-2 w-full" />
           </label>
         )}
-        {market.type === "MULTIPLE" && choice === "MKT" && (
+        {(market.type === "MULTIPLE" || market.type === "NUMERIC") && choice === "MKT" && (
           <div className="mt-4 space-y-2">
             {market.answers.map((answer) => (
               <label key={answer.id} className="flex items-center justify-between gap-3 text-sm">

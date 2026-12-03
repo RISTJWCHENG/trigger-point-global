@@ -77,7 +77,7 @@ export function CommandPalette() {
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center px-4 pt-[12vh]">
       <button type="button" aria-label="Close search" className="absolute inset-0 scrim" onClick={() => setOpen(false)} />
-      <div className="surface relative z-10 w-full max-w-lg overflow-hidden" role="dialog" aria-label="Quick search" data-testid="command-palette">
+      <div className="surface relative z-10 w-full max-w-lg overflow-hidden" role="dialog" aria-modal="true" aria-label="Quick search" data-testid="command-palette">
         <input
           autoFocus
           value={query}

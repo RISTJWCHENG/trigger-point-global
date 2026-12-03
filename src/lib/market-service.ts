@@ -17,6 +17,7 @@ import { binaryProbability, quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { subsidizeBinary, subsidizeMulti } from "./liquidity";
 import { fillLimitOrders, type LimitOrderState } from "./limits";
 import { tallyPoll } from "./polls";
+import { nextStreak, shouldAlertSaver, utcDay } from "./desk";
 
 type Tx = Prisma.TransactionClient;
 
@@ -26,7 +27,7 @@ function toLedger(market: DbMarket): LedgerMarket {
   const answers = [...market.answers].sort((a, b) => a.sortIndex - b.sortIndex);
   return {
     id: market.id,
-    type: market.type === "MULTIPLE" ? "MULTIPLE" : "BINARY",
+    type: market.type === "MULTIPLE" || market.type === "NUMERIC" ? "MULTIPLE" : "BINARY",
     poolYes: market.poolYes,
     poolNo: market.poolNo,
     p: market.p,
@@ -118,7 +119,7 @@ export async function createMarket(input: {
   creatorId: string;
   question: string;
   description: string;
-  type: "BINARY" | "MULTIPLE" | "POLL";
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC";
   topic: string;
   closeAt: Date;
   ante: number;
@@ -164,7 +165,7 @@ export async function createMarket(input: {
         pool: 0,
         probability: 0,
       }));
-    } else if (input.type === "MULTIPLE") {
+    } else if (input.type === "MULTIPLE" || input.type === "NUMERIC") {
       const answers = (input.answers ?? []).map((answer) => ({ text: answer.text.trim(), probability: answer.probability }));
       if (answers.length < 2) throw new TradeError("Add at least two answers");
       if (answers.some((answer) => answer.text.length < 1 || answer.text.length > 80)) {
@@ -305,6 +306,8 @@ export async function placeBet(
     });
     await matchLimits(tx, market, dbMarket.slug);
     await snapshotWorth(tx, userId);
+    await recordStreak(tx, userId);
+    await notifySavers(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter, userId);
     return {
       shares: fill.shares,
       amount: fill.amount,
@@ -375,6 +378,8 @@ export async function sellShares(
     });
     await matchLimits(tx, market, dbMarket.slug);
     await snapshotWorth(tx, userId);
+    await recordStreak(tx, userId);
+    await notifySavers(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter, userId);
     return {
       shares: fill.shares,
       amount: fill.amount,
@@ -495,6 +500,7 @@ export async function settleMarket(userId: string, slug: string, input: ResolveI
       },
     });
     for (const id of wallets.keys()) await snapshotWorth(tx, id);
+    await notifyResolution(tx, dbMarket.id, slug, dbMarket.question);
     return { resolution: market.resolution, probability: result.probability };
   });
 }
@@ -522,7 +528,7 @@ export async function addLiquidity(userId: string, slug: string, amount: number)
     if (dbMarket.resolution) throw new TradeError("This market is already resolved");
     if (dbMarket.type === "POLL") throw new TradeError("Polls do not take liquidity");
     const before = dbMarket.probability;
-    if (dbMarket.type === "MULTIPLE") {
+    if (dbMarket.type === "MULTIPLE" || dbMarket.type === "NUMERIC") {
       const answers = [...dbMarket.answers].sort((a, b) => a.sortIndex - b.sortIndex);
       const pools = subsidizeMulti(
         answers.map((answer) => answer.pool),
@@ -891,6 +897,82 @@ export async function updateMarketByCreator(
     }
   });
   return { ok: true };
+}
+
+async function recordStreak(tx: Tx, userId: string) {
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { streak: true, lastStreakOn: true } });
+  if (!user) return;
+  const today = utcDay();
+  const next = nextStreak(user.streak, user.lastStreakOn, today);
+  if (!next.award) return;
+  await tx.user.update({ where: { id: userId }, data: { streak: next.streak, lastStreakOn: today } });
+}
+
+async function notifySavers(tx: Tx, marketId: string, slug: string, question: string, before: number, after: number, actorId: string) {
+  if (!shouldAlertSaver(before, after)) return;
+  const marks = await tx.bookmark.findMany({ where: { marketId } });
+  const points = Math.round(Math.abs(after - before) * 100);
+  for (const mark of marks) {
+    if (mark.userId === actorId) continue;
+    await tx.notification.create({
+      data: {
+        id: uid("ntf"),
+        userId: mark.userId,
+        type: "MOVE",
+        title: "Saved market moved",
+        body: `${question} moved ${points} points.`,
+        href: `/market/${slug}`,
+        createdAt: new Date(),
+      },
+    });
+  }
+}
+
+async function notifyResolution(tx: Tx, marketId: string, slug: string, question: string) {
+  const marks = await tx.bookmark.findMany({ where: { marketId } });
+  for (const mark of marks) {
+    await tx.notification.create({
+      data: {
+        id: uid("ntf"),
+        userId: mark.userId,
+        type: "RESOLUTION",
+        title: "Saved market resolved",
+        body: question,
+        href: `/market/${slug}`,
+        createdAt: new Date(),
+      },
+    });
+  }
+}
+
+export async function claimQuest(userId: string) {
+  const today = utcDay();
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: userId } });
+    if (!user) throw new TradeError("Sign in required", 401);
+    if (user.lastStreakOn !== today) throw new TradeError("Place a trade today before claiming the streak bonus");
+    if (user.questClaimedOn === today) return { awarded: false, balance: user.balance, streak: user.streak, message: "Today's streak bonus is already claimed." };
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { balance: user.balance + 5, questClaimedOn: today },
+    });
+    return { awarded: true, balance: updated.balance, streak: user.streak, message: "5 TP added for today's streak." };
+  });
+}
+
+export async function setTopicFollow(userId: string, topicId: string, follow: boolean) {
+  const topic = TOPICS.find((item) => item.id === topicId);
+  if (!topic || topic.id === "all") throw new TradeError("Unknown topic");
+  if (follow) {
+    await prisma.topicFollow.upsert({
+      where: { userId_topic: { userId, topic: topicId } },
+      create: { userId, topic: topicId },
+      update: {},
+    });
+  } else {
+    await prisma.topicFollow.deleteMany({ where: { userId, topic: topicId } });
+  }
+  return { following: follow, topic: topic.label };
 }
 
 async function snapshotWorth(tx: Tx, userId: string) {

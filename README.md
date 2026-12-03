@@ -9,7 +9,7 @@ New accounts start with **1,000 TP**. TP has no cash value.
 - Next.js (App Router) and React
 - TypeScript
 - Tailwind CSS
-- Prisma with SQLite (the schema is also valid for Postgres if you swap the datasource)
+- Prisma with SQLite. The models are Postgres-compatible: change the datasource provider to `postgresql`, point `DATABASE_URL` at your database, and run `npx prisma db push`. The shipped app and the Docker image keep SQLite so a single disk can hold the desk.
 
 ## Run it
 
@@ -35,6 +35,36 @@ npm run seed      # idempotent: does nothing if markets already exist
 
 To reseed from scratch, stop the app, delete `prisma/dev.db`, and run `npm run seed`.
 
+## Production on this machine
+
+`npm start` applies the schema, seeds an empty database, and listens on `PORT` (3000 if unset), on every interface.
+
+```bash
+npm run build
+PORT=3464 npm start
+```
+
+Open [http://127.0.0.1:3464](http://127.0.0.1:3464). The first boot creates `prisma/dev.db` and the seeded markets. Later boots keep that file.
+
+## Deploy with a persistent disk
+
+The `Dockerfile` runs the same production path. `render.yaml` mounts a disk at `/app/prisma`, which is where SQLite writes `dev.db`.
+
+Render:
+
+1. Push this repository.
+2. New Blueprint, point it at `render.yaml`.
+3. Set nothing else. `AUTH_SECRET` is generated, and the disk survives deploys.
+
+Any host with Docker and a volume:
+
+```bash
+docker build -t triggerpoint-global .
+docker run --rm -p 3464:3000 -v tpg-data:/app/prisma -e AUTH_SECRET=replace-me triggerpoint-global
+```
+
+The volume must stay mounted at `/app/prisma`. Without it, the next container starts from an empty database and seeds again.
+
 ## What’s included
 
 - Market feed with search, topics, sort, and binary / multiple-choice filters
@@ -45,6 +75,6 @@ To reseed from scratch, stop the app, delete `prisma/dev.db`, and run `npm run s
 - Create a market, then resolve it YES, NO, at a percentage, to an answer, or N/A
 - Portfolio, public profiles, leaderboard, and notifications
 - Twenty seeded markets with historical trades so the charts are already alive
-- Binary limit orders with a public order book, free polls, liquidity subsidies, comment likes, follows, TP transfers, a command palette, a public read API, a once-a-day 50 TP bonus, 24-hour movers, a portfolio net-worth chart, and three themes: Atelier, Stone, and Charcoal
+- Numeric bucket markets, topic pages, a saved-market feed, streaks, calibration on the leaderboard, and three themes: Atelier, Stone, and Charcoal
 
 The trading rules live in `src/lib/cpmm.ts` and `src/lib/ledger.ts`. Buys, sells, percentage resolutions, and cancellations conserve the supply of TP.

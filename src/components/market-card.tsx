@@ -38,8 +38,8 @@ export function MarketCard({ market, signedIn }: { market: Card; signedIn: boole
             <div className="mt-3 space-y-1.5">
               {market.answers
                 .slice()
-                .sort((a, b) => b.probability - a.probability)
-                .slice(0, 3)
+                .sort((a, b) => (market.type === "NUMERIC" ? 0 : b.probability - a.probability))
+                .slice(0, market.type === "NUMERIC" ? 4 : 3)
                 .map((answer) => (
                   <div key={answer.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-xs">
                     <div className="min-w-0">

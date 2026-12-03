@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: triggerpoint-global
+    runtime: docker
+    plan: starter
+    healthCheckPath: /
+    disk:
+      name: tpg-data
+      mountPath: /app/prisma
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: AUTH_SECRET
+        generateValue: true
