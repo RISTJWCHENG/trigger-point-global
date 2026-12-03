@@ -10,6 +10,8 @@ import { ProbChart } from "./prob-chart";
 import { RichText } from "./rich-text";
 import { parseMarkdown } from "@/lib/markdown";
 import { embedSnippet } from "@/lib/related";
+import { marketBrief, resolutionConfidence, type MarketBrief } from "@/lib/brief";
+import { useI18n } from "./lang";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
@@ -18,6 +20,7 @@ import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
 export function MarketView({ market, user }: { market: MarketDetail; user: Session | null }) {
+  const { t } = useI18n();
   const [sheet, setSheet] = useState(false);
   const [answerId, setAnswerId] = useState(
     [...market.answers].sort((a, b) => b.probability - a.probability)[0]?.id ?? "",
@@ -44,7 +47,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             {market.topic}
           </Link>
           <span className="text-muted">·</span>
-          <span>{market.type === "BINARY" ? "Binary" : market.type === "POLL" ? "Poll" : market.type === "NUMERIC" ? "Numeric" : "Multiple choice"}</span>
+          <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : t("multiple")}</span>
         </div>
         <div className="mt-3 flex items-start justify-between gap-4">
           <h1 className="text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
@@ -52,7 +55,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             <div className="figure num text-4xl font-medium leading-none tracking-tight" data-testid="market-probability">
               {formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
             </div>
-            <div className="mt-1 max-w-[120px] truncate text-[11px] uppercase tracking-wide text-muted">{headlineLabel}</div>
+            <HeadlineCaption label={headlineLabel} />
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-secondary">
@@ -90,6 +93,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             />
           </div>
         )}
+        <MarketInsights market={market} signedIn={Boolean(user)} />
         <Description text={market.description} />
         {market.creatorBlocked && (
           <p className="mt-3 text-sm text-secondary" data-testid="creator-block-notice">
@@ -170,6 +174,114 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
       )}
       {subsidyOpen && <SubsidyModal slug={market.slug} balance={user?.balance ?? 0} onClose={() => setSubsidyOpen(false)} />}
     </div>
+  );
+}
+
+function HeadlineCaption({ label }: { label: string }) {
+  const { t } = useI18n();
+  return <div className="mt-1 max-w-[120px] truncate text-[11px] uppercase tracking-wide text-muted">{label === "chance" ? t("chance") : label}</div>;
+}
+
+function briefText(brief: MarketBrief, lang: "en" | "zh") {
+  if (lang === "en" || brief.kind === "quiet") {
+    if (lang === "zh" && brief.kind === "quiet") return "盘口一直很安静。";
+    if (lang === "en") return brief.headline;
+  }
+  const fill = brief.largest;
+  const side = fill?.side === "SELL" ? "卖出" : "买入";
+  if (brief.kind === "move" && fill && brief.pointMove !== null) {
+    const points = Math.round(brief.pointMove * 100);
+    return `过去一天价格${points >= 0 ? "上涨" : "下跌"}了 ${Math.abs(points)} 个点。最大成交是 ${Math.round(fill.amount)} TP ${side} ${fill.outcome}。`;
+  }
+  if (brief.kind === "comments") return `过去一天有 ${brief.recentComments} 条评论，价格几乎没动。`;
+  if (brief.kind === "stale" && brief.lastMoveHours !== null) return `已经 ${Math.round(brief.lastMoveHours)} 小时没有成交。`;
+  if (brief.kind === "largest" && fill) return `盘口上最大的一笔是 ${Math.round(fill.amount)} TP ${side} ${fill.outcome}。`;
+  return brief.headline;
+}
+
+function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
+  const { t, lang } = useI18n();
+  const brief = marketBrief({
+    trades: market.trades.map((trade) => ({
+      amount: trade.amount,
+      outcome: trade.outcome,
+      side: trade.side,
+      createdAt: trade.createdAt,
+      probBefore: trade.probBefore,
+      probAfter: trade.probAfter,
+    })),
+    comments: market.comments.map((comment) => ({ createdAt: comment.createdAt })),
+  });
+  const hours = Math.max(0, (new Date(market.closeAt).getTime() - Date.now()) / 3_600_000);
+  const bestYes = market.orderBook.yes[0]?.limitProb ?? market.probability;
+  const bestNo = market.orderBook.no[0]?.limitProb ?? 1 - market.probability;
+  const spread = Math.abs(1 - bestNo - bestYes);
+  const confidence = resolutionConfidence({ hoursToClose: hours, liquidity: market.liquidity, volume: market.volume, spread });
+  const label = confidence.label === "Deep" ? t("deep") : confidence.label === "Fair" ? t("fair") : t("thin");
+  return (
+    <div className="mt-4 grid gap-3 md:grid-cols-2">
+      <section className="surface p-4" data-testid="market-brief">
+        <h2 className="text-sm font-medium text-ink">{t("brief")}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink">{briefText(brief, lang)}</p>
+        <p className="mt-2 text-sm text-secondary">
+          {brief.lastMoveHours === null
+            ? lang === "zh"
+              ? "还没有成交。"
+              : "No trades yet."
+            : lang === "zh"
+              ? `上次变动在 ${brief.lastMoveHours.toFixed(1)} 小时前。今天 ${brief.recentComments} 条评论。`
+              : `Last move ${brief.lastMoveHours.toFixed(1)}h ago. ${brief.recentComments} comments today.`}
+        </p>
+      </section>
+      <section className="surface p-4" data-testid="confidence">
+        <h2 className="text-sm font-medium text-ink">{t("confidence")}</h2>
+        <p className="mt-2 text-2xl font-medium text-ink">{label}</p>
+        <p className="mt-1 text-sm text-secondary">
+          {lang === "zh"
+            ? `距截止 ${Math.round(hours)} 小时 · 深度 ${market.liquidity.toFixed(0)} TP · 价差 ${(spread * 100).toFixed(1)} 点`
+            : `${Math.round(hours)}h to close · ${market.liquidity.toFixed(0)} TP depth · spread ${(spread * 100).toFixed(1)} pts`}
+        </p>
+        <AlertForm slug={market.slug} signedIn={signedIn} />
+      </section>
+    </div>
+  );
+}
+
+function AlertForm({ slug, signedIn }: { slug: string; signedIn: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const { t } = useI18n();
+  const [threshold, setThreshold] = useState("60");
+  const [direction, setDirection] = useState<"above" | "below">("above");
+  async function save() {
+    if (!signedIn) {
+      router.push(`/signin?next=/market/${slug}`);
+      return;
+    }
+    try {
+      await postJson(`/api/markets/${slug}/alert`, { threshold: Number(threshold) / 100, direction });
+      toast(t("alert"));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not set the alert");
+    }
+  }
+  return (
+    <form
+      className="mt-3 flex flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <select value={direction} onChange={(event) => setDirection(event.target.value === "below" ? "below" : "above")} className="h-9 rounded-lg border border-line bg-card px-2 text-sm" aria-label={t("alert")}>
+        <option value="above">{t("above")}</option>
+        <option value="below">{t("below")}</option>
+      </select>
+      <input value={threshold} onChange={(event) => setThreshold(event.target.value)} inputMode="decimal" className="field num h-9 w-16 text-sm" aria-label="Threshold percent" data-testid="alert-threshold" />
+      <button type="submit" className="btn h-9 border border-line bg-card px-3 text-sm text-ink hover:bg-pill" data-testid="alert-save">
+        {t("alert")}
+      </button>
+    </form>
   );
 }
 

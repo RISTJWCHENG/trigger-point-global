@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useI18n } from "./lang";
 import { SORTS, TOPICS, TYPE_FILTERS } from "@/lib/constants";
 import { cn } from "@/lib/format";
+import type { CopyKey } from "@/lib/i18n";
 
 export type FeedQuery = {
   q: string;
@@ -14,8 +16,25 @@ export type FeedQuery = {
   saved: string;
 };
 
+const SORT_KEYS: Record<string, CopyKey> = {
+  trending: "trending",
+  new: "newest",
+  closing: "closing",
+  volume: "volume",
+  resolved: "resolved",
+};
+
+const TYPE_KEYS: Record<string, CopyKey> = {
+  all: "allTypes",
+  binary: "binary",
+  multiple: "multiple",
+  poll: "poll",
+  numeric: "numeric",
+};
+
 export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: boolean }) {
   const router = useRouter();
+  const { t } = useI18n();
 
   function href(patch: Partial<FeedQuery>) {
     const next = { ...query, ...patch };
@@ -33,19 +52,19 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
     <div>
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-medium tracking-tight text-ink">Markets</h1>
-          <p className="text-sm text-secondary">Play-money forecasts, priced by a constant-product pool.</p>
+          <h1 className="text-lg font-medium tracking-tight text-ink">{t("markets")}</h1>
+          <p className="text-sm text-secondary">{t("feedDek")}</p>
         </div>
         {signedIn && (
           <div className="flex rounded-lg bg-pill p-0.5 text-sm">
             <Link href={href({ fy: "0", saved: "0" })} className={cn("rounded-md px-2.5 py-1", query.fy !== "1" && query.saved !== "1" ? "bg-card text-ink shadow-card" : "text-secondary")}>
-              All
+              {t("all")}
             </Link>
             <Link href={href({ fy: "1", saved: "0" })} className={cn("rounded-md px-2.5 py-1", query.fy === "1" && query.saved !== "1" ? "bg-card text-ink shadow-card" : "text-secondary")}>
-              For you
+              {t("forYou")}
             </Link>
             <Link href={href({ saved: "1", fy: "0" })} className={cn("rounded-md px-2.5 py-1", query.saved === "1" ? "bg-card text-ink shadow-card" : "text-secondary")} data-testid="saved-tab">
-              Saved
+              {t("saved")}
             </Link>
           </div>
         )}
@@ -60,12 +79,12 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
         }}
       >
         <label className="relative block">
-          <span className="sr-only">Search markets</span>
+          <span className="sr-only">{t("search")}</span>
           <SearchIcon />
           <input
             name="q"
             defaultValue={query.q}
-            placeholder="Search markets"
+            placeholder={t("search")}
             className="field h-11 pl-10 pr-14"
             data-testid="search"
           />
@@ -99,14 +118,14 @@ export function FeedHeader({ query, signedIn }: { query: FeedQuery; signedIn: bo
           label="Sort"
           value={query.sort || "trending"}
           testId="sort"
-          options={SORTS.map((item) => ({ value: item.id, label: item.label }))}
+          options={SORTS.map((item) => ({ value: item.id, label: t(SORT_KEYS[item.id] ?? "trending") }))}
           onChange={(sort) => router.push(href({ sort }))}
         />
         <Select
           label="Type"
           value={query.type || "all"}
           testId="type-filter"
-          options={TYPE_FILTERS.map((item) => ({ value: item.id, label: item.label }))}
+          options={TYPE_FILTERS.map((item) => ({ value: item.id, label: t(TYPE_KEYS[item.id] ?? "allTypes") }))}
           onChange={(type) => router.push(href({ type }))}
         />
       </div>

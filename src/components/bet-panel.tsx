@@ -8,6 +8,7 @@ import { postJson } from "@/lib/client";
 import { buyBinary, buyMulti, sellBinary, sellMulti } from "@/lib/cpmm";
 import { cn, formatCents, formatPercent, formatShares, formatSignedTp, formatTp, resolutionLabel } from "@/lib/format";
 import type { MarketDetail } from "@/lib/types";
+import { useI18n } from "./lang";
 
 type Preview = {
   shares: number;
@@ -35,6 +36,7 @@ export function BetPanel({
   blocked?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
   const [outcome, setOutcome] = useState<"YES" | "NO">("YES");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
@@ -202,7 +204,7 @@ export function BetPanel({
   return (
     <section className="surface feature p-4" data-testid="bet-panel">
       <p className="kicker mb-3 text-sm font-medium">
-        <span className="index">02 / </span>Trade
+        <span className="index">02 / </span>{t("trade")}
       </p>
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm">
         {(["BUY", "SELL"] as const).map((item) => (
@@ -225,7 +227,7 @@ export function BetPanel({
             }}
             className={cn("rounded-md py-1.5", side === item ? "bg-card font-medium text-ink shadow-card" : "text-secondary")}
           >
-            {item === "BUY" ? "Buy" : "Sell"}
+            {item === "BUY" ? t("buy") : t("sell")}
           </button>
         ))}
       </div>
@@ -238,7 +240,7 @@ export function BetPanel({
             onClick={() => setOutcome("YES")}
             className={cn("btn-yes", outcome === "YES" ? "ring-1 ring-yes" : "opacity-70")}
           >
-            Yes {formatCents(market.probability)}
+            {t("yes")} {formatCents(market.probability)}
           </button>
           <button
             type="button"
@@ -246,7 +248,7 @@ export function BetPanel({
             onClick={() => setOutcome("NO")}
             className={cn("btn-no", outcome === "NO" ? "ring-1 ring-no" : "opacity-70")}
           >
-            No {formatCents(1 - market.probability)}
+            {t("no")} {formatCents(1 - market.probability)}
           </button>
         </div>
       ) : (
@@ -289,8 +291,8 @@ export function BetPanel({
 
       {side === "BUY" ? (
         <>
-          <label className="mt-4 block text-xs text-secondary">
-            Amount
+          <label className="mt-4 block text-sm text-secondary">
+            {t("amount")}
             <span className="relative mt-1 block">
               <input
                 data-testid="bet-amount"
@@ -383,7 +385,7 @@ export function BetPanel({
         <input
           value={comment}
           onChange={(event) => setComment(event.target.value)}
-          placeholder="Comment with this trade"
+          placeholder={t("commentWith")}
           className="field mt-3"
           data-testid="bet-comment"
         />
@@ -399,19 +401,21 @@ export function BetPanel({
             (orderType === "LIMIT" && market.type === "BINARY" && side === "BUY" ? !(stake >= 1) : !preview)
           }
           onClick={() => void submit()}
-          className="btn-primary mt-4 h-11 w-full"
+          className="btn-primary mt-4 h-11 w-full text-base"
         >
           {pending
-            ? "Submitting"
+            ? t("submitting")
             : side === "SELL"
-              ? "Sell shares"
+              ? t("sellShares")
               : orderType === "LIMIT" && market.type === "BINARY"
-                ? "Place limit"
-                : `Buy ${market.type === "BINARY" ? outcome : "shares"}`}
+                ? t("placeLimit")
+                : market.type === "BINARY"
+                  ? `${t("buy")} ${outcome === "YES" ? t("yes") : t("no")}`
+                  : t("buyShares")}
         </button>
       ) : (
-        <Link href={`/signin?next=/market/${market.slug}`} className="btn-primary mt-4 h-11 w-full">
-          Sign in to trade
+        <Link href={`/signin?next=/market/${market.slug}`} className="btn-primary mt-4 h-11 w-full text-base">
+          {t("signInTrade")}
         </Link>
       )}
       {balance !== null && (
