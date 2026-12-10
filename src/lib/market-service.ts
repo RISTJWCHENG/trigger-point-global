@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
-import { MIN_ANTE, MIN_BET, TOPICS } from "./constants";
+import { randomBytes } from "crypto";
+import { MAX_STAKE, MIN_ANTE, MIN_BET, TOPICS } from "./constants";
 import { prisma } from "./db";
 import { TradeError } from "./errors";
 import { slugify, uid } from "./format";
@@ -15,9 +16,12 @@ import {
 } from "./ledger";
 import { binaryProbability, quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { subsidizeBinary, subsidizeMulti } from "./liquidity";
-import { fillLimitOrders, type LimitOrderState } from "./limits";
+import { fillAnswerLimitOrders, fillLimitOrders, type LimitOrderState } from "./limits";
 import { tallyPoll } from "./polls";
+import { alertCrossed } from "./brief";
 import { nextStreak, shouldAlertSaver, utcDay } from "./desk";
+import { wantsNotification } from "./errors";
+import { disputeWindowOpen, marketPhase } from "./lifecycle";
 
 type Tx = Prisma.TransactionClient;
 
@@ -126,6 +130,7 @@ export async function createMarket(input: {
   probability?: number;
   answers?: { text: string; probability?: number }[];
   creatorBlocked?: boolean;
+  allowDuplicate?: boolean;
 }) {
   const question = input.question.trim().replace(/[ \t]+/g, " ");
   const description = input.description.trim();
@@ -146,6 +151,11 @@ export async function createMarket(input: {
     throw new TradeError(`Liquidity ante must be at least ${MIN_ANTE} TP`);
   }
   const topic = topicName(input.topic);
+  if (!input.allowDuplicate) {
+    const existing = await prisma.market.findMany({ select: { question: true, slug: true } });
+    const hit = existing.find((market) => market.question.trim().toLowerCase() === question.toLowerCase());
+    if (hit) throw new TradeError(`A market already asks “${hit.question}”. Confirm to publish a duplicate.`, 409, "duplicate_title");
+  }
 
   return prisma.$transaction(async (tx) => {
     const creator = await tx.user.findUnique({ where: { id: input.creatorId } });
@@ -234,6 +244,11 @@ export async function createMarket(input: {
   });
 }
 
+function assertStake(amount: number, label = "Amount") {
+  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`${label} must be at least ${MIN_BET} TP`);
+  if (amount > MAX_STAKE) throw new TradeError(`${label} cannot exceed ${MAX_STAKE.toLocaleString("en-US")} TP`);
+}
+
 function assertCanTrade(userId: string, market: { creatorId: string; creatorBlocked: boolean; type: string }) {
   if (market.type === "POLL") throw new TradeError("Polls take votes, not trades");
   if (market.creatorBlocked && userId === market.creatorId) {
@@ -247,6 +262,10 @@ async function loadOpen(tx: Tx, slug: string) {
     include: { answers: true, positions: true },
   });
   if (!dbMarket) throw new TradeError("Market not found", 404);
+  if (dbMarket.resolution) throw new TradeError("This market is already resolved");
+  if (marketPhase(dbMarket.closeAt, dbMarket.resolution) === "awaiting") {
+    throw new TradeError("This market is closed and awaiting resolution");
+  }
   return dbMarket;
 }
 
@@ -255,7 +274,7 @@ export async function placeBet(
   slug: string,
   input: { amount: number; outcome?: "YES" | "NO"; answerId?: string },
 ) {
-  if (!Number.isFinite(input.amount) || input.amount < MIN_BET) throw new TradeError(`Minimum bet is ${MIN_BET} TP`);
+  assertStake(input.amount, "A bet");
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new TradeError("Sign in required", 401);
@@ -293,7 +312,7 @@ export async function placeBet(
         createdAt,
       },
     });
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId,
@@ -308,6 +327,7 @@ export async function placeBet(
     await snapshotWorth(tx, userId);
     await recordStreak(tx, userId);
     await notifySavers(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter, userId);
+    await fireAlerts(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter);
     return {
       shares: fill.shares,
       amount: fill.amount,
@@ -365,7 +385,7 @@ export async function sellShares(
         data: { id: uid("pnl"), userId, marketId: market.id, amount: fill.realizedPnl, createdAt },
       });
     }
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId,
@@ -380,6 +400,7 @@ export async function sellShares(
     await snapshotWorth(tx, userId);
     await recordStreak(tx, userId);
     await notifySavers(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter, userId);
+    await fireAlerts(tx, dbMarket.id, dbMarket.slug, dbMarket.question, fill.probBefore, fill.probAfter);
     return {
       shares: fill.shares,
       amount: fill.amount,
@@ -473,7 +494,7 @@ export async function settleMarket(userId: string, slug: string, input: ResolveI
     for (const credit of result.credits) {
       if (credit.role !== "trader" || notified.has(credit.userId)) continue;
       notified.add(credit.userId);
-      await tx.notification.create({
+      await pushNote(tx, {
         data: {
           id: uid("ntf"),
           userId: credit.userId,
@@ -488,7 +509,7 @@ export async function settleMarket(userId: string, slug: string, input: ResolveI
         },
       });
     }
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId: dbMarket.creatorId,
@@ -519,7 +540,7 @@ function describeResolution(market: LedgerMarket, question: string) {
 }
 
 export async function addLiquidity(userId: string, slug: string, amount: number) {
-  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`Minimum subsidy is ${MIN_BET} TP`);
+  assertStake(amount, "A subsidy");
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new TradeError("Sign in required", 401);
@@ -578,6 +599,7 @@ export async function postComment(userId: string, slug: string, body: string, pa
   if (parentId) {
     const parent = await prisma.comment.findUnique({ where: { id: parentId } });
     if (!parent || parent.marketId !== market.id) throw new TradeError("That comment is no longer available");
+    if (parent.parentId) throw new TradeError("Replies stay one level deep");
     parentAuthor = parent.userId;
   }
   const comment = await prisma.comment.create({
@@ -585,7 +607,7 @@ export async function postComment(userId: string, slug: string, body: string, pa
   });
   if (parentAuthor && parentAuthor !== userId) {
     const author = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-    await prisma.notification.create({
+    await pushNote(prisma, {
       data: {
         id: uid("ntf"),
         userId: parentAuthor,
@@ -596,6 +618,28 @@ export async function postComment(userId: string, slug: string, body: string, pa
         createdAt: new Date(),
       },
     });
+  }
+  const mentioned = [...new Set([...text.matchAll(/@([a-z0-9_]{2,20})/gi)].map((match) => match[1].toLowerCase()))];
+  if (mentioned.length) {
+    const people = await prisma.user.findMany({
+      where: { username: { in: mentioned } },
+      select: { id: true, username: true },
+    });
+    const author = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    for (const person of people) {
+      if (person.id === userId || person.id === parentAuthor) continue;
+      await pushNote(prisma, {
+        data: {
+          id: uid("ntf"),
+          userId: person.id,
+          type: "MENTION",
+          title: "Mentioned you",
+          body: `${author?.name ?? "Someone"} mentioned you on “${market.question}”.`,
+          href: `/market/${market.slug}`,
+          createdAt: new Date(),
+        },
+      });
+    }
   }
   return { id: comment.id };
 }
@@ -651,7 +695,7 @@ export async function markNotificationsRead(userId: string, id?: string) {
 }
 
 async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
-  if (market.type !== "BINARY" || market.resolution) return;
+  if (market.resolution || (market.type !== "BINARY" && market.type !== "MULTIPLE")) return;
   const rows = await tx.limitOrder.findMany({ where: { marketId: market.id, status: "OPEN" } });
   if (!rows.length) return;
   const users = await tx.user.findMany({ where: { id: { in: rows.map((row) => row.userId) } } });
@@ -659,13 +703,14 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
   const orders: LimitOrderState[] = rows.map((row) => ({
     id: row.id,
     userId: row.userId,
-    outcome: row.outcome === "NO" ? "NO" : "YES",
+    outcome: row.outcome,
+    answerId: row.answerId || undefined,
     limitProb: row.limitProb,
     remaining: row.remaining,
     status: "OPEN",
     createdAt: row.createdAt.getTime(),
   }));
-  const fills = fillLimitOrders(market, wallets, orders);
+  const fills = market.type === "BINARY" ? fillLimitOrders(market, wallets, orders) : fillAnswerLimitOrders(market, wallets, orders);
   if (!fills.length) return;
   await saveMarketState(tx, market, 0);
   for (const user of users) {
@@ -679,11 +724,14 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
       data: { remaining: order.remaining, status: order.status },
     });
   }
+  const saved = new Set<string>();
   const touched = new Set<string>();
   for (const fill of fills) {
-    if (touched.has(fill.userId)) continue;
     touched.add(fill.userId);
-    await savePosition(tx, market, fill.userId, "");
+    const key = `${fill.userId}:${fill.answerId}`;
+    if (saved.has(key)) continue;
+    saved.add(key);
+    await savePosition(tx, market, fill.userId, fill.answerId);
   }
   const createdAt = new Date();
   for (const fill of fills) {
@@ -692,7 +740,7 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
         id: uid("trd"),
         userId: fill.userId,
         marketId: market.id,
-        answerId: "",
+        answerId: fill.answerId,
         outcome: fill.outcome,
         side: "BUY",
         amount: fill.amount,
@@ -705,7 +753,7 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
     await tx.probPoint.create({
       data: { id: uid("pt"), marketId: market.id, probability: fill.probAfter, snapshot: fill.snapshot, createdAt },
     });
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId: fill.userId,
@@ -723,23 +771,32 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
 export async function placeLimitOrder(
   userId: string,
   slug: string,
-  input: { outcome?: "YES" | "NO"; limitProb: number; amount: number },
+  input: { outcome?: "YES" | "NO"; answerId?: string; limitProb: number; amount: number },
 ) {
   const amount = input.amount;
   const limitProb = input.limitProb;
-  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`Minimum order is ${MIN_BET} TP`);
+  assertStake(amount, "An order");
   if (!Number.isFinite(limitProb) || limitProb < 0.01 || limitProb > 0.99) {
     throw new TradeError("Limit probability must be between 1% and 99%");
   }
-  if (input.outcome !== "YES" && input.outcome !== "NO") throw new TradeError("Choose YES or NO");
-  const outcome = input.outcome;
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new TradeError("Sign in required", 401);
     if (user.balance + 1e-8 < amount) throw new TradeError("Not enough TP in your balance");
     const dbMarket = await loadOpen(tx, slug);
     if (dbMarket.resolution) throw new TradeError("This market is already resolved");
-    if (dbMarket.type !== "BINARY") throw new TradeError("Limit orders are available on binary markets");
+    if (dbMarket.type === "POLL") throw new TradeError("Limit orders are not available on polls");
+    let outcome = "";
+    let answerId = "";
+    if (dbMarket.type === "BINARY") {
+      if (input.outcome !== "YES" && input.outcome !== "NO") throw new TradeError("Choose YES or NO");
+      outcome = input.outcome;
+    } else {
+      const answer = dbMarket.answers.find((item) => item.id === input.answerId);
+      if (!answer) throw new TradeError("Choose an answer");
+      outcome = answer.text;
+      answerId = answer.id;
+    }
     assertCanTrade(userId, dbMarket);
     const market = toLedger(dbMarket);
     await tx.user.update({ where: { id: user.id }, data: { balance: user.balance - amount } });
@@ -750,6 +807,7 @@ export async function placeLimitOrder(
         userId,
         marketId: market.id,
         outcome,
+        answerId,
         limitProb,
         amount,
         remaining: amount,
@@ -760,6 +818,7 @@ export async function placeLimitOrder(
     await snapshotWorth(tx, userId);
     const order = await tx.limitOrder.findUniqueOrThrow({ where: { id: orderId } });
     const updated = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    const priced = answerId ? market.answers.find((item) => item.id === answerId)?.probability : market.probability;
     return {
       id: order.id,
       status: order.status,
@@ -767,7 +826,7 @@ export async function placeLimitOrder(
       limitProb: order.limitProb,
       outcome: order.outcome,
       balance: updated.balance,
-      probability: market.probability,
+      probability: priced ?? market.probability,
     };
   });
 }
@@ -824,7 +883,7 @@ export async function setFollow(userId: string, username: string, follow: boolea
 }
 
 export async function sendTip(fromId: string, username: string, amount: number, note = "") {
-  if (!Number.isFinite(amount) || amount < MIN_BET) throw new TradeError(`Send at least ${MIN_BET} TP`);
+  assertStake(amount, "A tip");
   const text = note.trim();
   if (text.length > 280) throw new TradeError("Keep the note under 280 characters");
   return prisma.$transaction(async (tx) => {
@@ -838,7 +897,7 @@ export async function sendTip(fromId: string, username: string, amount: number, 
     await tx.tip.create({
       data: { id: uid("tip"), fromId: from.id, toId: to.id, amount, note: text, createdAt: new Date() },
     });
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId: to.id,
@@ -899,6 +958,21 @@ export async function updateMarketByCreator(
   return { ok: true };
 }
 
+async function pushNote(
+  db: { user: Tx["user"]; notification: Tx["notification"] },
+  args: Parameters<Tx["notification"]["create"]>[0],
+) {
+  const userId = args.data.userId;
+  if (userId) {
+    const prefs = await db.user.findUnique({
+      where: { id: userId },
+      select: { notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: true },
+    });
+    if (prefs && !wantsNotification(prefs, args.data.type)) return;
+  }
+  await db.notification.create(args);
+}
+
 async function recordStreak(tx: Tx, userId: string) {
   const user = await tx.user.findUnique({ where: { id: userId }, select: { streak: true, lastStreakOn: true } });
   if (!user) return;
@@ -914,7 +988,7 @@ async function notifySavers(tx: Tx, marketId: string, slug: string, question: st
   const points = Math.round(Math.abs(after - before) * 100);
   for (const mark of marks) {
     if (mark.userId === actorId) continue;
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId: mark.userId,
@@ -931,7 +1005,7 @@ async function notifySavers(tx: Tx, marketId: string, slug: string, question: st
 async function notifyResolution(tx: Tx, marketId: string, slug: string, question: string) {
   const marks = await tx.bookmark.findMany({ where: { marketId } });
   for (const mark of marks) {
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId: mark.userId,
@@ -943,6 +1017,252 @@ async function notifyResolution(tx: Tx, marketId: string, slug: string, question
       },
     });
   }
+}
+
+async function fireAlerts(tx: Tx, marketId: string, slug: string, question: string, before: number, after: number) {
+  const alerts = await tx.priceAlert.findMany({ where: { marketId, active: true } });
+  for (const alert of alerts) {
+    const direction = alert.direction === "below" ? "below" : "above";
+    if (!alertCrossed(direction, alert.threshold, before, after)) continue;
+    await tx.priceAlert.update({ where: { id: alert.id }, data: { active: false } });
+    await pushNote(tx, {
+      data: {
+        id: uid("ntf"),
+        userId: alert.userId,
+        type: "ALERT",
+        title: "Probability alert",
+        body: `${question} crossed ${Math.round(alert.threshold * 100)}%.`,
+        href: `/market/${slug}`,
+        createdAt: new Date(),
+      },
+    });
+  }
+}
+
+export async function createPriceAlert(userId: string, slug: string, threshold: number, direction: "above" | "below") {
+  if (!Number.isFinite(threshold) || threshold <= 0.01 || threshold >= 0.99) throw new TradeError("Set a threshold between 2% and 98%");
+  if (direction !== "above" && direction !== "below") throw new TradeError("Choose above or below");
+  const market = await prisma.market.findUnique({ where: { slug }, select: { id: true, resolution: true } });
+  if (!market) throw new TradeError("Market not found", 404);
+  if (market.resolution) throw new TradeError("This market is already resolved");
+  const open = await prisma.priceAlert.count({ where: { userId, marketId: market.id, active: true } });
+  if (open >= 3) throw new TradeError("Three active alerts is the limit on one market");
+  await prisma.priceAlert.create({
+    data: { id: uid("alr"), userId, marketId: market.id, threshold, direction, active: true },
+  });
+  return { ok: true };
+}
+
+const REPORT_REASONS = new Set(["criteria", "duplicate", "abuse", "other"]);
+
+export async function quoteClose(
+  userId: string,
+  slug: string,
+  input: { shares: number; outcome?: "YES" | "NO"; answerId?: string },
+) {
+  const dbMarket = await prisma.market.findUnique({ where: { slug }, include: { answers: true, positions: true } });
+  if (!dbMarket) throw new TradeError("Market not found", 404);
+  if (marketPhase(dbMarket.closeAt, dbMarket.resolution) !== "open") throw new TradeError("This market is not open");
+  const market = toLedger(dbMarket);
+  const before = market.probability;
+  const wallet: Wallet = { id: userId, balance: 1_000_000 };
+  const fill = sell(structuredClone(market), wallet, input);
+  return {
+    proceeds: fill.amount,
+    before,
+    after: fill.probAfter,
+    impact: Math.round((fill.probAfter - before) * 1000) / 10,
+  };
+}
+
+export async function fileDispute(userId: string, slug: string, body: string) {
+  const text = body.trim();
+  if (text.length < 8 || text.length > 500) throw new TradeError("A dispute needs 8 to 500 characters");
+  const market = await prisma.market.findUnique({
+    where: { slug },
+    select: { id: true, slug: true, question: true, resolution: true, resolvedAt: true, creatorId: true },
+  });
+  if (!market) throw new TradeError("Market not found", 404);
+  if (!market.resolution || !disputeWindowOpen(market.resolvedAt)) throw new TradeError("The dispute window is closed");
+  if (market.creatorId === userId) throw new TradeError("The creator resolves the market. A dispute comes from someone else.");
+  await prisma.dispute.create({ data: { id: uid("dsp"), userId, marketId: market.id, body: text } });
+  await pushNote(prisma, {
+    data: {
+      id: uid("ntf"),
+      userId: market.creatorId,
+      type: "DISPUTE",
+      title: "Resolution disputed",
+      body: text,
+      href: `/market/${market.slug}`,
+      createdAt: new Date(),
+    },
+  });
+  return { ok: true };
+}
+
+export async function reportMarket(userId: string, slug: string, reason: string, note: string) {
+  if (!REPORT_REASONS.has(reason)) throw new TradeError("Choose a reason");
+  const market = await prisma.market.findUnique({ where: { slug }, select: { id: true } });
+  if (!market) throw new TradeError("Market not found", 404);
+  const open = await prisma.marketReport.findFirst({ where: { userId, marketId: market.id, status: "open" } });
+  if (open) throw new TradeError("You already flagged this market");
+  await prisma.marketReport.create({
+    data: { id: uid("rpt"), userId, marketId: market.id, reason, note: note.trim().slice(0, 500), status: "open" },
+  });
+  return { ok: true };
+}
+
+export async function listOpenReports(viewerId: string) {
+  const viewer = await prisma.user.findUnique({ where: { id: viewerId }, select: { isResolver: true } });
+  const rows = await prisma.marketReport.findMany({
+    where: { status: "open" },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    include: {
+      user: { select: { username: true, name: true } },
+      market: { select: { slug: true, question: true } },
+      reviews: { select: { userId: true } },
+    },
+  });
+  return rows.map((report) => ({
+    ...report,
+    reviewCount: report.reviews.length,
+    agreed: report.reviews.some((review) => review.userId === viewerId),
+    own: report.userId === viewerId,
+    viewerIsResolver: Boolean(viewer?.isResolver),
+  }));
+}
+
+export async function dismissReport(userId: string, id: string) {
+  const reviewer = await prisma.user.findUnique({ where: { id: userId }, select: { isResolver: true } });
+  if (!reviewer?.isResolver) throw new TradeError("Only a resolver can dismiss a flag", 403);
+  const report = await prisma.marketReport.findUnique({ where: { id }, include: { reviews: true } });
+  if (!report || report.status !== "open") throw new TradeError("Report not found", 404);
+  if (report.userId === userId) throw new TradeError("You can't dismiss a flag you filed");
+  if (!report.reviews.some((review) => review.userId === userId)) {
+    await prisma.reportReview.create({ data: { id: uid("rev"), reportId: report.id, userId } });
+  }
+  await prisma.marketReport.update({ where: { id }, data: { status: "dismissed" } });
+  return { ok: true, dismissed: true, reviews: 1, needed: 1 };
+}
+
+const RECENT_LIMIT = 8;
+
+export async function rememberSearch(userId: string, query: string) {
+  const text = query.trim().slice(0, 200);
+  if (text.length < 2) throw new TradeError("Search for at least 2 characters");
+  await prisma.recentSearch.upsert({
+    where: { userId_query: { userId, query: text } },
+    create: { id: uid("rec"), userId, query: text, createdAt: new Date() },
+    update: { createdAt: new Date() },
+  });
+  const extra = await prisma.recentSearch.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    skip: RECENT_LIMIT,
+    select: { id: true },
+  });
+  if (extra.length) await prisma.recentSearch.deleteMany({ where: { id: { in: extra.map((row) => row.id) } } });
+  return { ok: true };
+}
+
+export async function listRecentSearches(userId: string) {
+  const rows = await prisma.recentSearch.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: RECENT_LIMIT,
+  });
+  return rows.map((row) => row.query);
+}
+
+export async function rotateApiKey(userId: string) {
+  const apiKey = `tpg_${randomBytes(18).toString("base64url")}`;
+  await prisma.user.update({ where: { id: userId }, data: { apiKey } });
+  return { apiKey };
+}
+
+export async function revokeApiKey(userId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { apiKey: null } });
+  return { apiKey: null };
+}
+
+export async function userForApiKey(token: string) {
+  const apiKey = token.trim();
+  if (!apiKey.startsWith("tpg_")) return null;
+  return prisma.user.findUnique({ where: { apiKey }, select: { id: true } });
+}
+
+export async function saveSearch(userId: string, label: string, query: string) {
+  const name = label.trim().slice(0, 60);
+  const stored = query.trim().slice(0, 300);
+  if (name.length < 2 || stored.length < 1) throw new TradeError("Name the search");
+  const count = await prisma.savedSearch.count({ where: { userId } });
+  if (count >= 12) throw new TradeError("Twelve saved searches is the limit");
+  await prisma.savedSearch.create({ data: { id: uid("src"), userId, label: name, query: stored } });
+  return { ok: true };
+}
+
+export async function listSavedSearches(userId: string) {
+  return prisma.savedSearch.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
+}
+
+const AVATAR_COLORS = ["#5c6b4a", "#676be0", "#8a6a4b", "#4b6d78", "#7a4e5a", "#3d4a3a"];
+
+export async function updateSettings(
+  userId: string,
+  input: {
+    name?: string;
+    bio?: string;
+    avatarColor?: string;
+    notifyTrades?: boolean;
+    notifyMoves?: boolean;
+    notifyResolutions?: boolean;
+    notifySocial?: boolean;
+    feedDensity?: string;
+    lang?: string;
+    theme?: string;
+  },
+) {
+  const data: {
+    name?: string;
+    bio?: string;
+    avatarColor?: string;
+    notifyTrades?: boolean;
+    notifyMoves?: boolean;
+    notifyResolutions?: boolean;
+    notifySocial?: boolean;
+    feedDensity?: string;
+    lang?: string;
+    theme?: string;
+  } = {};
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (name.length < 2 || name.length > 40) throw new TradeError("Display names need 2 to 40 characters");
+    data.name = name;
+  }
+  if (input.bio !== undefined) {
+    if (input.bio.trim().length > 280) throw new TradeError("Bios stay under 280 characters");
+    data.bio = input.bio.trim();
+  }
+  if (input.avatarColor !== undefined) {
+    if (!AVATAR_COLORS.includes(input.avatarColor)) throw new TradeError("Choose one of the avatar colors");
+    data.avatarColor = input.avatarColor;
+  }
+  if (input.feedDensity === "compact" || input.feedDensity === "comfortable") data.feedDensity = input.feedDensity;
+  if (input.lang !== undefined) {
+    if (input.lang !== "en" && input.lang !== "zh") throw new TradeError("Choose English or 中文");
+    data.lang = input.lang;
+  }
+  if (input.theme !== undefined) {
+    if (input.theme !== "atelier" && input.theme !== "stone" && input.theme !== "charcoal") throw new TradeError("Choose a theme");
+    data.theme = input.theme;
+  }
+  for (const key of ["notifyTrades", "notifyMoves", "notifyResolutions", "notifySocial"] as const) {
+    if (typeof input[key] === "boolean") data[key] = input[key];
+  }
+  if (!Object.keys(data).length) throw new TradeError("Nothing to update");
+  await prisma.user.update({ where: { id: userId }, data });
+  return { ok: true };
 }
 
 export async function claimQuest(userId: string) {
@@ -1012,7 +1332,7 @@ export async function claimDailyBonus(userId: string) {
       where: { id: userId },
       data: { balance: user.balance + 50, lastBonusAt: new Date() },
     });
-    await tx.notification.create({
+    await pushNote(tx, {
       data: {
         id: uid("ntf"),
         userId,

@@ -18,7 +18,7 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
   const profitTone = data.profit > 0.5 ? "text-yes" : data.profit < -0.5 ? "text-no" : "text-ink";
 
   return (
-    <div className="mx-auto max-w-[980px] px-4 py-6 lg:px-8">
+    <div className="mx-auto min-w-0 max-w-[980px] px-4 py-6 lg:px-8">
       <div className="flex items-center gap-3">
         <Avatar name={data.user.name} color={data.user.avatarColor} size={48} />
         <div>
@@ -36,6 +36,8 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
       {data.worth.length > 1 && <WorthChart points={data.worth} />}
       {data.calibration.points.length > 0 && <CalibrationChart score={data.calibration.score} points={data.calibration.points} />}
       {data.trades.length > 1 && <TradeChart trades={data.trades} />}
+
+      {data.positions.length > 0 && <Allocation positions={data.positions} />}
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {data.isOwn && <Stat label="Net worth" value={`${formatTp(data.netWorth)} TP`} />}
@@ -207,6 +209,47 @@ function WorthChart({ points }: { points: { t: number; worth: number }[] }) {
   );
 }
 
+function Allocation({ positions }: { positions: PortfolioData["positions"] }) {
+  const rows = [...positions].sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl));
+  const total = rows.reduce((sum, row) => sum + Math.max(0, row.mark), 0) || 1;
+  let cursor = 0;
+  const stops = rows.slice(0, 6).map((row, index) => {
+    const share = Math.max(0, row.mark) / total;
+    const start = cursor;
+    cursor += share;
+    const tone = index % 2 === 0 ? "var(--action)" : "var(--yes)";
+    return `${tone} ${start * 100}% ${cursor * 100}%`;
+  });
+  const best = [...positions].sort((a, b) => b.pnl - a.pnl)[0];
+  const worst = [...positions].sort((a, b) => a.pnl - b.pnl)[0];
+  return (
+    <section className="surface mt-5 grid gap-4 p-4 sm:grid-cols-[148px_minmax(0,1fr)]" data-testid="allocation">
+      <div
+        className="mx-auto h-32 w-32 rounded-full"
+        style={{ background: `conic-gradient(${stops.join(",") || "var(--line) 0 100%"})` }}
+        role="img"
+        aria-label="Position allocation"
+      />
+      <div className="min-w-0">
+        <h2 className="text-sm font-medium text-ink">Allocation</h2>
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {rows.slice(0, 4).map((row) => (
+            <li key={`${row.slug}-${row.side}-${row.answerId}`} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate text-secondary">{row.question}</span>
+              <span className={cn("num shrink-0", row.pnl >= 0 ? "text-yes" : "text-no")}>{formatSignedTp(row.pnl)}</span>
+            </li>
+          ))}
+        </ul>
+        {best && worst && (
+          <p className="mt-3 text-sm text-muted [overflow-wrap:anywhere]">
+            Best {best.question.slice(0, 48)} · Worst {worst.question.slice(0, 48)}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Stat({ label, value, className, testId }: { label: string; value: string; className?: string; testId?: string }) {
   return (
     <div className="surface px-4 py-3">
@@ -218,10 +261,36 @@ function Stat({ label, value, className, testId }: { label: string; value: strin
   );
 }
 
+function downloadCsv(filename: string, rows: string[][]) {
+  const body = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+  const blob = new Blob([body], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function Positions({ data }: { data: PortfolioData }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"open" | "settled" | "all">("all");
+  const [confirm, setConfirm] = useState<{ row: PortfolioData["positions"][number]; proceeds: number; impact: number } | null>(null);
+
+  async function previewSell(row: PortfolioData["positions"][number]) {
+    try {
+      const quote = await postJson<{ proceeds: number; impact: number }>(`/api/markets/${row.slug}/quote`, {
+        shares: row.shares,
+        outcome: row.outcome ?? undefined,
+        answerId: row.answerId || undefined,
+      });
+      setConfirm({ row, proceeds: quote.proceeds, impact: quote.impact });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not quote the sale");
+    }
+  }
 
   async function sell(row: PortfolioData["positions"][number]) {
     setPending(`${row.slug}-${row.side}`);
@@ -232,6 +301,7 @@ function Positions({ data }: { data: PortfolioData }) {
         answerId: row.answerId || undefined,
       });
       toast(`Sold for ${formatTp(result.amount)} TP`);
+      setConfirm(null);
       router.refresh();
     } catch (error) {
       toast(error instanceof Error ? error.message : "Sale failed");
@@ -240,12 +310,64 @@ function Positions({ data }: { data: PortfolioData }) {
     }
   }
 
+  function exportBook() {
+    const header = ["kind", "question", "side", "shares", "amount", "pnl", "when"];
+    const positions = [...data.positions, ...data.settled].map((row) => [
+      row.resolved ? "settled" : "open",
+      row.question,
+      row.side,
+      String(row.shares),
+      String(row.mark),
+      String(row.pnl),
+      "",
+    ]);
+    const trades = data.trades.map((trade) => [
+      "trade",
+      trade.question,
+      `${trade.side} ${trade.outcome}`,
+      String(trade.shares),
+      String(trade.amount),
+      "",
+      trade.createdAt,
+    ]);
+    downloadCsv("triggerpoint-book.csv", [header, ...positions, ...trades]);
+  }
+
+  const showOpen = filter !== "settled";
+  const showSettled = filter !== "open";
+
   return (
     <div className="space-y-6">
-      {data.positions.length === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex rounded-lg bg-pill p-0.5 text-sm" role="group" aria-label="Position filter">
+          {(
+            [
+              ["all", "All"],
+              ["open", "Open"],
+              ["settled", "Settled"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`positions-${id}`}
+              onClick={() => setFilter(id)}
+              className={cn("rounded-md px-2.5 py-1", filter === id ? "bg-card text-ink shadow-card" : "text-secondary")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {data.isOwn && (
+          <button type="button" onClick={exportBook} className="text-sm text-secondary hover:text-ink" data-testid="export-csv">
+            Export CSV
+          </button>
+        )}
+      </div>
+      {showOpen && data.positions.length === 0 ? (
         <p className="text-sm text-secondary">No open positions. Browse the feed and take a side.</p>
       ) : (
-        <div className="surface overflow-x-auto">
+        <div className="surface max-w-full overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="text-xs uppercase tracking-wide text-muted">
               <tr>
@@ -280,11 +402,19 @@ function Positions({ data }: { data: PortfolioData }) {
                         type="button"
                         data-testid={`quick-sell-${row.slug}`}
                         disabled={pending === `${row.slug}-${row.side}`}
-                        onClick={() => void sell(row)}
+                        onClick={() => void previewSell(row)}
                         className="btn h-8 border border-line bg-card px-3 text-xs hover:bg-pill"
                       >
                         Sell
                       </button>
+                      {confirm?.row.slug === row.slug && confirm.row.side === row.side && (
+                        <div className="mt-2 text-right text-xs text-secondary" data-testid="sell-confirm">
+                          <p>Payout {formatTp(confirm.proceeds)} TP · price impact {confirm.impact > 0 ? "+" : ""}{confirm.impact} pts</p>
+                          <button type="button" className="mt-1 text-ink underline" onClick={() => void sell(row)} disabled={pending === `${row.slug}-${row.side}`}>
+                            Confirm close
+                          </button>
+                        </div>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -293,7 +423,7 @@ function Positions({ data }: { data: PortfolioData }) {
           </table>
         </div>
       )}
-      {data.settled.length > 0 && (
+      {showSettled && data.settled.length > 0 && (
         <div>
           <h2 className="text-sm font-medium text-ink">Settled</h2>
           <ul className="mt-2 divide-y divide-line">

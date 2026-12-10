@@ -8,6 +8,7 @@ export const TOPICS = [
   { id: "politics", label: "Politics", blurb: "Elections, institutions, and policy." },
   { id: "science", label: "Science", blurb: "Space, climate, and research milestones." },
   { id: "sports", label: "Sports", blurb: "Titles, tournaments, and championships." },
+  { id: "culture", label: "Culture", blurb: "Film, music, games, and the stories everyone talks about." },
 ] as const;
 
 export type TopicId = (typeof TOPICS)[number]["id"];
@@ -18,6 +19,9 @@ export const SORTS = [
   { id: "closing", label: "Closing Soon" },
   { id: "volume", label: "High Volume" },
   { id: "resolved", label: "Resolved" },
+  { id: "fresh", label: "Newly resolved" },
+  { id: "movers", label: "Biggest movers" },
+  { id: "liquid", label: "Most liquid" },
 ] as const;
 
 export const TYPE_FILTERS = [
@@ -33,6 +37,7 @@ export const QUICK_AMOUNTS = [10, 25, 50, 100, 250] as const;
 export const STARTING_BALANCE = 1000;
 export const MIN_ANTE = 50;
 export const MIN_BET = 1;
+export const MAX_STAKE = 100_000;
 
 export function topicLabel(id: string | undefined): string | null {
   if (!id || id === "all") return null;

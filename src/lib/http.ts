@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
-import { TradeError } from "./errors";
+import { errorPayload } from "./errors";
 
 export function apiError(error: unknown) {
-  if (error instanceof TradeError) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
-  }
-  console.error(error);
-  return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+  const payload = errorPayload(error);
+  if (payload.status >= 500) console.error(error);
+  return NextResponse.json(payload.body, { status: payload.status });
 }

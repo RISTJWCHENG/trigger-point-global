@@ -2,7 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useI18n } from "./lang";
 import { TOPICS } from "@/lib/constants";
+import { topicCopyKey } from "@/lib/i18n";
+import { saveAccountPref } from "@/lib/client";
 import { formatPercent } from "@/lib/format";
 
 type HitMarket = { slug: string; question: string; probability: number; topic: string };
@@ -16,14 +19,22 @@ const THEMES = [
 
 export function CommandPalette() {
   const router = useRouter();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [markets, setMarkets] = useState<HitMarket[]>([]);
   const [users, setUsers] = useState<HitUser[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        const field = document.getElementById("feed-search");
+        if (field) {
+          event.preventDefault();
+          field.focus();
+          return;
+        }
         event.preventDefault();
         setOpen((value) => !value);
       } else if (event.key === "Escape") setOpen(false);
@@ -31,6 +42,24 @@ export function CommandPalette() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    try {
+      const stored = JSON.parse(localStorage.getItem("tpg-recent") || "[]") as unknown;
+      setRecent(Array.isArray(stored) ? stored.filter((item) => typeof item === "string").slice(0, 6) : []);
+    } catch {
+      setRecent([]);
+    }
+  }, [open]);
+
+  function remember(text: string) {
+    const value = text.trim();
+    if (value.length < 2) return;
+    const next = [value, ...recent.filter((item) => item !== value)].slice(0, 6);
+    setRecent(next);
+    localStorage.setItem("tpg-recent", JSON.stringify(next));
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -57,8 +86,12 @@ export function CommandPalette() {
 
   const topics = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return TOPICS.filter((topic) => topic.id !== "all" && (!q || topic.label.toLowerCase().includes(q))).slice(0, 6);
-  }, [query]);
+    return TOPICS.filter((topic) => {
+      if (topic.id === "all") return false;
+      if (!q) return true;
+      return topic.label.toLowerCase().includes(q) || t(topicCopyKey(topic.id)).toLowerCase().includes(q);
+    }).slice(0, 6);
+  }, [query, t]);
 
   function go(href: string) {
     setOpen(false);
@@ -69,6 +102,7 @@ export function CommandPalette() {
   function setTheme(id: (typeof THEMES)[number]["id"]) {
     document.documentElement.dataset.theme = id;
     localStorage.setItem("tpg-theme", id);
+    saveAccountPref({ theme: id });
     setOpen(false);
   }
 
@@ -88,6 +122,8 @@ export function CommandPalette() {
         />
         <div className="max-h-[50vh] overflow-auto p-2 text-sm">
           <Section title="Actions">
+            <Row label="Search" hint="Filters" onClick={() => go("/search")} />
+            <Row label="Settings" hint="Profile and alerts" onClick={() => go("/settings")} />
             <Row label="Create market" hint="New question" onClick={() => go("/create")} />
             <Row label="Portfolio" hint="Your desk" onClick={() => go("/portfolio")} />
             <Row label="Leaderboard" hint="Profit and volume" onClick={() => go("/leaderboard")} />
@@ -98,7 +134,14 @@ export function CommandPalette() {
           {topics.length > 0 && (
             <Section title="Topics">
               {topics.map((topic) => (
-                <Row key={topic.id} label={topic.label} hint="Topic" onClick={() => go(`/?topic=${topic.id}&fy=0`)} />
+                <Row key={topic.id} label={t(topicCopyKey(topic.id))} hint="Topic" onClick={() => go(`/topics/${topic.id}`)} />
+              ))}
+            </Section>
+          )}
+          {!query.trim() && recent.length > 0 && (
+            <Section title="Recent searches">
+              {recent.map((item) => (
+                <Row key={item} label={item} hint="Search again" onClick={() => go(`/search?q=${encodeURIComponent(item)}`)} />
               ))}
             </Section>
           )}
@@ -109,7 +152,10 @@ export function CommandPalette() {
                   key={market.slug}
                   label={market.question}
                   hint={formatPercent(market.probability)}
-                  onClick={() => go(`/market/${market.slug}`)}
+                  onClick={() => {
+                    remember(query);
+                    go(`/market/${market.slug}`);
+                  }}
                 />
               ))}
             </Section>

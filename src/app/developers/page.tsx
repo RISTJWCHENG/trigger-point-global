@@ -4,7 +4,7 @@ const samples = [
   {
     method: "GET",
     path: "/api/v0/markets",
-    detail: "Newest liquid markets. Optional ?limit=20, capped at 50. Each row includes probability, pool reserves, liquidity, volume, and closeTime.",
+    detail: "Markets ordered by volume. Optional limit, offset, and the same filters as the feed (topic, status, type, closing, pmin, pmax, vmin, lmin, creator). The body is { markets, total }.",
   },
   {
     method: "GET",
@@ -24,7 +24,7 @@ export default function DevelopersPage() {
       <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Developers</p>
       <h1 className="mt-2 text-2xl font-medium tracking-tight">Read-only API</h1>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-secondary">
-        These routes are public. They describe the desk. They do not place bets, move TP, or reveal credentials.
+        These routes are public and do not place bets or move TP. A signed-in reader can mint a key under Settings and send it as <code>Authorization: Bearer tpg_…</code>. A bad key is rejected. Without a key the same routes still answer, at a lower rate limit.
       </p>
       <ul className="mt-6 space-y-3" data-testid="api-docs">
         {samples.map((sample) => (

@@ -1,0 +1,3 @@
+[workspace]
+members = ["engine", "ledger_shard", "market_shard", "router", "social"]
+resolver = "2"

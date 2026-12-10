@@ -9,10 +9,11 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     const user = await getCurrentUser();
     if (!user) throw new TradeError("Sign in required", 401);
     const { slug } = await context.params;
-    const body = (await request.json()) as { amount?: number; outcome?: "YES" | "NO"; limitProb?: number };
+    const body = (await request.json()) as { amount?: number; outcome?: "YES" | "NO"; answerId?: string; limitProb?: number };
     const result = await placeLimitOrder(user.id, slug, {
       amount: Number(body.amount),
       outcome: body.outcome,
+      answerId: body.answerId,
       limitProb: Number(body.limitProb),
     });
     return NextResponse.json(result);

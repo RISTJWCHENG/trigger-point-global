@@ -1,0 +1,87 @@
+# Market engine
+
+Prices are play-money probabilities. There is no trading fee. The ante is a subsidy: it stays in the pool until resolution. The pure math is in `src/lib/cpmm.ts`. The wallet and position book is `src/lib/ledger.ts`. Persistence is `src/lib/market-service.ts`.
+
+## Binary CPMM-1
+
+Pool invariant, with weight `p` fixed at creation (the initial probability):
+
+```text
+YES^p * NO^(1-p) = k
+```
+
+Probability (`binaryProbability`):
+
+```text
+prob = (p * NO) / ((1 - p) * YES + p * NO)
+```
+
+`initialBinaryPool` starts both reserves at the ante and stores `p`. Equal reserves make the formula return `p` for any weight:
+
+```text
+(p * ante) / ((1-p) * ante + p * ante) = p
+```
+
+A buy of size `b` mints a complete set (adds `b` to both reserves) and then removes the purchased shares from that side (`buyBinary`). Shares come from `calculateBinaryShares`, the closed form of the invariant. A sell is the inverse (`sellBinary`). Both refuse a trade that would empty a reserve or move the probability the wrong way.
+
+`binaryPayouts` pays 1 TP per YES share on YES, 1 per NO share on NO, or `probability` and `1 - probability` on a percentage (`MKT`) resolution.
+
+## Multiple-choice and numeric
+
+Numeric markets are multiple-choice markets. `valueBuckets` and `dateBuckets` in `src/lib/desk.ts` build the answer labels. The pool is the same fixed-product maker.
+
+Price of outcome `i` (`multiProbabilities`):
+
+```text
+prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
+```
+
+`initialMultiPool` sets `pool_i = ante * min(p) / p_i`, so the requested probabilities are exact and the ante covers the least likely outcome.
+
+`buyMulti` adds the stake to every other reserve and removes shares from the chosen reserve. `sellMulti` binary-searches the proceeds. Probabilities still sum to 1.
+
+## Limit orders
+
+`src/lib/limits.ts`. Binary orders use `fillLimitOrders`. Multiple-choice and numeric orders use `fillAnswerLimitOrders`: each order stores an `answerId` and rests until that answer's probability is below `limitProb`. `stakeWithinAnswerLimit` sizes the fill. Polls have no limit book. Matching runs after a market trade in `placeBet` and `sellShares`, and again when the order is placed. Cancelling refunds the remaining stake (`cancelLimitOrder`). A bet, limit, subsidy, or tip above `MAX_STAKE` (100,000 TP) is refused before the pool moves.
+
+## Liquidity
+
+`subsidizeBinary` and `subsidizeMulti` in `src/lib/liquidity.ts` add cash in proportion to the current reserves, so the probability does not move (`probabilityUnchanged`). `addLiquidity` in the service charges the user and writes a `SUBSIDY` trade. There is no fee taken out of that cash.
+
+## Resolution and payout
+
+`resolveMarket` in `src/lib/ledger.ts` accepts `YES`, `NO`, `MKT` (a probability), `ANSWER` (an answer id), or `CANCEL`.
+
+- YES and NO pay the winning side 1 TP per share. Losing shares pay 0. The pool's cash returns through those payouts.
+- MKT pays each share its probability.
+- ANSWER pays 1 TP per share of that answer.
+- CANCEL returns invested cost basis.
+
+`settleMarket` in `src/lib/market-service.ts` checks the creator, writes the resolution, pays wallets, and notifies. The creator can also post an update or move `closeAt` through `updateMarketByCreator`.
+
+## Streaks and Brier
+
+`nextStreak` in `src/lib/desk.ts`: the first trade of a UTC day continues the streak if yesterday was also a trade day, otherwise the streak restarts at 1. `claimQuest` pays 5 TP once per day after that trade.
+
+`brierScore` is the mean squared error of forecast against outcome. Lower is better. The leaderboard calibration tab and the portfolio chart both call it.
+
+`shouldAlertSaver` notifies bookmarks when a trade moves probability by at least 0.10. `alertCrossed` in `src/lib/brief.ts` fires a `PriceAlert` only when the price crosses the threshold, not when it was already past it.
+
+`resolutionConfidence` scores time to close, liquidity relative to volume, and the order-book spread. It returns Thin, Fair, or Deep. `marketBrief` summarizes the largest fill, the day's point move, and recent comments.
+
+`marketPhase` in `src/lib/lifecycle.ts` is `open`, `awaiting` (close time has passed and the market is not resolved), or `resolved`. `loadOpen` refuses trades in the last two. `priceImpactPoints` is `(after - before) * 100`, rounded to one decimal. `disputeWindowOpen` is true for 48 hours after `resolvedAt`.
+
+## Files
+
+| Concern | File | Functions |
+| --- | --- | --- |
+| Binary and multi math | `src/lib/cpmm.ts` | `binaryProbability`, `buyBinary`, `sellBinary`, `multiProbabilities`, `buyMulti`, `sellMulti`, `binaryPayouts` |
+| Wallets and resolution | `src/lib/ledger.ts` | `createBinaryMarket`, `createMultiMarket`, `buy`, `sell`, `resolveMarket` |
+| Database trades | `src/lib/market-service.ts` | `placeBet`, `sellShares`, `settleMarket`, `addLiquidity`, `placeLimitOrder` |
+| Limits | `src/lib/limits.ts` | `fillLimitOrders`, `stakeWithinLimit` |
+| Subsidies | `src/lib/liquidity.ts` | `subsidizeBinary`, `subsidizeMulti` |
+| Polls | `src/lib/polls.ts` | `castVote`, `tallyPoll` |
+| Scores and buckets | `src/lib/desk.ts` | `brierScore`, `nextStreak`, `valueBuckets`, `dateBuckets` |
+| Briefs and alerts | `src/lib/brief.ts` | `marketBrief`, `alertCrossed`, `resolutionConfidence` |
+
+The canister port is `canisters/engine`. `cargo test --manifest-path canisters/Cargo.toml` checks the same binary buy, sell, and limit-stake vectors as `src/lib/cpmm.ts`. Resolution payouts are not applied on the canister yet. See `docs/ICP_MIGRATION.md`.

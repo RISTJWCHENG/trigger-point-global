@@ -5,6 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Avatar } from "./avatar";
 import { CommandPalette } from "./command-palette";
+import { KeyboardLayer } from "./keys";
+import { WelcomeSheet } from "./welcome";
+import { LangProvider, LangSwitch, useI18n } from "./lang";
+import { saveAccountPref } from "@/lib/client";
 import { cn, formatTp } from "@/lib/format";
 
 export type ShellUser = {
@@ -14,6 +18,8 @@ export type ShellUser = {
   balance: number;
   avatarColor: string;
   unread: number;
+  lang?: string;
+  theme?: string;
 };
 
 const ToastContext = createContext<(message: string) => void>(() => {});
@@ -23,16 +29,25 @@ export function useToast() {
 }
 
 const links = [
-  { href: "/?fy=0", label: "Home", match: "/", icon: HomeIcon },
-  { href: "/topics", label: "Topics", match: "/topics", icon: TopicsIcon },
-  { href: "/portfolio", label: "Portfolio", match: "/portfolio", icon: PortfolioIcon },
-  { href: "/leaderboard", label: "Leaderboard", match: "/leaderboard", icon: BoardIcon },
-  { href: "/notifications", label: "Notifications", match: "/notifications", icon: BellIcon },
-];
+  { href: "/?fy=0", key: "home", match: "/", icon: HomeIcon, test: "home" },
+  { href: "/topics", key: "topics", match: "/topics", icon: TopicsIcon, test: "topics" },
+  { href: "/portfolio", key: "portfolio", match: "/portfolio", icon: PortfolioIcon, test: "portfolio" },
+  { href: "/leaderboard", key: "leaderboard", match: "/leaderboard", icon: BoardIcon, test: "leaderboard" },
+  { href: "/notifications", key: "notifications", match: "/notifications", icon: BellIcon, test: "notifications" },
+] as const;
 
 export function Shell({ user, children }: { user: ShellUser | null; children: React.ReactNode }) {
+  return (
+    <LangProvider accountLang={user?.lang} signedIn={!!user}>
+      <ShellBody user={user}>{children}</ShellBody>
+    </LangProvider>
+  );
+}
+
+function ShellBody({ user, children }: { user: ShellUser | null; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
   if (pathname.startsWith("/embed/")) {
     return <div className="min-h-screen bg-canvas text-ink">{children}</div>;
@@ -69,17 +84,17 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
           <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
             {links.map((link) => (
               <Link
-                key={link.label}
+                key={link.test}
                 href={link.href}
-                data-testid={`nav-${link.label.toLowerCase()}`}
+                data-testid={`nav-${link.test}`}
                 className={cn(
                   "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition",
                   active(link.match) ? "bg-pill font-medium text-ink" : "text-secondary hover:bg-pill hover:text-ink",
                 )}
               >
                 <link.icon />
-                <span className="flex-1">{link.label}</span>
-                {link.label === "Notifications" && user && user.unread > 0 && (
+                <span className="flex-1">{t(link.key)}</span>
+                {link.test === "notifications" && user && user.unread > 0 && (
                   <span className="num rounded-full bg-actionDeep px-1.5 py-0.5 text-[10px] font-medium text-[var(--action-ink)]">
                     {user.unread}
                   </span>
@@ -87,7 +102,7 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
               </Link>
             ))}
             <Link href="/create" className="btn-primary mt-3 w-full" data-testid="nav-create">
-              Create market
+              {t("create")}
             </Link>
           </nav>
           <div className="shrink-0 border-t border-line p-3">
@@ -102,34 +117,40 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
                 </Link>
                 <div className="mt-3 flex items-end justify-between">
                   <div>
-                    <div className="text-[11px] uppercase tracking-wide text-muted">Balance</div>
+                    <div className="text-[11px] uppercase tracking-wide text-muted">{t("balance")}</div>
                     <div className="num text-lg font-medium leading-tight text-ink" data-testid="user-balance">
                       {formatTp(user.balance)}
                       <span className="ml-1 text-xs font-normal text-secondary">TP</span>
                     </div>
                   </div>
-                  <button type="button" onClick={signOut} className="text-xs text-secondary hover:text-ink">
-                    Sign out
-                  </button>
+                  <span className="flex items-center gap-2">
+                    <Link href="/settings" className="text-xs text-secondary hover:text-ink">
+                      Settings
+                    </Link>
+                    <button type="button" onClick={signOut} className="text-xs text-secondary hover:text-ink">
+                      {t("signOut")}
+                    </button>
+                  </span>
                 </div>
               </div>
             ) : (
               <div className="space-y-2">
                 <Link href="/signin" className="btn-primary w-full" data-testid="nav-signin">
-                  Sign in
+                  {t("signIn")}
                 </Link>
                 <Link href="/signup" className="btn w-full border border-line bg-card text-ink hover:bg-pill">
-                  Create account
+                  {t("account")}
                 </Link>
               </div>
             )}
             <p className="mt-3 px-1 pb-1 text-[11px] leading-relaxed text-secondary">
-              Play-money markets. TP has no cash value.
+              {t("play")}
             </p>
             <Link href="/developers" className="mt-1 block px-1 text-[11px] text-muted hover:text-ink">
               API reference
             </Link>
-            <ThemeSwitch />
+            <LangSwitch />
+            <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
           </div>
         </aside>
 
@@ -153,25 +174,32 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
             ) : (
               <>
                 <Link href="/signin" className="btn-primary h-8 px-3 text-xs">
-                  Sign in
+                  {t("signIn")}
                 </Link>
               </>
             )}
           </div>
           </div>
-          <ThemeSwitch />
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <LangSwitch />
+            <div>
+              <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
+            </div>
+          </div>
         </header>
 
         <main className="pb-20 lg:pb-10 lg:pl-[248px]">{children}</main>
         <CommandPalette />
+        <KeyboardLayer />
+        <WelcomeSheet />
 
         <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-line bg-canvas lg:hidden">
           {[
-            { href: "/?fy=0", label: "Home", match: "/", icon: HomeIcon },
-            { href: "/topics", label: "Topics", match: "/topics", icon: TopicsIcon },
-            { href: "/create", label: "Create", match: "/create", icon: PlusIcon },
-            { href: "/leaderboard", label: "Board", match: "/leaderboard", icon: BoardIcon },
-            { href: "/portfolio", label: "Portfolio", match: "/portfolio", icon: PortfolioIcon },
+            { href: "/?fy=0", label: t("home"), match: "/", icon: HomeIcon },
+            { href: "/topics", label: t("topics"), match: "/topics", icon: TopicsIcon },
+            { href: "/create", label: t("createShort"), match: "/create", icon: PlusIcon },
+            { href: "/leaderboard", label: t("board"), match: "/leaderboard", icon: BoardIcon },
+            { href: "/portfolio", label: t("portfolio"), match: "/portfolio", icon: PortfolioIcon },
           ].map((item) => (
             <Link
               key={item.label}
@@ -187,7 +215,7 @@ export function Shell({ user, children }: { user: ShellUser | null; children: Re
           ))}
         </nav>
 
-        <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(100%-2rem,320px)] flex-col gap-2 lg:right-6 lg:top-6">
+        <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(100%-2rem,320px)] flex-col gap-2 lg:right-6 lg:top-6" role="status" aria-live="polite">
           {toasts.map((item) => (
             <div key={item.id} className="pointer-events-auto rounded-xl border border-line bg-card px-3.5 py-2.5 text-sm text-ink shadow-sheet">
               {item.message}
@@ -275,12 +303,16 @@ function applyTheme(id: ThemeId) {
   localStorage.setItem("tpg-theme", id);
 }
 
-function ThemeSwitch() {
+export function ThemeSwitch({ accountTheme, signedIn = false }: { accountTheme?: string; signedIn?: boolean }) {
   const [theme, setTheme] = useState<ThemeId>("atelier");
   useEffect(() => {
-    const current = document.documentElement.dataset.theme;
-    if (current === "stone" || current === "charcoal" || current === "atelier") setTheme(current);
-  }, []);
+    const fromAccount = accountTheme === "stone" || accountTheme === "charcoal" || accountTheme === "atelier" ? accountTheme : null;
+    const current = fromAccount ?? document.documentElement.dataset.theme;
+    if (current === "stone" || current === "charcoal" || current === "atelier") {
+      if (fromAccount) applyTheme(fromAccount);
+      setTheme(current);
+    }
+  }, [accountTheme]);
 
   return (
     <div role="radiogroup" aria-label="Theme" data-testid="theme-switcher" className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-pill p-0.5">
@@ -296,6 +328,7 @@ function ThemeSwitch() {
             onClick={() => {
               applyTheme(item.id);
               setTheme(item.id);
+              if (signedIn) saveAccountPref({ theme: item.id });
             }}
             className={cn("rounded-md px-1 py-1 text-[11px] font-medium", on ? "bg-card text-ink shadow-card" : "text-secondary hover:text-ink")}
           >

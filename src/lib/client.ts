@@ -9,6 +9,14 @@ export async function postJson<T>(url: string, body?: unknown, method: "POST" | 
   return data as T;
 }
 
+export function saveAccountPref(patch: { lang?: "en" | "zh"; theme?: "atelier" | "stone" | "charcoal" }) {
+  void fetch("/api/settings", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  }).catch(() => undefined);
+}
+
 export function safeNext(value: string | null | undefined) {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
   return value;

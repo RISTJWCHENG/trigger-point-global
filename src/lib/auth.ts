@@ -66,6 +66,9 @@ const userSelect = {
   streak: true,
   lastStreakOn: true,
   questClaimedOn: true,
+  feedDensity: true,
+  lang: true,
+  theme: true,
   createdAt: true,
 } as const;
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TopicName } from "@/components/topic-name";
 import { formatTp } from "@/lib/format";
 import { getTopics } from "@/lib/queries";
 
@@ -13,7 +14,7 @@ export default async function TopicsPage() {
       <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {topics.map((topic) => (
           <Link key={topic.id} href={`/topics/${topic.id}`} className="surface p-4 transition hover:border-secondary">
-            <h2 className="font-medium">{topic.label}</h2>
+            <h2 className="font-medium"><TopicName id={topic.id} /></h2>
             <p className="mt-1 text-sm text-secondary">{topic.blurb}</p>
             <p className="mt-3 text-xs text-muted">
               <span className="num text-secondary">{topic.open} open</span>

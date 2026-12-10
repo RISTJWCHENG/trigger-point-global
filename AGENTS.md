@@ -1,0 +1,38 @@
+# Agent brief
+
+TriggerPointGlobal is a play-money prediction market. TP has no cash value. New accounts start with 1,000 TP.
+
+## Owner UI rule
+
+Keep the current UI. That means the left sidebar, the card styles, the type (Fraunces and Outfit), and the three low-saturation themes: Atelier, Stone, and Charcoal. Do not redesign the layout. Add or reorganize a screen only when the existing one is missing something or is hard to use. If a change is not needed, do not make it.
+
+## Read first
+
+1. `docs/ARCHITECTURE.md` for how a request moves through the app.
+2. `docs/FEATURES.md` for where a behavior lives.
+3. `docs/MARKET_ENGINE.md` before touching prices, bets, or resolution.
+4. `docs/DATA_MODEL.md` before changing Prisma.
+5. `docs/API.md` before adding a route. Feed filters are parsed in `src/lib/search-query.ts` and stored in the URL.
+6. `docs/CONVENTIONS.md` for the commands and the way to add a page, a route, a model, a theme token, or a translation.
+7. `docs/CHANGELOG.md` and `docs/ROADMAP.md` for what already shipped and what is still open.
+
+## Commands
+
+```bash
+npm test
+npm run lint
+npm run typecheck
+npm run build
+npm run check:integrity
+npm run dev
+```
+
+`npm test` is Vitest. It does not start the browser. `e2e/smoke.mjs` is the signed-in smoke path and needs the app already listening (`TPG_BASE`, default `http://127.0.0.1:3464`).
+
+`docs/ICP_MIGRATION.md` is the canister map. Mainnet upgrades go through `scripts/deploy-ic.sh` as `--mode upgrade` only, after the owner fills `canister_ids.json`. Do not treat a local deploy as mainnet. The Next.js app on this branch still has to pass `npm test`, `npm run lint`, and `npm run build`.
+
+Language and theme for a signed-in user live on `User.lang` and `User.theme`. A signed-in screenshot must click the theme control and wait for `data-theme`; localStorage alone is overwritten. Flags are dismissed by a resolver (`User.isResolver`). Recent searches are `RecentSearch` rows. Read keys are `User.apiKey` (`tpg_…`). Limit orders on multiple-choice and numeric markets set `LimitOrder.answerId`. `scripts/capture-themes.mjs` records the themed screenshots and refuses identical files.
+
+## Docs every round
+
+Update `docs/` in the same change as the code. At least touch `docs/CHANGELOG.md` and any doc whose facts you changed (`FEATURES`, `API`, `DATA_MODEL`, `ARCHITECTURE`, `MARKET_ENGINE`, `CONVENTIONS`, `ROADMAP`). Do not describe a feature that the code does not implement.

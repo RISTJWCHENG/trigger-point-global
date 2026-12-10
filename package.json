@@ -12,7 +12,10 @@
     "test:watch": "vitest",
     "seed": "prisma db push --skip-generate && tsx prisma/seed.ts",
     "postinstall": "prisma generate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "check:integrity": "tsx scripts/check-integrity.ts",
+    "build:icp": "vite build --config icp/vite.config.ts",
+    "test:engine": "cargo test --manifest-path canisters/Cargo.toml"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -24,17 +27,25 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@dfinity/agent": "^2.4.1",
+    "@dfinity/auth-client": "^2.4.1",
+    "@dfinity/candid": "^2.4.1",
+    "@dfinity/identity": "^2.4.1",
+    "@dfinity/principal": "^2.4.1",
     "@types/node": "^22.19.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.4.22",
     "eslint": "^9.39.1",
     "eslint-config-next": "^15.5.6",
+    "playwright": "^1.49.1",
     "postcss": "^8.5.6",
     "prisma": "^6.19.0",
     "tailwindcss": "^3.4.18",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
+    "vite": "^6.4.6",
     "vitest": "^3.2.4"
   }
 }

@@ -1,0 +1,104 @@
+# Changelog
+
+Dates follow the rounds, not a release calendar.
+
+## Round 1
+
+First play-money desk: binary CPMM, accounts, feed, market page, comments, portfolio, and leaderboard. Seeded markets and the 1,000 TP grant.
+
+## Round 2
+
+Multiple-choice markets, sells, and the activity and holders tabs. Charts gained history from the seed.
+
+## Round 3
+
+Contrast pass on the dark theme, Euro 2028 close date, polls, a visible order book, and a portfolio profit chart.
+
+## Round 4
+
+Liquidity display and subsidies, a creator self-trade block, chart ranges, position markers, markdown criteria, comment likes and edits, related markets, and embed pages.
+
+## Round 5
+
+Three themes: Atelier, Stone, and Charcoal. The switch is stored in `localStorage` and applied before paint.
+
+## Round 6
+
+Command palette, creator updates, follows and tips, and the public `/api/v0` read API with a developers page.
+
+## Round 7
+
+Numeric and date-bucket markets, topic pages, bookmarks with move alerts, streaks and a daily quest, calibration on the leaderboard, and the Docker / Render start path. Merged to `main`.
+
+## Round 8
+
+Two attempts. The editorial redesign (pull request #3) was closed without merging. The owner kept the Round 7 layout.
+
+The features that stayed are on pull request #4: market briefs, resolution confidence, probability alerts, a portfolio allocation, keyboard shortcuts, and English / 简体中文 for the shell, feed, market page, and trade panel. The Atelier buy button uses a lighter olive so the label reads on the dark trade panel.
+
+## Round 9
+
+Organization on the same layout.
+
+- Activity filters by trader and side. Holders state that the list is the largest open positions. About shows how many of the creator's markets have resolved.
+- Anyone signed in can flag a market. `/moderation` lists open flags and can dismiss them. There is no admin role.
+- Create flow: binary, choice, and numeric templates, a preview, and a duplicate-title warning.
+- Portfolio: open / settled filter and a CSV download of positions and trades.
+- `/search` filters by status, topic, type, and closing window, and can save a search. The command palette lists recent searches.
+- Notifications group by type and still mark all read. `/settings` edits the profile, the browser language and theme, and per-type notification preferences.
+- API errors are `{ error, code }`. `error.tsx` and `not-found.tsx` offer a way back. `e2e/smoke.mjs` covers sign-in and the Culture topic.
+- New topic **Culture** (`culture`). Blurb: "Film, music, games, and the stories everyone talks about." Simplified Chinese: 文娱. Seeded markets: Best Picture studio (`oscars-picture-2027`), top-film gross (`top-film-gross-2027`), GTA VI on sale (`gta-vi-october-2027`), and a Netflix global-chart question (`netflix-global-h1-2027`). All four close in 2027 and have price history.
+- `docs/` and `AGENTS.md` describe the repo for the next agent. Docs are updated in the same round as the code.
+
+## Round 10
+
+The layout stays the Round 7 desk.
+
+- A market past its close shows “Closed, awaiting resolution” and rejects new trades, limits, and subsidies. The creator can still settle it YES, NO, partial (a probability), or N/A / cancel.
+- For 48 hours after a resolution, another trader can post a dispute. It stays on the market and notifies the creator.
+- Replies stay one level deep. `@name` mentions notify that person. Comments render the same sanitized markdown as the criteria (bold, italic, links).
+- Portfolio “Sell” quotes the payout and the price impact, then asks for confirmation.
+- The feed loads eight markets at a time, with Load more. Compact density is stored on the user. Sort includes Newly resolved. Closing soon was already there.
+- The trade ticket labels the probability move as price impact. Each market has an Open Graph image at `/market/[slug]/opengraph-image`.
+- A first-run welcome sheet explains play money, trading, and the shortcuts. Dismissing it is remembered in the browser.
+- `npm run check:integrity` checks balances, pool bounds, answer probabilities, and trade ranges. CI runs it. `e2e/smoke.mjs` signs in, trades, creates, comments, and resolves.
+
+## Round 11
+
+The feed search is one command bar. Typed tokens (`topic:ai`, `status:open`, `type:numeric`, `creator:@name`, `closes:<30d`, `vol:>1000`, `prob:>60`) become removable chips. Suggestions group markets, topics, people, and comments. A single row holds the sort, a Filters sheet (status, type, topics including Culture, closing window, probability, volume, liquidity, creator, and my activity), and a list / grid / compact toggle. Active filters and the result count live in the URL. An empty result names the filter that would bring markets back. `/` focuses the field. On the home page, Cmd/Ctrl+K focuses it too. `/api/search` and `/api/v0/markets` understand the same params. The parser is `src/lib/search-query.ts`.
+
+The filter sheet’s section titles are Status and Type, each with an explicit All. On a wide screen the sheet hangs from the Filters button, scrolls inside a max height, and keeps Reset, Save, and Show results in a sticky footer. On a phone it is a bottom sheet with a handle, a scrolling body, and that same footer above the tab bar. Probability is a two-handle range with live minimum and maximum labels. The suggestion list stacks above the sort row, with its own shadow, and closes on Escape or an outside click.
+
+## Round 12
+
+The phone filter sheet keeps its drag handle and title in a header, so the Status row is not covered. On a short desktop window the sheet’s max height stays inside the viewport.
+
+A signed-in language and theme are stored on the user. The next browser applies them after sign-in. Changing the switch still writes `localStorage` and also `POST /api/settings`.
+
+A flag stays open until two people who did not file it agree. The queue shows the count.
+
+Limit orders work on multiple-choice and numeric markets. The order names one answer and a maximum probability. Binary limits are unchanged. Polls still have no limit book.
+
+The share menu shows the question, topic, and probability above Copy link.
+
+On a phone, the portfolio allocation list truncates long questions, and the positions table scrolls inside its card instead of widening the page.
+
+## Round 13
+
+Theme screenshots now click the theme control and wait for `data-theme` and `--canvas` before capture. The three files for one view must differ.
+
+A flag is dismissed by a resolver, not by any two accounts. Elena Voss is the seeded resolver. Recent searches are stored on the user, not only in the browser. Settings can mint, rotate, and revoke a read API key. `/api/v0` still answers without a key, and rejects a key that does not match. A stake, subsidy, tip, or limit above 100,000 TP is refused. The trade and create buttons ignore a second click while the first request is in flight. Escape closes the filter sheet.
+
+Stone's quiet gray and the yes/no chip colors were too light on the page. Charcoal's trade panel now sits on a lighter surface with a clearer border, so it does not disappear into the page.
+
+## Round 14
+
+An Internet Computer deployment sits beside the Next.js app. Rust canisters (`router`, `market_shard`, `ledger_shard`, `social`) use stable memory. The router installs another market shard when a shard's market count crosses a limit, and it refuses to do that when cycles are low. Buys reserve TP, then commit it into the market pot, and a missed commit can be expired. The static UI in `icp/` reuses the desk components. Numeric markets, limit orders, and the social graph are not on the canisters yet. See `docs/ICP_MIGRATION.md`.
+
+## Round 15
+
+Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
+
+## Known gaps
+
+See `docs/ROADMAP.md`. The important ones: anonymous public reads are still allowed, and a seed does not add markets to an existing database.

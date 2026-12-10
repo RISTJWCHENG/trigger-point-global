@@ -1,0 +1,8 @@
+{
+  "router": { "ic": "bsqum-xyaaa-aaaap-qvdka-cai" },
+  "market_shard": { "ic": "uaeik-eaaaa-aaaad-aheqq-cai" },
+  "ledger_shard": { "ic": "vinus-oqaaa-aaaai-ayiwq-cai" },
+  "social": { "ic": "x4pwd-niaaa-aaaaj-a7bhq-cai" },
+  "frontend": { "ic": "bhxfb-wqaaa-aaaap-qvdjq-cai" },
+  "internet_identity": { "ic": "rdmx6-jaaaa-aaaaa-aaadq-cai" }
+}

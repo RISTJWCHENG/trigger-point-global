@@ -23,6 +23,15 @@ model User {
   streak          Int       @default(0)
   lastStreakOn    String?
   questClaimedOn  String?
+  notifyTrades    Boolean  @default(true)
+  notifyMoves     Boolean  @default(true)
+  notifyResolutions Boolean @default(true)
+  notifySocial    Boolean  @default(true)
+  feedDensity     String   @default("comfortable")
+  lang            String   @default("en")
+  theme           String   @default("atelier")
+  isResolver      Boolean  @default(false)
+  apiKey          String?  @unique
   createdAt       DateTime  @default(now())
 
   positions     Position[]
@@ -41,6 +50,12 @@ model User {
   tipsSent      Tip[]          @relation("TipsSent")
   tipsReceived  Tip[]          @relation("TipsReceived")
   topicFollows  TopicFollow[]
+  priceAlerts   PriceAlert[]
+  reports       MarketReport[]
+  savedSearches SavedSearch[]
+  disputes      Dispute[]
+  reportReviews ReportReview[]
+  recentSearches RecentSearch[]
 }
 
 model Market {
@@ -79,9 +94,15 @@ model Market {
   limitOrders LimitOrder[]
   pollVotes   PollVote[]
   updates     MarketUpdate[]
+  priceAlerts PriceAlert[]
+  reports     MarketReport[]
+  disputes    Dispute[]
 
   @@index([topic, createdAt])
   @@index([resolvedAt])
+  @@index([closeAt])
+  @@index([volume])
+  @@index([creatorId])
 }
 
 model Answer {
@@ -147,6 +168,7 @@ model LimitOrder {
   marketId  String
   market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
   outcome   String
+  answerId  String   @default("")
   limitProb Float
   amount    Float
   remaining Float
@@ -192,6 +214,82 @@ model Comment {
   likes     CommentLike[]
 
   @@index([marketId, createdAt])
+}
+
+model Dispute {
+  id        String   @id
+  userId    String
+  marketId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([marketId, createdAt])
+}
+
+model MarketReport {
+  id        String   @id
+  userId    String
+  marketId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  reason    String
+  note      String   @default("")
+  status    String   @default("open")
+  createdAt DateTime @default(now())
+  reviews   ReportReview[]
+
+  @@index([status, createdAt])
+  @@index([marketId])
+}
+
+model ReportReview {
+  id        String       @id
+  reportId  String
+  report    MarketReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@unique([reportId, userId])
+  @@index([reportId])
+}
+
+model RecentSearch {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  query     String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, query])
+  @@index([userId, createdAt])
+}
+
+model SavedSearch {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String
+  query     String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model PriceAlert {
+  id        String   @id
+  userId    String
+  marketId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  market    Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  threshold Float
+  direction String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([marketId, active])
 }
 
 model TopicFollow {

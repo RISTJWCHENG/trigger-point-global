@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { QUICK_AMOUNTS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { buyBinary, buyMulti, sellBinary, sellMulti } from "@/lib/cpmm";
 import { cn, formatCents, formatPercent, formatShares, formatSignedTp, formatTp, resolutionLabel } from "@/lib/format";
 import type { MarketDetail } from "@/lib/types";
+import { useI18n } from "./lang";
+import { marketPhase, priceImpactPoints } from "@/lib/lifecycle";
 
 type Preview = {
   shares: number;
@@ -35,6 +37,8 @@ export function BetPanel({
   blocked?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
+  const phase = marketPhase(market.closeAt, market.resolution);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
   const [outcome, setOutcome] = useState<"YES" | "NO">("YES");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
@@ -50,6 +54,7 @@ export function BetPanel({
   const [amount, setAmount] = useState("50");
   const [shareText, setShareText] = useState("");
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -74,7 +79,7 @@ export function BetPanel({
 
   const preview = useMemo(() => {
     try {
-      if (market.resolution || (orderType === "LIMIT" && market.type === "BINARY" && side === "BUY")) return null;
+      if (market.resolution || (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY")) return null;
       if (side === "BUY") {
         if (!(stake >= 1)) return null;
         if (market.type === "BINARY") {
@@ -135,12 +140,15 @@ export function BetPanel({
       router.push(`/signin?next=/market/${market.slug}`);
       return;
     }
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
     try {
-      if (side === "BUY" && orderType === "LIMIT" && market.type === "BINARY") {
+      if (side === "BUY" && orderType === "LIMIT" && market.type !== "POLL") {
         const result = await postJson<{ status: string; remaining: number; probability: number }>(`/api/markets/${market.slug}/limit`, {
           amount: stake,
-          outcome,
+          outcome: market.type === "BINARY" ? outcome : undefined,
+          answerId: market.type === "BINARY" ? undefined : answerId,
           limitProb: limitPct / 100,
         });
         setNote(
@@ -174,10 +182,19 @@ export function BetPanel({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Trade failed");
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
+  if (phase === "awaiting") {
+    return (
+      <section className="surface feature p-4" data-testid="bet-panel">
+        <h2 className="text-sm font-medium text-ink">Closed, awaiting resolution</h2>
+        <p className="mt-2 text-sm leading-relaxed text-secondary">Trading stopped at the close. The creator still has to settle the market.</p>
+      </section>
+    );
+  }
   if (blocked) {
     return (
       <section className="surface feature p-4" data-testid="bet-blocked">
@@ -202,7 +219,7 @@ export function BetPanel({
   return (
     <section className="surface feature p-4" data-testid="bet-panel">
       <p className="kicker mb-3 text-sm font-medium">
-        <span className="index">02 / </span>Trade
+        <span className="index">02 / </span>{t("trade")}
       </p>
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm">
         {(["BUY", "SELL"] as const).map((item) => (
@@ -225,7 +242,7 @@ export function BetPanel({
             }}
             className={cn("rounded-md py-1.5", side === item ? "bg-card font-medium text-ink shadow-card" : "text-secondary")}
           >
-            {item === "BUY" ? "Buy" : "Sell"}
+            {item === "BUY" ? t("buy") : t("sell")}
           </button>
         ))}
       </div>
@@ -238,7 +255,7 @@ export function BetPanel({
             onClick={() => setOutcome("YES")}
             className={cn("btn-yes", outcome === "YES" ? "ring-1 ring-yes" : "opacity-70")}
           >
-            Yes {formatCents(market.probability)}
+            {t("yes")} {formatCents(market.probability)}
           </button>
           <button
             type="button"
@@ -246,14 +263,14 @@ export function BetPanel({
             onClick={() => setOutcome("NO")}
             className={cn("btn-no", outcome === "NO" ? "ring-1 ring-no" : "opacity-70")}
           >
-            No {formatCents(1 - market.probability)}
+            {t("no")} {formatCents(1 - market.probability)}
           </button>
         </div>
       ) : (
         <SelectedOutcome market={market} answerId={answerId} />
       )}
 
-      {market.type === "BINARY" && side === "BUY" && (
+      {market.type !== "POLL" && side === "BUY" && (
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-xs">
           {(["MARKET", "LIMIT"] as const).map((item) => (
             <button
@@ -269,7 +286,7 @@ export function BetPanel({
         </div>
       )}
 
-      {market.type === "BINARY" && side === "BUY" && orderType === "LIMIT" && (
+      {market.type !== "POLL" && side === "BUY" && orderType === "LIMIT" && (
         <label className="mt-3 block text-xs text-secondary">
           Limit · <span className="num text-ink">{limitPct}%</span>
           <input
@@ -282,15 +299,19 @@ export function BetPanel({
             className="mt-1 w-full"
           />
           <span className="mt-1 block text-[11px] text-muted">
-            {outcome === "YES" ? "Buys YES while the price is below this." : "Buys NO while that price is below this."}
+            {market.type === "BINARY"
+              ? outcome === "YES"
+                ? "Buys YES while the price is below this."
+                : "Buys NO while that price is below this."
+              : `Buys ${market.answers.find((answer) => answer.id === answerId)?.text ?? "this answer"} while its price is below this.`}
           </span>
         </label>
       )}
 
       {side === "BUY" ? (
         <>
-          <label className="mt-4 block text-xs text-secondary">
-            Amount
+          <label className="mt-4 block text-sm text-secondary">
+            {t("amount")}
             <span className="relative mt-1 block">
               <input
                 data-testid="bet-amount"
@@ -361,6 +382,7 @@ export function BetPanel({
             label="Probability"
             value={`${formatPercent(preview.before, 1)} → ${formatPercent(preview.after, 1)}`}
           />
+          <Line label="Price impact" value={`${priceImpactPoints(preview.before, preview.after) > 0 ? "+" : ""}${priceImpactPoints(preview.before, preview.after)} pts`} />
           {side === "BUY" ? (
             <>
               <Line label={payoutLabel} value={`${formatTp(preview.payout)} TP`} />
@@ -383,7 +405,7 @@ export function BetPanel({
         <input
           value={comment}
           onChange={(event) => setComment(event.target.value)}
-          placeholder="Comment with this trade"
+          placeholder={t("commentWith")}
           className="field mt-3"
           data-testid="bet-comment"
         />
@@ -396,22 +418,24 @@ export function BetPanel({
           disabled={
             pending ||
             (side === "BUY" && balance !== null && stake > balance + 1e-6) ||
-            (orderType === "LIMIT" && market.type === "BINARY" && side === "BUY" ? !(stake >= 1) : !preview)
+            (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY" ? !(stake >= 1) : !preview)
           }
           onClick={() => void submit()}
-          className="btn-primary mt-4 h-11 w-full"
+          className="btn-primary mt-4 h-11 w-full text-base"
         >
           {pending
-            ? "Submitting"
+            ? t("submitting")
             : side === "SELL"
-              ? "Sell shares"
-              : orderType === "LIMIT" && market.type === "BINARY"
-                ? "Place limit"
-                : `Buy ${market.type === "BINARY" ? outcome : "shares"}`}
+              ? t("sellShares")
+              : orderType === "LIMIT" && market.type !== "POLL"
+                ? t("placeLimit")
+                : market.type === "BINARY"
+                  ? `${t("buy")} ${outcome === "YES" ? t("yes") : t("no")}`
+                  : t("buyShares")}
         </button>
       ) : (
-        <Link href={`/signin?next=/market/${market.slug}`} className="btn-primary mt-4 h-11 w-full">
-          Sign in to trade
+        <Link href={`/signin?next=/market/${market.slug}`} className="btn-primary mt-4 h-11 w-full text-base">
+          {t("signInTrade")}
         </Link>
       )}
       {balance !== null && (

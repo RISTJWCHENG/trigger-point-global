@@ -1,0 +1,35 @@
+# Roadmap
+
+The desk is a play-money market with three themes and a fixed layout. Later work should fit that layout.
+
+## Shipped
+
+Rounds 1 through 7 are on `main`: the trading desk, themes, comments, liquidity, charts, the public API, numeric buckets, topic pages, bookmarks, streaks, calibration, and the deploy path.
+
+Round 8 features (pull request #4, not yet merged) add the market brief, resolution confidence, probability alerts, the portfolio allocation, keyboard shortcuts, and English / 简体中文. The editorial redesign in pull request #3 was closed and should stay closed.
+
+Round 9 adds trade filters, holder and creator context, flags, create-flow drafts, portfolio export, search, notification groups, settings, shared error shapes, and the Culture topic.
+
+Round 10 adds the closed-awaiting state, a 48-hour dispute note, one-level replies with mentions, a confirmed close-position quote, feed paging and density, Open Graph images, a welcome sheet, and `npm run check:integrity`.
+
+Round 11 replaces the feed's separate search, topic pills, and dropdowns with one command bar: typed filter tokens, a filters sheet, URL state, and grouped suggestions.
+
+Round 12 stores language and theme on the user, requires two agreements to dismiss a flag, extends limit orders to multiple-choice and numeric markets, and adds a share preview.
+
+Round 13 replaces the two-person flag rule with a resolver role, stores recent searches on the user, and adds a read API key. CI already runs `e2e/smoke.mjs`.
+
+Round 14 starts an Internet Computer deployment: a router, market shards, ledger shards, and a static copy of the desk. The Next.js app remains the shipped desk. `docs/ICP_MIGRATION.md` lists what is still on SQLite only.
+
+## Known gaps
+
+- Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
+- The public read API still answers without a key. A presented key must be valid, and a valid key gets a higher limit.
+- Rate limits reset when the process restarts.
+- SQLite is the shipping database. Postgres is documented, not exercised in CI.
+- Culture markets appear only after a fresh seed. An existing `dev.db` skips seeding. The resolver flag on Elena is stamped even then.
+
+## Next ideas
+
+- A Postgres CI job.
+- Persist rate-limit windows so a restart does not clear them.
+- Require an API key for `/api/v0` once every reader has one.

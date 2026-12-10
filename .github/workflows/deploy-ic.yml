@@ -1,0 +1,33 @@
+name: Deploy IC
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - deploy/ic
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/deploy/ic'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dfx 0.33.1
+        run: |
+          curl -fsSL -o /tmp/dfx.tar.gz https://github.com/dfinity/sdk/releases/download/0.33.1/dfx-0.33.1-x86_64-linux.tar.gz
+          tar -xzf /tmp/dfx.tar.gz -C /tmp dfx
+          sudo mv /tmp/dfx /usr/local/bin/dfx
+          dfx --version
+      - run: npm ci
+      - name: Upgrade mainnet canisters
+        env:
+          DFX_IDENTITY_PEM: ${{ secrets.DFX_IDENTITY_PEM }}
+          NETWORK: ic
+        run: bash scripts/deploy-ic.sh

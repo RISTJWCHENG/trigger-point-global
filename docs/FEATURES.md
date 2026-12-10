@@ -1,0 +1,57 @@
+# Features
+
+Each row names the page, the component, the library function, and the test when one exists.
+
+## Feed and topics
+
+The home feed is `src/app/page.tsx`, `src/components/feed-header.tsx`, and `src/components/command-bar.tsx`. The command bar parses tokens in `src/lib/search-query.ts` (`parseSearchQuery`, `filtersFromParams`, `marketMatches`) and `queryFeed` applies them. Filter state is the URL. Topic chips on the feed set that URL; `/topics/[slug]` is still the topic page.
+
+Topics are `TOPICS` in `src/lib/constants.ts`. The index is `src/app/topics/page.tsx` (`getTopics`). A topic page is `src/app/topics/[slug]/page.tsx` plus `TopicFollow`. Culture (`culture`, label `Culture`, blurb "Film, music, games, and the stories everyone talks about.") is one of those cards. Chinese copy calls it 文娱 via `topicCulture` in `src/lib/i18n.ts` and `TopicName`.
+
+The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, each with a price path: `oscars-picture-2027` (multiple choice), `top-film-gross-2027` (numeric), `gta-vi-october-2027` (binary), `netflix-global-h1-2027` (binary). `src/lib/topics.test.ts` checks the label, the Chinese name, and those slugs.
+
+## Market page
+
+`src/app/market/[slug]/page.tsx` loads `getMarket` and renders `src/components/market-view.tsx`.
+
+- Chart, criteria, order book, and the trade panel (`bet-panel.tsx`).
+- Market brief and resolution confidence from `src/lib/brief.ts` (`brief.test.ts`).
+- Probability alert form posts to `/api/markets/[slug]/alert`. Crossing logic is `alertCrossed`.
+- Activity tab filters trades by trader and side. Holders lists the largest open positions. About shows pool facts and the creator's resolution record (`creatorRecord` on `getMarket`).
+- The trade panel's Limit control is on binary, multiple-choice, and numeric markets. A non-binary limit names the selected answer (`placeLimitOrder`, `fillAnswerLimitOrders`).
+- Share opens a preview of the question, topic, and probability, then copies the link or the embed snippet.
+- Report opens a flag form (`reportMarket`). The queue is `/moderation` (`listOpenReports`, `dismissReport`). Only a resolver can dismiss a flag, and not one they filed. Elena Voss is the seeded resolver.
+
+## Create
+
+`src/app/create/page.tsx` and `src/components/create-form.tsx`. Templates fill a binary, multiple-choice, or numeric draft. Preview shows the question before publish. A matching title warns and blocks publish until "Publish a duplicate anyway" is checked. The server rejects the same title with `duplicate_title` unless `allowDuplicate` is set (`createMarket`).
+
+## Portfolio
+
+`src/components/portfolio-view.tsx` reads `getPortfolio`. It charts net worth, calibration, and trade size, draws an allocation donut, and lists positions. Open, settled, and all filters are local. Export CSV downloads positions and trades in the browser. No server route.
+
+## Search
+
+`/search` (`src/app/search/page.tsx`) filters with `getFeed` on status, topic (including Culture), type, and a 7-day or 30-day close. `SaveSearch` posts `/api/search/save`. The command palette (`command-palette.tsx`) keeps recent queries in `localStorage["tpg-recent"]` and links them back to `/search`.
+
+## Notifications and settings
+
+`src/components/notifications-view.tsx` groups by type and marks all read through `/api/notifications/read` (`markNotificationsRead`). Preferences are on `/settings` (`updateSettings`). `wantsNotification` in `src/lib/errors.ts` decides whether `pushNote` writes the row. Test: `errors.test.ts`.
+
+Settings also edits display name, bio, and avatar color, and exposes the same language and theme controls as the sidebar. Those two choices are saved on the user (`updateSettings`). The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
+
+The command bar keeps recent searches in `localStorage` and, when someone is signed in, on `RecentSearch` (`rememberSearch`, `listRecentSearches`).
+
+## Keyboard and language
+
+`src/components/keys.tsx`: `j` and `k` move through `[data-testid=market-card]`, `b` bookmarks, `t` opens the market, `?` shows the shortcut sheet. `LangProvider` covers the sidebar, feed, market chrome, and trade panel.
+
+## Internet Computer
+
+`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`.
+
+## Reliability
+
+`src/app/error.tsx` and `src/app/not-found.tsx` are the shared boundaries. `errorPayload` makes every API error `{ error, code }`. `e2e/smoke.mjs` signs in, buys, creates, comments, and resolves. `npm run check:integrity` checks balances, pools, and probabilities. Neither replaces `npm test`.
+
+A market past its close shows “Closed, awaiting resolution” (`marketPhase` in `src/lib/lifecycle.ts`). The resolve dialog offers YES, NO, a partial probability, and N/A / cancel. Disputes post to `/api/markets/[slug]/dispute` for 48 hours. The feed Load more link raises the `more` query. Compact density is `User.feedDensity`. The trade ticket labels price impact. `/market/[slug]/opengraph-image` draws the share card. `WelcomeSheet` remembers `localStorage["tpg-welcomed"]`.

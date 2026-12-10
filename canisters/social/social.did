@@ -1,0 +1,6 @@
+type Comment = record { id : text; body : text };
+service : {
+  list_comments : (text) -> (vec Comment) query;
+  version : () -> (nat32) query;
+  status : () -> (text) query;
+}
