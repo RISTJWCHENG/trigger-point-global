@@ -146,13 +146,7 @@ async fn create_binary(slug: String, question: String, description: String, topi
 }
 
 fn holder_count(market: &Market) -> u32 {
-    let mut ids = Vec::new();
-    for row in market.shares_yes.iter().chain(market.shares_no.iter()) {
-        if row.amount.abs() > 1e-9 && !ids.contains(&row.user) {
-            ids.push(row.user);
-        }
-    }
-    ids.len() as u32
+    tpg_engine::holders::count_holders(market.shares_yes.iter().chain(market.shares_no.iter()).map(|row| (row.user, row.amount)))
 }
 
 fn bump_shares(rows: &mut Vec<Share>, user: Principal, delta: f64) {
@@ -384,6 +378,13 @@ struct SummaryNote {
 #[query]
 fn version() -> u32 {
     SCHEMA_VERSION
+}
+
+#[ic_cdk::post_upgrade]
+fn post_upgrade() {
+    // Fills traders on choice markets from the books already stored in the tail.
+    // Pools, pots, and the ledger book are left as they are. No memory id changes.
+    extra::recount_choice_traders();
 }
 
 use extra::{PositionOut, Tail};

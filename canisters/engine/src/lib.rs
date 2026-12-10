@@ -3,6 +3,7 @@
 
 pub mod cpmm;
 pub mod gate;
+pub mod holders;
 pub mod ledger;
 pub mod migrate;
 pub mod name;

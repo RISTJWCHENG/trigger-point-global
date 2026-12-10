@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Avatar } from "./avatar";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
+import { topicCopyKey } from "@/lib/i18n";
 import { postJson } from "@/lib/client";
 import { useI18n } from "./lang";
 import { cn, formatCents, formatClose, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
@@ -13,7 +14,9 @@ import type { MarketCard as Card } from "@/lib/types";
 
 export function MarketCard({ market, signedIn }: { market: Card; signedIn: boolean }) {
   const { t, lang } = useI18n();
-  const topicId = TOPICS.find((topic) => topic.label === market.topic)?.id ?? "all";
+  const topic = TOPICS.find((item) => item.label === market.topic || item.id === market.topic.toLowerCase());
+  const topicId = topic?.id ?? "all";
+  const topicName = topic ? t(topicCopyKey(topic.id)) : market.topic;
   const leader = [...market.answers].sort((a, b) => b.probability - a.probability)[0];
   const headline = market.type !== "BINARY" && leader ? leader.probability : market.probability;
   const headlineLabel = market.type !== "BINARY" && leader ? leader.text : t("chance");
@@ -30,7 +33,7 @@ export function MarketCard({ market, signedIn }: { market: Card; signedIn: boole
             </Link>
             <span className="text-muted">·</span>
             <Link href={`/?topic=${topicId}&fy=0`} className="hover:text-ink">
-              {market.topic}
+              {topicName}
             </Link>
           </div>
           <Link href={`/market/${market.slug}`} className="mt-1.5 block text-[15.5px] font-medium leading-snug text-ink">
@@ -70,7 +73,7 @@ export function MarketCard({ market, signedIn }: { market: Card; signedIn: boole
               </Link>
             ) : (
               <Link href={`/market/${market.slug}`} className="btn-primary h-8 px-3 text-[13px]">
-                Trade
+                {t("trade")}
               </Link>
             )}
           </div>

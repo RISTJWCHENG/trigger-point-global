@@ -253,8 +253,8 @@ export function CommandBar({
           </label>
           {open && (suggestions.length > 0 || (!draft && (recent.length > 0 || savedSearches.length > 0))) && (
             <div id={listId} role="listbox" className="surface absolute left-0 right-0 z-50 mt-1 max-h-80 overflow-auto p-1 !shadow-[0_16px_40px_rgba(28,30,33,0.16)]" data-testid="search-suggestions">
-              {!draft && recent.length > 0 && <Group title="Recent">{recent.map((item) => <Option key={item} label={item} hint="" onClick={() => { setDraft(item); commitDraft(); }} />)}</Group>}
-              {!draft && savedSearches.length > 0 && <Group title="Saved">{savedSearches.map((item) => <Option key={item.id} label={item.label} hint="" onClick={() => router.push(`/?${item.query}`)} />)}</Group>}
+              {!draft && recent.length > 0 && <Group title={t("recent")}>{recent.map((item) => <Option key={item} label={item} hint="" onClick={() => { setDraft(item); commitDraft(); }} />)}</Group>}
+              {!draft && savedSearches.length > 0 && <Group title={t("saved")}>{savedSearches.map((item) => <Option key={item.id} label={item.label} hint="" onClick={() => router.push(`/?${item.query}`)} />)}</Group>}
               {suggestions.length > 0 && groupSuggestions(suggestions).map(([group, rows]) => (
                 <Group key={group} title={group}>
                   {rows.map((row, index) => (
