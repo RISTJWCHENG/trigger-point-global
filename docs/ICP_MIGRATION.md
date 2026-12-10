@@ -126,19 +126,25 @@ The script prints `http://<frontend-id>.localhost:4943`. Sign in with **Sign in 
 
 ## Mainnet
 
-Do this from a machine that holds cycles. Do not treat a local deploy as mainnet.
+The owner creates the canisters and holds the deploy key. This repo never sees the private key. `dfx` 0.33.1 prints a deprecation that points at `icp-cli`. The install and `canister install --mode upgrade` commands used here are still the documented dfx path, and `icp-cli` is not a drop-in replacement in GitHub Actions, so the workflow stays on dfx 0.33.1.
+
+Owner steps, from a machine that can buy cycles:
+
+1. `dfx identity new ops` and `dfx identity use ops`. This identity is the controller. Export its `identity.pem` and store that text as the GitHub Actions secret `DFX_IDENTITY_PEM`. Do not commit the pem.
+2. Convert ICP to cycles (`dfx cycles convert --network ic`) and create five canisters with that identity as controller: `router`, `market_shard`, `ledger_shard`, `social`, `frontend`. Give each enough cycles to stay above the deploy floor (default 1 trillion). The router needs extra cycles later to spawn shards.
+3. Internet Identity is the mainnet canister `rdmx6-jaaaa-aaaaa-aaadq-cai`. Do not create another one.
+4. Write the five ids into `canister_ids.json` under the `ic` key. Empty strings mean "not created yet". Commit that file.
+5. Make the router a controller of `market_shard` and `ledger_shard` so it can install spawned shards and authorize them:
 
 ```bash
-dfx identity new ops
-dfx identity use ops
-dfx ledger account-id
-# buy cycles and transfer them to that account, then
-dfx ledger fabricate-cycles --network ic   # only works on a local replica
-dfx deploy --network ic --with-cycles 3000000000000
-./scripts/dfx-deploy.sh   # local wiring; on mainnet repeat the canister calls with --network ic
+dfx canister update-settings <market_shard_id> --network ic --add-controller <router_id>
+dfx canister update-settings <ledger_shard_id> --network ic --add-controller <router_id>
 ```
 
-On mainnet, skip `fabricate-cycles`. Create a cycles wallet (`dfx ledger create-canister` / `dfx cycles convert`) and pass `--with-cycles` so the router has enough to spawn later shards. Optional: point a domain at the frontend canister with a boundary-node custom domain (`ic-domains` record and `https://<id>.icp0.io` until DNS is ready). The asset canister stays one canister. Caching is the boundary node's job.
+6. Run the GitHub Action **Deploy IC** (`workflow_dispatch`). It imports `DFX_IDENTITY_PEM`, reads each canister's cycles balance, and stops before install if any balance is under the floor. The install mode is `upgrade`. Set the `wipe` input only when you intend to erase stable state. A push to `deploy/ic` runs the same job. If the secret or an id is missing, the job prints the reason and exits 0.
+7. The log ends with `https://<frontend-id>.icp0.io`. A custom domain is optional (`ic-domains` plus the boundary node). The asset canister stays one canister.
+
+After the first install, call the same wiring as `scripts/dfx-deploy.sh` with `--network ic`: `set_router`, `authorize_market`, `set_ledger`, `register_genesis`, and `append_market_wasm` so the router can spawn later shards. `fabricate-cycles` works only on a local replica.
 
 ## Build
 

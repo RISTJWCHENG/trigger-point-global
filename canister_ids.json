@@ -1,0 +1,8 @@
+{
+  "router": { "ic": "" },
+  "market_shard": { "ic": "" },
+  "ledger_shard": { "ic": "" },
+  "social": { "ic": "" },
+  "frontend": { "ic": "" },
+  "internet_identity": { "ic": "rdmx6-jaaaa-aaaaa-aaadq-cai" }
+}
