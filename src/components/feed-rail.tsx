@@ -7,6 +7,7 @@ import { Avatar } from "./avatar";
 import { useToast } from "./shell";
 import { postJson } from "@/lib/client";
 import { useI18n } from "./lang";
+import { topicCopyKey } from "@/lib/i18n";
 import { cn, formatPercent, formatTp } from "@/lib/format";
 import type { MarketCard, RailTrade } from "@/lib/types";
 
@@ -44,7 +45,7 @@ export function FeedRail({
         {topics.map((topic) => (
           <li key={topic.id}>
             <Link href={`/?topic=${topic.id}&fy=0`} className="flex items-center justify-between text-sm hover:underline">
-              <span>{topic.label}</span>
+              <span>{t(topicCopyKey(topic.id))}</span>
               <span className="num text-xs text-secondary">{topic.count}</span>
             </Link>
           </li>

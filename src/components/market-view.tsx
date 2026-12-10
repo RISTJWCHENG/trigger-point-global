@@ -13,6 +13,7 @@ import { embedSnippet } from "@/lib/related";
 import { marketBrief, resolutionConfidence, type MarketBrief } from "@/lib/brief";
 import { disputeWindowOpen, marketPhase, priceImpactPoints } from "@/lib/lifecycle";
 import { useI18n } from "./lang";
+import { topicCopyKey } from "@/lib/i18n";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
@@ -21,12 +22,13 @@ import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
 export function MarketView({ market, user }: { market: MarketDetail; user: Session | null }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [sheet, setSheet] = useState(false);
   const [answerId, setAnswerId] = useState(
     [...market.answers].sort((a, b) => b.probability - a.probability)[0]?.id ?? "",
   );
-  const topicId = TOPICS.find((topic) => topic.label === market.topic)?.id ?? "all";
+  const topic = TOPICS.find((item) => item.label === market.topic || item.id === market.topic.toLowerCase());
+  const topicId = topic?.id ?? "all";
   const leader = [...market.answers].sort((a, b) => b.probability - a.probability)[0];
   const headline = market.type !== "BINARY" && leader ? leader.probability : market.probability;
   const headlineLabel = market.type !== "BINARY" && leader ? leader.text : "chance";
@@ -46,7 +48,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
           </Link>
           <span className="text-muted">·</span>
           <Link href={`/?topic=${topicId}&fy=0`} className="hover:text-ink">
-            {market.topic}
+            {topic ? t(topicCopyKey(topic.id)) : market.topic}
           </Link>
           <span className="text-muted">·</span>
           <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : t("multiple")}</span>
@@ -63,8 +65,8 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-secondary">
           <span className="num">{formatTp(market.volume, "compact")} TP volume</span>
           <span className="num" data-testid="market-liquidity">{formatTp(market.liquidity, "compact")} TP liquidity</span>
-          <span className="num">{market.traders} traders</span>
-          <span>{formatClose(market.closeAt)}</span>
+          <span className="num">{market.traders} {market.traders === 1 ? t("trader") : t("traders")}</span>
+          <span>{formatClose(market.closeAt, new Date(), { closes: t("closes"), closed: t("closed"), locale: lang })}</span>
           {market.type !== "POLL" && !market.resolution && user && (
             <button type="button" className="text-ink underline decoration-line underline-offset-2" data-testid="add-liquidity" onClick={() => setSubsidyOpen(true)}>
               Add liquidity

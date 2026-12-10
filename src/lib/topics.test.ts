@@ -13,6 +13,10 @@ describe("culture topic", () => {
     });
     expect(copy.zh[topicCopyKey("culture")]).toBe("文娱");
     expect(copy.en[topicCopyKey("culture")]).toBe("Culture");
+    expect(copy.zh[topicCopyKey("tech")]).toBe("科技");
+    expect(copy.zh[topicCopyKey("crypto")]).toBe("加密");
+    expect(copy.zh.trade).toBe("交易");
+    expect(copy.zh.recent).toBe("最近");
   });
 
   it("seeds several Culture markets that close in 2027", () => {

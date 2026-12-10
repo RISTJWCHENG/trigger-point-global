@@ -93,7 +93,15 @@ function toDetail(row: Record<string, unknown>): MarketDetail {
 async function handleApi(url: string, init?: RequestInit) {
   const method = init?.method || "GET";
   const body = init?.body ? JSON.parse(String(init.body)) : {};
-  if (url.startsWith("/api/search/save") || url.startsWith("/api/search/recent")) return Response.json({ ok: true });
+  if (url.startsWith("/api/search/save") && method === "POST") {
+    const label = text(body.label).slice(0, 80);
+    const query = text(body.query).slice(0, 500);
+    if (!label || !query) return Response.json({ error: "Name the search" }, { status: 400 });
+    const next = [{ id: String(Date.now()), label, query }, ...readSaved().filter((row) => row.query !== query)].slice(0, 12);
+    localStorage.setItem("tpg-saved", JSON.stringify(next));
+    return Response.json({ ok: true });
+  }
+  if (url.startsWith("/api/search/recent")) return Response.json({ ok: true });
   if (url.startsWith("/api/search")) {
     const q = new URL(url, "http://desk.local").searchParams.get("q") || "";
     try {
@@ -241,6 +249,19 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   return originalFetch(input, init);
 }) as typeof window.fetch;
 
+function readSaved() {
+  try {
+    const stored = JSON.parse(localStorage.getItem("tpg-saved") || "[]") as unknown;
+    if (!Array.isArray(stored)) return [];
+    return stored
+      .filter((row): row is { id?: string; label: string; query: string } => Boolean(row) && typeof (row as { label?: string }).label === "string" && typeof (row as { query?: string }).query === "string")
+      .slice(0, 12)
+      .map((row, index) => ({ id: row.id || String(index), label: row.label, query: row.query }));
+  } catch {
+    return [];
+  }
+}
+
 function queryFrom(params: URLSearchParams): FeedQuery {
   return {
     q: params.get("q") || "",
@@ -299,11 +320,16 @@ function whoText(value: unknown) {
 function Home({ user }: { user: ShellUser | null }) {
   const [params] = useSearchParams();
   const query = queryFrom(params);
+  const revision = useRevision();
   const [cards, setCards] = useState<Card[]>([]);
   const [leaders, setLeaders] = useState<{ name: string; amount: number }[]>([]);
+  const [savedSearches, setSavedSearches] = useState(readSaved);
   const [loaded, setLoaded] = useState(false);
   const [shards, setShards] = useState(0);
   const [alert, setAlert] = useState("");
+  useEffect(() => {
+    setSavedSearches(readSaved());
+  }, [revision]);
   useEffect(() => {
     let stop = false;
     void (async () => {
@@ -332,20 +358,11 @@ function Home({ user }: { user: ShellUser | null }) {
       )) as Record<string, unknown>[];
       const full = new Map(listed.map((row) => [text(row.slug), row]));
       const source = hits.length ? hits : listed;
-      const next = [];
+      const next: Card[] = [];
       for (const row of source) {
         const extra = full.get(text(row.slug));
-        const kind = text(row.kind) || "BINARY";
-        let answers: Record<string, unknown>[] = [];
-        if (kind !== "BINARY") {
-          try {
-            const act = (await market.activity(text(row.slug))) as { answers?: Record<string, unknown>[] };
-            answers = act.answers || [];
-          } catch {
-            answers = [];
-          }
-        }
-        const card = toCard({
+        const kind = text(row.kind) || text(extra?.kind) || "BINARY";
+        next.push(toCard({
           ...row,
           ...(extra || {}),
           traders: extra?.traders ?? row.traders,
@@ -355,25 +372,32 @@ function Home({ user }: { user: ShellUser | null }) {
           kind,
           close_at_ms: extra?.close_at_ms ?? row.close_at_ms,
           created_at_ms: extra?.created_at_ms ?? row.created_at_ms,
-        });
-        if (answers.length) {
-          card.answers = answers.map((answer) => ({
+        }));
+      }
+      if (stop) return;
+      setCards(next);
+      setLoaded(true);
+      for (const card of next) {
+        if (stop || card.type === "BINARY" || card.type === "POLL") continue;
+        try {
+          const act = (await market.activity(card.slug)) as { answers?: Record<string, unknown>[] };
+          const answers = (act.answers || []).map((answer) => ({
             id: text(answer.id),
             text: text(answer.text),
             probability: Number(answer.probability),
             pool: Number(answer.pool),
             votes: 0,
           }));
-          const leader = [...card.answers].sort((a, b) => b.probability - a.probability)[0];
-          if (leader) card.probability = leader.probability;
+          if (!answers.length || stop) continue;
+          const leader = [...answers].sort((a, b) => b.probability - a.probability)[0];
+          setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, answers, probability: leader?.probability ?? item.probability } : item));
+        } catch {
+          /* the card already shows the market record */
         }
-        next.push(card);
       }
-      if (stop) return;
-      setCards(next);
       const totals = new Map<string, number>();
       for (const row of listed) {
-        if (Number(row.volume) <= 0) continue;
+        if (stop || Number(row.volume) <= 0) continue;
         try {
           const act = (await market.activity(text(row.slug))) as { trades?: Record<string, unknown>[] };
           for (const trade of act.trades || []) {
@@ -420,7 +444,7 @@ function Home({ user }: { user: ShellUser | null }) {
       <p className={alert ? "mb-3 text-xs text-muted" : "sr-only"} data-testid="shard-count">
         {alert || `Market shards ${shards}`}
       </p>
-      <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={[]} recentSearches={[]} />
+      <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={savedSearches} recentSearches={[]} />
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
         {!loaded ? <p className="px-1 py-8 text-sm text-secondary lg:col-span-2">Loading the replica…</p> : cards.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={[]} /></div> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
       </div>

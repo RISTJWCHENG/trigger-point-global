@@ -7,6 +7,7 @@ use serde::Deserialize;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_binary, sell_multi, stake_within_answer_limit, stake_within_limit};
+use tpg_engine::holders::count_holders;
 use tpg_engine::name::{display_name, short_principal};
 use tpg_engine::settle::{settle, Holding};
 
@@ -248,6 +249,22 @@ fn push_cap<T>(rows: &mut Vec<T>, row: T) {
     }
 }
 
+fn choice_holders(tail: &Tail) -> u32 {
+    count_holders(tail.books.iter().map(|book| (book.user, book.shares)))
+}
+
+pub fn recount_choice_traders() {
+    let slugs: Vec<String> = MARKETS.with(|map| map.borrow().iter().map(|(slug, _)| slug).collect());
+    for slug in slugs {
+        let tail = load_tail(&slug);
+        if tail.kind != "MULTIPLE" && tail.kind != "NUMERIC" {
+            continue;
+        }
+        let traders = choice_holders(&tail);
+        edit_market(&slug, |market| market.traders = traders);
+    }
+}
+
 fn bump_book(tail: &mut Tail, user: Principal, side: &str, shares: f64, invested: f64) {
     if let Some(book) = tail.books.iter_mut().find(|book| book.user == user && book.side == side) {
         book.shares += shares;
@@ -350,11 +367,13 @@ fn apply_choice_buy(slug: &str, user: Principal, answer: &str, amount: f64) -> R
     );
     let shown = after[index];
     let text_answer = tail.answers[index].text.clone();
+    let traders = choice_holders(&tail);
     save_tail(slug, tail);
     edit_market(slug, |market| {
         market.probability = shown;
         market.volume += amount;
         market.pot += amount;
+        market.traders = traders;
         market.version += 1;
     });
     Ok(format!("{shares}|{shown}|{text_answer}"))
@@ -401,11 +420,13 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
         book.invested -= proceeds;
     }
     let shown = after[index];
+    let traders = choice_holders(&tail);
     save_tail(&slug, tail);
     edit_market(&slug, |market| {
         market.probability = shown;
         market.volume += proceeds;
         market.pot = (market.pot - proceeds).max(0.0);
+        market.traders = traders;
         market.version += 1;
     });
     let _ = (before, GATE.with(|gate| gate.borrow_mut().leave(&slug, token)));

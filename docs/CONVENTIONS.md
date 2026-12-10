@@ -42,7 +42,7 @@ Add the key to `FILTER_KEYS` in `src/lib/search-query.ts`, validate it in `valid
 
 Add the same key to `copy.en` and `copy.zh` in `src/lib/i18n.ts`. `CopyKey` is derived from the English object, so the keys must match. Call `t("theKey")` from a client component under `LangProvider`.
 
-Topic names are the exception. Add `topicSomething` to both languages and a line in `topicKeys` inside `topicCopyKey`. Store the English label on `Market.topic`. Culture's Chinese name is 文娱.
+Topic names are the exception. Add `topicSomething` to both languages and a line in `topicKeys` inside `topicCopyKey`. Store the English label on `Market.topic`. Show `t(topicCopyKey(id))` on cards, the market page, and the rail. Culture's Chinese name is 文娱.
 
 ## Tests
 
