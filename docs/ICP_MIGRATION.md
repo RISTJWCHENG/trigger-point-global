@@ -14,7 +14,7 @@ The trading math in `src/lib/cpmm.ts` uses JavaScript numbers, which are IEEE-75
 | `router` | Small index. Shard registry, compact market summaries for the home feed and search, cycle floor, and the factory that installs new shard wasm. |
 | `market_shard` | One market's pool, trades, and (later) comments live in exactly one shard. The dfx canister is shard 0. The router installs the same wasm again when a shard fills. |
 | `ledger_shard` | Balances, pots, profiles, and API-key fields, bucketed by principal hash. Shard 0 is deployed by dfx. Further buckets are the same wasm. |
-| `social` | Reserved. `list_comments` returns an empty list. Comments, notifications, flags, and follows are not migrated. |
+| `social` | Comments, poll votes, follows, notifications, bookmarks, flags, and disputes. Not installed on mainnet in this round. |
 | `internet_identity` | Pulled from mainnet id `rdmx6-jaaaa-aaaaa-aaadq-cai` for local sign-in. |
 
 There is no separate users canister. A user's profile and balance share a ledger shard so one principal hash finds both. The router is the only index the browser needs.
@@ -106,10 +106,10 @@ The next step, when the summary map or the subnet is the bottleneck, is a dedica
 | Auto-shard | `SpawnLock` refuses a second begin while the lease is open, covered by `a_second_spawn_cannot_start_while_the_first_lease_is_open`. The router writes that lease to stable memory before the management-canister call. A trapped spawn expires after 60 seconds |
 | Search | `search_feed` applies topic, status, type, probability, volume, liquidity, closing window, and creator. The home page calls it |
 | Positions, trades, price points | stored beside the market and shown on the portfolio and the market page. The series keeps the latest 40 points |
-| Social canister present, methods empty | deferred |
+| Social canister: comments, poll votes, follows, notifications, bookmarks, flags, disputes | done in this branch. Not deployed to mainnet |
 | Internet Identity button and local demo identity | done in `icp/` |
 | Display name | `set_name` on the ledger. Cards and the profile use it. An unset name is a short principal |
-| Polls, comments, flags, notifications, follows, on-chain API keys, saved and recent searches, disputes, bookmarks, price alerts, split resolutions, rebalancing a market onto another shard | not migrated |
+| On-chain API keys, saved and recent searches, price alerts, split resolutions, rebalancing a market onto another shard | not migrated |
 | Mainnet deploy | documented only. This environment cannot buy cycles |
 
 ## Local replica

@@ -5,12 +5,13 @@ import { SettingsForm } from "@/components/settings-form";
 import { EmptyResults } from "@/components/command-bar";
 import { FeedHeader, type FeedQuery } from "@/components/feed-header";
 import { FeedRail } from "@/components/feed-rail";
+import { NotificationsView } from "@/components/notifications-view";
 import { MarketCard } from "@/components/market-card";
 import { MarketView } from "@/components/market-view";
 import { PortfolioView } from "@/components/portfolio-view";
 import { Shell, type ShellUser } from "@/components/shell";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
-import { go, usePathname, useSearchParams } from "../shims/navigation";
+import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
 import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
 import "@/app/globals.css";
 
@@ -162,6 +163,49 @@ async function handleApi(url: string, init?: RequestInit) {
     const [status, remaining, probability] = raw.split("|");
     return Response.json({ status, remaining: Number(remaining), probability: Number(probability) });
   }
+  const social = (await actors()).social;
+  if (!social) return Response.json({ error: "The social canister is not configured" }, { status: 400 });
+  const comment = url.match(/^\/api\/markets\/([^/]+)\/comments$/);
+  if (comment && method === "POST") {
+    const row = ok((await social.add_comment(comment[1], text(body.body), text(body.parentId))) as { Ok?: Record<string, unknown>; Err?: string }) as Record<string, unknown>;
+    return Response.json({ id: text(row.id) });
+  }
+  const vote = url.match(/^\/api\/markets\/([^/]+)\/vote$/);
+  if (vote && method === "POST") {
+    await social.cast_vote(vote[1], text(body.answerId));
+    return Response.json({ ok: true });
+  }
+  const bookmark = url.match(/^\/api\/markets\/([^/]+)\/bookmark$/);
+  if (bookmark && method === "POST") {
+    const saved = Boolean(await social.bookmark(bookmark[1]));
+    return Response.json({ saved });
+  }
+  const report = url.match(/^\/api\/markets\/([^/]+)\/report$/);
+  if (report && method === "POST") {
+    const flagged = (await social.file_flag(report[1], text(body.reason) || text(body.note))) as { Err?: string };
+    if (flagged?.Err) return Response.json({ error: flagged.Err }, { status: 400 });
+    return Response.json({ ok: true });
+  }
+  const dispute = url.match(/^\/api\/markets\/([^/]+)\/dispute$/);
+  if (dispute && method === "POST") {
+    const filed = (await social.file_dispute(dispute[1], text(body.body))) as { Err?: string };
+    if (filed?.Err) return Response.json({ error: filed.Err }, { status: 400 });
+    return Response.json({ ok: true });
+  }
+  const profileFollow = url.match(/^\/api\/profile\/([^/]+)\/follow$/);
+  if (profileFollow && method === "POST") {
+    const on = await social.follow(profileFollow[1], body.follow !== false);
+    return Response.json({ following: on });
+  }
+  const topicFollow = url.match(/^\/api\/topics\/([^/]+)\/follow$/);
+  if (topicFollow && method === "POST") {
+    const on = await social.follow(`topic:${topicFollow[1]}`, body.follow !== false);
+    return Response.json({ following: on });
+  }
+  if (url === "/api/notifications/read" && method === "POST") {
+    await social.mark_read(text(body.id));
+    return Response.json({ ok: true });
+  }
   return Response.json({ error: "This call is not on the replica yet" }, { status: 400 });
 }
 
@@ -281,10 +325,18 @@ function Home({ user }: { user: ShellUser | null }) {
 
 function MarketPage({ slug }: { slug: string }) {
   const [market, setMarket] = useState<MarketDetail | null>(null);
+  const [missing, setMissing] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const revision = useRevision();
   useEffect(() => {
     void anonymousActors().then(async ({ market: actor }) => {
       const row = (await actor.get_market(slug)) as [] | [Record<string, unknown>];
+      if (!row[0]) {
+        setMissing(true);
+        setMarket(null);
+        return;
+      }
+      setMissing(false);
       if (row[0]) {
         const tail = (await actor.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[]; orders?: Record<string, unknown>[] };
         const detail = toDetail({ ...row[0], kind: tail.kind });
@@ -309,13 +361,49 @@ function MarketPage({ slug }: { slug: string }) {
           remaining: Number(order.remaining),
           mine: false,
         }));
+        const social = (await anonymousActors()).social;
+        if (social) {
+          const rows = (await social.list_comments(slug)) as Record<string, unknown>[];
+          const me = currentIdentity()?.getPrincipal().toText() || "";
+          const nodes = rows.map((item) => ({
+            id: text(item.id),
+            body: text(item.body),
+            createdAt: new Date(Number(item.at)).toISOString(),
+            editedAt: null,
+            deleted: false,
+            likes: 0,
+            liked: false,
+            mine: text(item.author) === me,
+            user: { username: text(item.author).slice(0, 11), name: text(item.author).slice(0, 11), avatarColor: "#3d4f63" },
+            badge: null,
+            tradeNote: null,
+            replies: [] as never[],
+            parent: text(item.parent),
+          }));
+          const byId = new Map(nodes.map((node) => [node.id, node]));
+          const roots = [];
+          for (const node of nodes) {
+            const parent = node.parent ? byId.get(node.parent) : undefined;
+            if (parent) parent.replies.push(node);
+            else roots.push(node);
+          }
+          detail.comments = roots;
+          if (detail.answers.length) {
+            const tally = (await social.poll_tally(slug, detail.answers.map((answer) => answer.id))) as [string, number][];
+            for (const [id, votes] of tally) {
+              const answer = detail.answers.find((item) => item.id === id);
+              if (answer) answer.votes = Number(votes);
+            }
+          }
+        }
         setMarket(detail);
       }
     });
     if (currentIdentity()) {
       void actors().then(async ({ ledger }) => setBalance(Number(await ledger.my_balance())));
     }
-  }, [slug]);
+  }, [slug, revision]);
+  if (missing) return <p className="px-8 py-10 text-sm text-secondary">This market is not on the replica.</p>;
   if (!market) return <p className="px-8 py-10 text-sm text-secondary">Loading market…</p>;
   const user = currentIdentity()
     ? { id: currentIdentity()!.getPrincipal().toText(), username: "you", name: "You", balance: balance ?? 0, avatarColor: "#3d4f63", unread: 0 }
@@ -369,6 +457,27 @@ function Portfolio({ user }: { user: ShellUser }) {
   return <PortfolioView data={data} />;
 }
 
+function Notes() {
+  const [items, setItems] = useState<import("@/lib/types").NotificationView[]>([]);
+  const revision = useRevision();
+  useEffect(() => {
+    void actors().then(async ({ social }) => {
+      if (!social) return;
+      const rows = (await social.my_notifications()) as Record<string, unknown>[];
+      setItems(rows.map((row) => ({
+        id: text(row.id),
+        type: text(row.kind),
+        title: text(row.title),
+        body: text(row.body),
+        href: text(row.href),
+        read: Boolean(row.read),
+        createdAt: new Date(Number(row.at)).toISOString(),
+      })));
+    });
+  }, [revision]);
+  return <NotificationsView items={items} />;
+}
+
 function App() {
   const path = usePathname();
   const [user, setUser] = useState<ShellUser | null>(null);
@@ -402,6 +511,8 @@ function App() {
         user ? <Portfolio user={user} /> : <SignIn />
       ) : path === "/create" ? (
         <div className="mx-auto max-w-3xl px-4 py-6">{user ? <CreateForm balance={user.balance} /> : <SignIn />}</div>
+      ) : path === "/notifications" ? (
+        user ? <Notes /> : <SignIn />
       ) : path === "/signin" || (path === "/settings" && !user) ? (
         <SignIn />
       ) : path === "/settings" && user ? (

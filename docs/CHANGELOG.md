@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 16
+
+Comments, poll votes, follows, notifications, bookmarks, flags, and disputes have a social canister and engine tests. A reply notifies the parent author. A second poll vote replaces the first. A user can flag or dispute a market once. This round is not deployed to mainnet.
+
 ## Known gaps
 
 See `docs/ROADMAP.md`. The important ones: anonymous public reads are still allowed, and a seed does not add markets to an existing database.

@@ -48,7 +48,7 @@ The command bar keeps recent searches in `localStorage` and, when someone is sig
 
 ## Internet Computer
 
-`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`.
+`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The social canister stores comments, poll votes, follows, notifications, bookmarks, flags, and disputes. That build is not on mainnet yet.
 
 ## Reliability
 

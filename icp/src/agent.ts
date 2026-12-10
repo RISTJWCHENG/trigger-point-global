@@ -1,7 +1,7 @@
 import { Actor, HttpAgent } from "@dfinity/agent";
 import { AuthClient } from "@dfinity/auth-client";
 import { Ed25519KeyIdentity, type Identity } from "@dfinity/identity";
-import { ledgerIdl, marketIdl, routerIdl } from "./idl";
+import { ledgerIdl, marketIdl, routerIdl, socialIdl } from "./idl";
 
 export const host = import.meta.env.VITE_HOST || "http://127.0.0.1:4943";
 export const ids = {
@@ -9,6 +9,7 @@ export const ids = {
   market: import.meta.env.VITE_MARKET_ID || "",
   ledger: import.meta.env.VITE_LEDGER_ID || "",
   ii: import.meta.env.VITE_II_ID || "rdmx6-jaaaa-aaaaa-aaadq-cai",
+  social: import.meta.env.VITE_SOCIAL_ID || "",
 };
 
 const local = host.includes("127.0.0.1") || host.includes("localhost");
@@ -80,6 +81,7 @@ export async function actors() {
     router: Actor.createActor(routerIdl, { agent: http, canisterId: ids.router }),
     market: Actor.createActor(marketIdl, { agent: http, canisterId: ids.market }),
     ledger: Actor.createActor(ledgerIdl, { agent: http, canisterId: ids.ledger }),
+    social: ids.social ? Actor.createActor(socialIdl, { agent: http, canisterId: ids.social }) : null,
   };
 }
 
@@ -89,5 +91,6 @@ export async function anonymousActors() {
   return {
     router: Actor.createActor(routerIdl, { agent: http, canisterId: ids.router }),
     market: Actor.createActor(marketIdl, { agent: http, canisterId: ids.market }),
+    social: ids.social ? Actor.createActor(socialIdl, { agent: http, canisterId: ids.social }) : null,
   };
 }

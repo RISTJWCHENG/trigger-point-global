@@ -42,6 +42,18 @@ export function useRouter() {
   };
 }
 
+export function useRevision() {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const listener = () => setRevision((value) => value + 1);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  return revision;
+}
+
 export function usePathname() {
   useRouter();
   return state.path;

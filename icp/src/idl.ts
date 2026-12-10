@@ -105,6 +105,29 @@ export const marketIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     usage: IDL.Func([], [IDL.Record({ markets: IDL.Nat32, stable_bytes: IDL.Nat64, cycles: IDL.Nat, schema: IDL.Nat32 })], ["query"]),
   });
 
+export const socialIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }) => {
+  const Comment = IDL.Record({
+    id: IDL.Text, slug: IDL.Text, author: IDL.Text, body: IDL.Text, parent: IDL.Text, at: IDL.Nat64,
+  });
+  const Note = IDL.Record({
+    id: IDL.Text, kind: IDL.Text, title: IDL.Text, body: IDL.Text, href: IDL.Text, read: IDL.Bool, at: IDL.Nat64,
+  });
+  return IDL.Service({
+    add_comment: IDL.Func([IDL.Text, IDL.Text, IDL.Text], [result(Comment)], []),
+    list_comments: IDL.Func([IDL.Text], [IDL.Vec(Comment)], ["query"]),
+    cast_vote: IDL.Func([IDL.Text, IDL.Text], [IDL.Nat32], []),
+    poll_tally: IDL.Func([IDL.Text, IDL.Vec(IDL.Text)], [IDL.Vec(IDL.Tuple(IDL.Text, IDL.Nat32))], ["query"]),
+    follow: IDL.Func([IDL.Text, IDL.Bool], [IDL.Bool], []),
+    bookmark: IDL.Func([IDL.Text], [IDL.Bool], []),
+    my_notifications: IDL.Func([], [IDL.Vec(Note)], ["query"]),
+    mark_read: IDL.Func([IDL.Text], [IDL.Nat32], []),
+    unread: IDL.Func([], [IDL.Nat32], ["query"]),
+    file_flag: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    file_dispute: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    status: IDL.Func([], [IDL.Text], ["query"]),
+  });
+};
+
 export const ledgerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }) =>
   IDL.Service({
     open_account: IDL.Func([], [IDL.Float64], []),

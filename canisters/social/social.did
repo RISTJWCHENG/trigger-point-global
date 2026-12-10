@@ -1,6 +1,19 @@
-type Comment = record { id : text; body : text };
+type Comment = record { id : text; slug : text; author : text; body : text; parent : text; at : nat64 };
+type Note = record { id : text; kind : text; title : text; body : text; href : text; read : bool; at : nat64 };
 service : {
+  add_comment : (text, text, text) -> (variant { Ok : Comment; Err : text });
   list_comments : (text) -> (vec Comment) query;
+  cast_vote : (text, text) -> (nat32);
+  poll_tally : (text, vec text) -> (vec record { text; nat32 }) query;
+  follow : (text, bool) -> (bool);
+  list_following : () -> (vec text) query;
+  bookmark : (text) -> (bool);
+  list_bookmarks : () -> (vec text) query;
+  my_notifications : () -> (vec Note) query;
+  mark_read : (text) -> (nat32);
+  unread : () -> (nat32) query;
+  file_flag : (text, text) -> (variant { Ok; Err : text });
+  file_dispute : (text, text) -> (variant { Ok; Err : text });
   version : () -> (nat32) query;
   status : () -> (text) query;
 }
