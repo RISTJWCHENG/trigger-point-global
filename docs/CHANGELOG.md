@@ -101,7 +101,7 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 16
 
-Comments, poll votes, follows, notifications, bookmarks, flags, and disputes have a social canister and engine tests. A reply notifies the parent author. A second poll vote replaces the first. A user can flag or dispute a market once. This round is not deployed to mainnet.
+Comments, poll votes, follows, notifications, bookmarks, flags, and disputes have a social canister and engine tests. A reply notifies the parent author. A second poll vote replaces the first. A user can flag or dispute a market once. The replica desk now sends topic labels, answers search from the index, opens Create account on the Internet Identity screen, and gives Topics and Leaderboard their own pages instead of the feed. Fraunces and Outfit are served by the asset canister. This round is not deployed to mainnet.
 
 ## Known gaps
 

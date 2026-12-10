@@ -10,7 +10,10 @@ import { MarketCard } from "@/components/market-card";
 import { MarketView } from "@/components/market-view";
 import { PortfolioView } from "@/components/portfolio-view";
 import { Shell, type ShellUser } from "@/components/shell";
+import { TOPICS } from "@/lib/constants";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
+import { useI18n } from "@/components/lang";
+import { TopicName } from "@/components/topic-name";
 import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
 import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
 import "@/app/globals.css";
@@ -90,7 +93,22 @@ function toDetail(row: Record<string, unknown>): MarketDetail {
 async function handleApi(url: string, init?: RequestInit) {
   const method = init?.method || "GET";
   const body = init?.body ? JSON.parse(String(init.body)) : {};
-  if (url.startsWith("/api/search")) return Response.json({ markets: [], users: [], topics: [], comments: [] });
+  if (url.startsWith("/api/search/save") || url.startsWith("/api/search/recent")) return Response.json({ ok: true });
+  if (url.startsWith("/api/search")) {
+    const q = new URL(url, "http://desk.local").searchParams.get("q") || "";
+    try {
+      const { router } = await anonymousActors();
+      const hits = (await router.search(q, "", "", 0, 8)) as Record<string, unknown>[];
+      return Response.json({
+        markets: hits.map((row) => ({ slug: text(row.slug), question: text(row.question), probability: Number(row.probability), topic: text(row.topic) })),
+        users: [],
+        topics: [],
+        comments: [],
+      });
+    } catch {
+      return Response.json({ markets: [], users: [], topics: [], comments: [] });
+    }
+  }
   if (url === "/api/auth/signout") {
     await signOut();
     return Response.json({ ok: true });
@@ -114,7 +132,8 @@ async function handleApi(url: string, init?: RequestInit) {
     const slug = text(body.question).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
     const close = Date.parse(text(body.closeAt));
     const closeAt = BigInt(Number.isNaN(close) ? Date.now() + 86_400_000 * 30 : close);
-    const topic = text(body.topic) || "Tech";
+    const topicId = text(body.topic) || "tech";
+    const topic = TOPICS.find((item) => item.id === topicId)?.label || topicId;
     const ante = Number(body.ante) || 100;
     const kind = text(body.type) || "BINARY";
     const created = kind === "BINARY"
@@ -240,11 +259,12 @@ function queryFrom(params: URLSearchParams): FeedQuery {
 }
 
 function SignIn() {
+  const { t } = useI18n();
   const [error, setError] = useState("");
   return (
     <div className="mx-auto max-w-md px-4 py-16">
-      <h1 className="text-2xl font-medium">Sign in</h1>
-      <p className="mt-2 text-sm text-secondary">Internet Identity is the account. The demo identity exists only on a local replica.</p>
+      <h1 className="text-2xl font-medium">{t("signIn")}</h1>
+      <p className="mt-2 text-sm text-secondary">{t("iiLead")}</p>
       {error && <p className="mt-3 text-sm text-no">{error}</p>}
       <div className="mt-5 flex flex-col gap-2">
         <button
@@ -252,7 +272,7 @@ function SignIn() {
           className="btn-primary h-11"
           onClick={() => void signInInternetIdentity().then(() => go("/")).catch((reason: Error) => setError(reason.message))}
         >
-          Sign in with Internet Identity
+          {t("signInII")}
         </button>
         {localDemoAllowed() && (
           <button type="button" data-testid="demo-login" className="btn h-11 border border-line bg-card" onClick={() => void signInDemo().then(() => go("/"))}>
@@ -268,6 +288,7 @@ function Home({ user }: { user: ShellUser | null }) {
   const [params] = useSearchParams();
   const query = queryFrom(params);
   const [cards, setCards] = useState<Card[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [shards, setShards] = useState(0);
   const [alert, setAlert] = useState("");
   useEffect(() => {
@@ -297,22 +318,21 @@ function Home({ user }: { user: ShellUser | null }) {
       )) as Record<string, unknown>[];
       const rows = hits.length ? hits : ((await market.list_markets(0, 20)) as Record<string, unknown>[]);
       setCards(rows.map((row) => toCard({ ...row, creator_name: row.creator_name || row.creator, kind: row.kind })));
-    })().catch(() => undefined);
+    })().catch(() => undefined).finally(() => { if (!stop) setLoaded(true); });
     return () => {
       stop = true;
     };
   }, [query.q, query.topic, query.topics, query.status, query.type, query.types, query.creator, query.pmin, query.pmax, query.vmin, query.lmin, query.closing]);
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
-      <p className="mb-3 text-xs text-muted" data-testid="shard-count">
-        Market shards {shards}
-        {alert ? ` · ${alert}` : ""}
+      <p className={alert ? "mb-3 text-xs text-muted" : "sr-only"} data-testid="shard-count">
+        {alert || `Market shards ${shards}`}
       </p>
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-8">
         <div>
           <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={[]} recentSearches={[]} />
           <div className="mt-4 space-y-3">
-            {cards.length === 0 ? <EmptyResults tips={[]} /> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
+            {!loaded ? <p className="px-1 py-8 text-sm text-secondary">Loading the replica…</p> : cards.length === 0 ? <EmptyResults tips={[]} /> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
           </div>
         </div>
         <aside className="mt-6 hidden xl:block">
@@ -478,6 +498,34 @@ function Notes() {
   return <NotificationsView items={items} />;
 }
 
+function Topics() {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto max-w-[980px] px-4 py-6 lg:px-8">
+      <h1 className="text-2xl font-medium tracking-tight">{t("topics")}</h1>
+      <p className="mt-1 text-sm text-secondary">Browse the desk by the question, not the crowd.</p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {TOPICS.filter((topic) => topic.id !== "all").map((topic) => (
+          <a key={topic.id} href={`/?topic=${topic.id}&fy=0`} className="surface p-4 transition hover:border-secondary" onClick={(event) => { event.preventDefault(); go(`/?topic=${topic.id}&fy=0`); }}>
+            <h2 className="font-medium"><TopicName id={topic.id} /></h2>
+            <p className="mt-1 text-sm text-secondary">{topic.blurb}</p>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Board() {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto max-w-[860px] px-4 py-6 lg:px-8">
+      <h1 className="text-2xl font-medium tracking-tight">{t("leaderboard")}</h1>
+      <p className="mt-1 text-sm text-secondary">No ranked traders yet. Profit shows up here after the first settled market.</p>
+    </div>
+  );
+}
+
 function App() {
   const path = usePathname();
   const [user, setUser] = useState<ShellUser | null>(null);
@@ -511,9 +559,13 @@ function App() {
         user ? <Portfolio user={user} /> : <SignIn />
       ) : path === "/create" ? (
         <div className="mx-auto max-w-3xl px-4 py-6">{user ? <CreateForm balance={user.balance} /> : <SignIn />}</div>
+      ) : path === "/topics" || path.startsWith("/topics/") ? (
+        <Topics />
+      ) : path === "/leaderboard" ? (
+        <Board />
       ) : path === "/notifications" ? (
         user ? <Notes /> : <SignIn />
-      ) : path === "/signin" || (path === "/settings" && !user) ? (
+      ) : path === "/signin" || path === "/signup" || (path === "/settings" && !user) ? (
         <SignIn />
       ) : path === "/settings" && user ? (
         <div className="mx-auto max-w-xl px-4 py-6"><SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} /></div>
