@@ -30,8 +30,10 @@
       "dependencies": ["router", "market_shard", "ledger_shard", "social"]
     },
     "internet_identity": {
-      "type": "pull",
-      "id": "rdmx6-jaaaa-aaaaa-aaadq-cai"
+      "type": "custom",
+      "candid": "deps/internet_identity/internet_identity.did",
+      "wasm": "deps/internet_identity/internet_identity_dev.wasm",
+      "remote": { "id": { "ic": "rdmx6-jaaaa-aaaaa-aaadq-cai" } }
     }
   },
   "defaults": {

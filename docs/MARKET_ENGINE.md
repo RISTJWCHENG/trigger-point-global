@@ -83,3 +83,5 @@ prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
 | Polls | `src/lib/polls.ts` | `castVote`, `tallyPoll` |
 | Scores and buckets | `src/lib/desk.ts` | `brierScore`, `nextStreak`, `valueBuckets`, `dateBuckets` |
 | Briefs and alerts | `src/lib/brief.ts` | `marketBrief`, `alertCrossed`, `resolutionConfidence` |
+
+The canister port is `canisters/engine`. `cargo test --manifest-path canisters/Cargo.toml` checks the same binary buy, sell, and limit-stake vectors as `src/lib/cpmm.ts`. Resolution payouts are not applied on the canister yet. See `docs/ICP_MIGRATION.md`.

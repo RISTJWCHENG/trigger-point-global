@@ -53,3 +53,7 @@ Signed-in language and theme go through `updateSettings`, not a new route. The b
 ## Seed
 
 `seedDatabase` returns immediately when any market exists. New markets belong in the `specs` array in `src/lib/seed.ts`, with a `path` so the chart has points and a `closeOn` date when the close must be a real calendar day. Topic strings are labels (`"Culture"`), not ids.
+
+## Canisters
+
+Rust lives under `canisters/`. The frontend that talks to them is `icp/`, built with Vite, and it reuses the components in `src/components`. Do not put `icp/` into the Next.js `tsconfig` include. `npm run test:engine` runs the engine tests. A local replica needs WSL or Linux and `./scripts/dfx-deploy.sh`. The Next.js app stays the default for `npm run dev`.

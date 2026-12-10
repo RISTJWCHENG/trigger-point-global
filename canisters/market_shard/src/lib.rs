@@ -66,7 +66,7 @@ thread_local! {
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(2))),
         String::new(),
     ).expect("router"));
-    static APPLIED: RefCell<StableBTreeMap<String, u8, Memory>> = RefCell::new(StableBTreeMap::init(
+    static APPLIED: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(3))),
     ));
     static GATE: RefCell<MarketGate> = RefCell::new(MarketGate::default());
@@ -176,6 +176,16 @@ fn create_binary(slug: String, question: String, description: String, topic: Str
     Ok(slug)
 }
 
+fn holder_count(market: &Market) -> u32 {
+    let mut ids = Vec::new();
+    for row in market.shares_yes.iter().chain(market.shares_no.iter()) {
+        if row.amount.abs() > 1e-9 && !ids.contains(&row.user) {
+            ids.push(row.user);
+        }
+    }
+    ids.len() as u32
+}
+
 fn bump_shares(rows: &mut Vec<Share>, user: Principal, delta: f64) {
     if let Some(found) = rows.iter_mut().find(|row| row.user == user) {
         found.amount += delta;
@@ -208,6 +218,10 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
         return Err(error);
     }
+    if let Some(receipt) = APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Ok(receipt);
+    }
     let applied = MARKETS.with(|map| {
         let mut map = map.borrow_mut();
         let Some(mut market) = map.get(&slug) else {
@@ -230,6 +244,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         } else {
             bump_shares(&mut market.shares_no, user, trade.shares);
         }
+        market.traders = holder_count(&market);
         market.version += 1;
         let after = trade.after;
         let shares = trade.shares;
@@ -238,7 +253,10 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     });
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     match applied {
-        Ok(text) => Ok(text),
+        Ok(text) => {
+            APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
+            Ok(text)
+        }
         Err(error) => {
             let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
             Err(error)
@@ -278,10 +296,14 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
         }
     };
     let key = format!("sell:{idem}:{slug}");
-    let paid: Result<(), String> = ledger_call("pay_from_pot", (key, slug.clone(), user, proceeds)).await?;
+    let paid: Result<(), String> = ledger_call("pay_from_pot", (key.clone(), slug.clone(), user, proceeds)).await?;
     if let Err(error) = paid {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
         return Err(error);
+    }
+    if let Some(receipt) = APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Ok(receipt);
     }
     let applied = MARKETS.with(|map| {
         let mut map = map.borrow_mut();
@@ -297,12 +319,16 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
         } else {
             bump_shares(&mut market.shares_no, user, -shares);
         }
+        market.traders = holder_count(&market);
         market.version += 1;
         let after = trade.after;
         map.insert(slug.clone(), market);
         Ok(format!("{proceeds}|{after}"))
     });
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    if let Ok(text) = &applied {
+        APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
+    }
     applied
 }
 

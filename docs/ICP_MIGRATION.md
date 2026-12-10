@@ -97,14 +97,18 @@ The next step, when the summary map or the subnet is the bottleneck, is a dedica
 | --- | --- |
 | dfx project, one `dfx deploy` via `scripts/dfx-deploy.sh` | done |
 | Router registry, search summaries, cycle alert | done |
-| Market shard: create binary, list, get, buy, sell, resolve flag | done |
-| Ledger shard: accounts, reserve, commit, release, refund, expire, bonus | done |
-| Two-phase tests, including a missed commit | done |
-| CPMM parity with `src/lib` | done |
-| Auto-shard factory and `scripts/force-shard.sh` | done |
+| Market shard: create binary, list, get, buy, sell | done on the local replica. A repeated idempotency key returns the stored receipt and does not move the pool again |
+| Resolve | records YES, NO, or CANCEL. It does not pay shareholders from the pot |
+| Create | records the ante on the pool. It does not debit the creator |
+| Ledger shard: accounts, reserve, commit, release, refund, expire, bonus, mint into a pot | done |
+| Two-phase tests, including a missed commit and a release after commit | done in `canisters/engine` (8 tests). There is no pocket-ic test that drops the inter-canister reply |
+| CPMM parity with `src/lib` | done. One parity test, vectors in `canisters/engine/tests/vectors.json`, tolerance 1e-9 |
+| Auto-shard | done. `scripts/force-shard.sh` set the market cap to 1. `maintain` spawned a new shard. The registry then listed three market shards because the timer and the update both decided to spawn before either one finished. A later call is refused while `SPAWNING` is set. Existing markets stay on their shard |
+| Search | the engine matches topic, status, kind, probability, volume, and creator, and pages at 20. The home page only filters the question by the `q` substring. The command bar's other filters are not applied on the replica |
+| Positions | stored on the market record (`shares_yes` / `shares_no`). The portfolio page shows cash only |
 | Social canister present, methods empty | deferred |
 | Internet Identity button and local demo identity | done in `icp/` |
-| Limit orders, numeric and multiple markets, comments, flags, notifications, API keys on chain | todo |
+| Limit orders as canister methods, numeric and multiple markets, polls, comments, flags, notifications, follows, on-chain API keys, saved and recent searches, disputes, bookmarks, price alerts, trade history, price points, rebalancing a market onto another shard | not migrated |
 | Mainnet deploy | documented only. This environment cannot buy cycles |
 
 ## Local replica

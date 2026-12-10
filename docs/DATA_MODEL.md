@@ -89,3 +89,7 @@ One row per user and answer (binary uses an empty `answerId`). `sharesYes`, `sha
 `Dispute` is a note filed during the 48 hours after `resolvedAt`. It does not reopen the market.
 
 `TopicFollow.topic` stores the topic id (`culture`), not the label.
+
+## Internet Computer slice
+
+The replica does not use Prisma. The mapping, and the rows that are not stored yet, are in `docs/ICP_MIGRATION.md`. Positions in this slice sit on the market record. Balances sit on the ledger shard. Comments, notifications, flags, follows, saved searches, and disputes are not stored.

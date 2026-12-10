@@ -4,6 +4,8 @@ import { chromium } from "playwright";
 
 const base = process.env.TPG_BASE || "http://127.0.0.1:3464";
 const out = process.env.TPG_SHOTS || "/opt/cursor/artifacts";
+const icp = process.env.TPG_ICP === "1";
+const prefix = process.env.TPG_PREFIX || (icp ? "r14" : "r13");
 const themes = ["atelier", "stone", "charcoal"];
 const canvas = { atelier: "#f4f4ef", stone: "#f8f7f4", charcoal: "#141618" };
 
@@ -23,11 +25,15 @@ const shots = [
   ["settings", "/settings", async () => {}],
   ["share", "/market/gta-vi-october-2027", async (page) => { await page.getByTestId("share-open").click(); await page.getByTestId("share-preview").waitFor(); }],
 ];
+if (icp) shots.push(["signin", "/signin", async () => {}]);
 
 const browser = await chromium.launch();
 const setup = await browser.newContext();
 const login = await setup.newPage();
-await login.addInitScript(() => localStorage.setItem("tpg-welcomed", "1"));
+await login.addInitScript((flag) => {
+  localStorage.setItem("tpg-welcomed", "1");
+  if (flag) sessionStorage.setItem("tpg-demo", "1");
+}, icp);
 await login.goto(`${base}/signin`, { waitUntil: "networkidle" });
 await login.getByTestId("demo-login").click();
 await login.waitForURL((url) => !url.pathname.startsWith("/signin"));
@@ -42,25 +48,40 @@ for (const theme of themes) {
       storageState: state,
       colorScheme: theme === "charcoal" ? "dark" : "light",
     });
-    await context.addInitScript(() => localStorage.setItem("tpg-welcomed", "1"));
+    await context.addInitScript((flag) => {
+      localStorage.setItem("tpg-welcomed", "1");
+      if (flag) sessionStorage.setItem("tpg-demo", "1");
+    }, icp);
     const page = await context.newPage();
-    await page.goto(`${base}/?fy=0`, { waitUntil: "networkidle" });
-    await Promise.all([
-      page.waitForResponse((response) => response.url().includes("/api/settings") && response.request().method() === "POST"),
-      page.evaluate((id) => {
+    await page.goto(`${base}/?fy=0`, { waitUntil: icp ? "load" : "networkidle" });
+    if (!icp) {
+      await Promise.all([
+        page.waitForResponse((response) => response.url().includes("/api/settings") && response.request().method() === "POST"),
+        page.evaluate((id) => {
+          const el = [...document.querySelectorAll(`[data-testid="${id}"]`)].find((node) => node.getClientRects().length > 0);
+          if (!el) throw new Error(`no visible ${id}`);
+          el.click();
+        }, `theme-${theme}`),
+      ]);
+    } else {
+      await page.evaluate((id) => {
         const el = [...document.querySelectorAll(`[data-testid="${id}"]`)].find((node) => node.getClientRects().length > 0);
         if (!el) throw new Error(`no visible ${id}`);
         el.click();
-      }, `theme-${theme}`),
-    ]);
+      }, `theme-${theme}`);
+    }
     await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
     for (const [name, path, act] of shots) {
-      await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+      await page.goto(`${base}${path}`, { waitUntil: icp ? "load" : "networkidle" });
+      if (icp) {
+        await page.getByText("Loading the replica").waitFor({ state: "hidden", timeout: 20000 }).catch(() => undefined);
+        await page.getByText("Loading market").waitFor({ state: "hidden", timeout: 20000 }).catch(() => undefined);
+      }
       await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
       const paint = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim().toLowerCase());
       if (paint !== canvas[theme]) throw new Error(`${theme} ${name} canvas is ${paint}`);
       await act(page);
-      const file = `${out}/r13-${name}-${theme}-${tag}.png`;
+      const file = `${out}/${prefix}-${name}-${theme}-${tag}.png`;
       await page.screenshot({ path: file });
       files.push({ theme, name, tag, file });
     }

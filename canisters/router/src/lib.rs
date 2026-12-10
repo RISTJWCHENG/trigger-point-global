@@ -85,6 +85,8 @@ impl Storable for WasmBlob {
 }
 
 thread_local! {
+    static SPAWNING: RefCell<bool> = const { RefCell::new(false) };
+
     static MEMORY: RefCell<MemoryManager<DefaultMemoryImpl>> =
         RefCell::new(MemoryManager::init(DefaultMemoryImpl::default()));
     static MARKETS: RefCell<StableBTreeMap<String, SummaryRow, Memory>> = RefCell::new(StableBTreeMap::init(
@@ -305,6 +307,16 @@ async fn route_new_market() -> Result<Principal, String> {
 }
 
 async fn spawn_market_shard() -> Result<Principal, String> {
+    if SPAWNING.with(|flag| *flag.borrow()) {
+        return Err("a shard spawn is already in progress".into());
+    }
+    SPAWNING.with(|flag| *flag.borrow_mut() = true);
+    let result = spawn_market_shard_locked().await;
+    SPAWNING.with(|flag| *flag.borrow_mut() = false);
+    result
+}
+
+async fn spawn_market_shard_locked() -> Result<Principal, String> {
     let limits = limits();
     let balance = ic_cdk::api::canister_balance128();
     if let Err(error) = check_cycles(balance, limits.cycles_floor, limits.spawn_cost) {

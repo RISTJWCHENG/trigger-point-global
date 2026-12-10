@@ -3,9 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="${HOME}/.local/bin:${PATH}"
 command -v dfx >/dev/null || { echo "dfx is not installed. On Windows, use WSL. See docs/ICP_MIGRATION.md."; exit 1; }
-dfx start --background --clean || dfx start --background
-dfx deps pull || echo "Internet Identity pull skipped; the local demo identity still works."
-dfx deps deploy || echo "Internet Identity was not deployed. Use the demo identity on localhost."
+dfx start --background || true
+if [ ! -f deps/internet_identity/internet_identity_dev.wasm ]; then
+  mkdir -p deps/internet_identity
+  curl -fsSL -o deps/internet_identity/internet_identity.did "https://github.com/dfinity/internet-identity/releases/download/release-2026-12-04/internet_identity.did"
+  curl -fsSL -o /tmp/ii.wasm.gz "https://github.com/dfinity/internet-identity/releases/download/release-2026-12-04/internet_identity_dev.wasm.gz"
+  gunzip -c /tmp/ii.wasm.gz > deps/internet_identity/internet_identity_dev.wasm
+fi
 dfx canister create --all
 dfx build router market_shard ledger_shard social
 ROUTER="$(dfx canister id router)"
