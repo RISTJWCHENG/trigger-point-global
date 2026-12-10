@@ -130,6 +130,13 @@ async fn debit_ante(slug: &str, user: Principal, ante: f64) -> Result<(), String
     Ok(())
 }
 
+pub async fn refresh_index(slug: &str) {
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return;
+    };
+    publish(&market, &load_tail(slug).kind).await;
+}
+
 async fn publish(market: &Market, kind: &str) {
     let Ok(router) = Principal::from_text(ROUTER.with(|cell| cell.borrow().get().clone())) else {
         return;
@@ -492,6 +499,7 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
     }
     save_tail(&slug, tail);
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    refresh_index(&slug).await;
     Ok(stored)
 }
 

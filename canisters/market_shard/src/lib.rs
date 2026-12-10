@@ -229,6 +229,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
             APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
             extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
             let _ = extra::fill_one(&slug).await;
+            extra::refresh_index(&slug).await;
             Ok(text)
         }
         Err(error) => {
@@ -307,6 +308,7 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
         APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
         let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
         extra::remember_binary(&slug, &user, &outcome, proceeds, text, false, shares);
+        extra::refresh_index(&slug).await;
     }
     applied
 }
