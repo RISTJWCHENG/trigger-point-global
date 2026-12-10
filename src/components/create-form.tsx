@@ -122,9 +122,9 @@ export function CreateForm({ balance }: { balance: number }) {
       <div className="flex flex-wrap gap-2 text-sm">
         {(
           [
-            ["binary", "Binary template"],
-            ["choice", "Choice template"],
-            ["numeric", "Numeric template"],
+            ["binary", t("binaryTemplate")],
+            ["choice", t("choiceTemplate")],
+            ["numeric", t("numericTemplate")],
           ] as const
         ).map(([id, label]) => (
           <button key={id} type="button" onClick={() => applyTemplate(id)} className="rounded-full bg-pill px-3 py-1 text-secondary hover:text-ink" data-testid={`template-${id}`}>
@@ -135,10 +135,10 @@ export function CreateForm({ balance }: { balance: number }) {
       <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm sm:grid-cols-4">
         {(
           [
-            ["BINARY", "Binary"],
-            ["MULTIPLE", "Choice"],
-            ["NUMERIC", "Numeric"],
-            ["POLL", "Poll"],
+            ["BINARY", t("binary")],
+            ["MULTIPLE", t("multiple")],
+            ["NUMERIC", t("numeric")],
+            ["POLL", t("poll")],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -334,10 +334,10 @@ export function CreateForm({ balance }: { balance: number }) {
       {error && <p className="mt-4 text-sm text-no" role="alert">{error}</p>}
       <div className="mt-5 flex flex-wrap gap-2">
         <button type="button" onClick={() => setPreview((value) => !value)} className="btn h-11 border border-line bg-card px-4 text-ink hover:bg-pill" data-testid="create-preview-toggle">
-          {preview ? "Hide preview" : "Preview"}
+          {preview ? t("hidePreview") : t("preview")}
         </button>
         <button type="submit" disabled={pending || (Boolean(duplicate) && !allowDuplicate)} data-testid="create-submit" className="btn-primary h-11 w-full sm:w-auto sm:px-8">
-          {pending ? "Creating" : "Publish market"}
+          {pending ? t("creating") : t("publish")}
         </button>
       </div>
     </form>

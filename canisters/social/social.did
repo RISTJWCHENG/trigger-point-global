@@ -14,6 +14,9 @@ service : {
   unread : () -> (nat32) query;
   file_flag : (text, text) -> (variant { Ok; Err : text });
   file_dispute : (text, text) -> (variant { Ok; Err : text });
+  set_alert : (text, text, float64) -> (variant { Ok; Err : text });
+  alerts_for : (text) -> (vec record { slug : text; direction : text; threshold : float64; active : bool }) query;
+  note_price : (text, float64, float64, text) -> (nat32);
   version : () -> (nat32) query;
   status : () -> (text) query;
 }

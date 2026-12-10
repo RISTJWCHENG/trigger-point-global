@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useI18n } from "./lang";
 import { cn, formatDateTime, formatPercent, formatTp } from "@/lib/format";
 import type { AnswerView, PointView } from "@/lib/types";
 
@@ -30,6 +31,8 @@ export function ProbChart({
   markers?: ChartMarker[];
   showGraphToggle?: boolean;
 }) {
+  const { t } = useI18n();
+  const frameLabel: Record<(typeof FRAMES)[number], string> = { "1H": t("hour1"), "6H": t("hour6"), "1D": t("day1"), "1W": t("week1"), "1M": t("month1"), ALL: t("chartAll") };
   const [frame, setFrame] = useState<(typeof FRAMES)[number]>("ALL");
   const [graph, setGraph] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -60,7 +63,7 @@ export function ProbChart({
 
   const series = useMemo(() => {
     if (type === "BINARY") {
-      return [{ id: "YES", label: "Yes", color: COLORS[0], values: shown.map((point) => point.snapshot.YES ?? point.p) }];
+      return [{ id: "YES", label: t("yesSeries"), color: COLORS[0], values: shown.map((point) => point.snapshot.YES ?? point.p) }];
     }
     return answers.map((answer, index) => ({
       id: answer.id,
@@ -68,7 +71,7 @@ export function ProbChart({
       color: COLORS[index % COLORS.length],
       values: shown.map((point) => point.snapshot[answer.id] ?? answer.probability),
     }));
-  }, [answers, shown, type]);
+  }, [answers, shown, t, type]);
 
   const t0 = shown[0]?.t ?? 0;
   const t1 = shown[shown.length - 1]?.t ?? 1;
@@ -100,7 +103,7 @@ export function ProbChart({
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="kicker text-sm font-medium text-ink">Probability</h2>
+          <h2 className="kicker text-sm font-medium text-ink">{t("probability")}</h2>
           {showGraphToggle && (
             <label className="flex items-center gap-1.5 text-xs text-secondary">
               <input
@@ -109,7 +112,7 @@ export function ProbChart({
                 onChange={(event) => setGraph(event.target.checked)}
                 data-testid="graph-positions"
               />
-              Graph user positions
+              {t("graphPositions")}
             </label>
           )}
         </div>
@@ -122,7 +125,7 @@ export function ProbChart({
               onClick={() => setFrame(item)}
               className={cn("rounded-md px-2 py-1", frame === item ? "bg-card text-ink shadow-card" : "text-secondary")}
             >
-              {item}
+              {frameLabel[item]}
             </button>
           ))}
         </div>
@@ -205,7 +208,7 @@ export function ProbChart({
               return (
                 <>
                   <div className="text-ink">
-                    {marker.side === "SELL" ? "Sold" : "Bought"} {formatTp(marker.amount)} TP {marker.outcome}
+                    {marker.side === "SELL" ? t("sold") : t("bought")} {formatTp(marker.amount)} TP {marker.outcome}
                   </div>
                   <div className="text-secondary">
                     {formatPercent(marker.p, 1)} · {formatDateTime(marker.t)}

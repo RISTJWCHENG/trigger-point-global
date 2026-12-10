@@ -10,6 +10,7 @@ import { MarketCard } from "@/components/market-card";
 import { MarketView } from "@/components/market-view";
 import { PortfolioView } from "@/components/portfolio-view";
 import { Shell, type ShellUser } from "@/components/shell";
+import { chartHistory } from "@/lib/chart-history";
 import { TOPICS } from "@/lib/constants";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
 import { useI18n } from "@/components/lang";
@@ -174,6 +175,19 @@ async function handleApi(url: string, init?: RequestInit) {
     ok((await market.resolve_market(resolve[1], flag)) as { Ok?: string; Err?: string });
     return Response.json({ ok: true });
   }
+  const alert = url.match(/^\/api\/markets\/([^/]+)\/alert$/);
+  if (alert) {
+    const social = (await actors()).social;
+    if (!social?.set_alert) return Response.json({ error: "Alerts are not on this replica" }, { status: 400 });
+    if (method === "GET") {
+      const rows = (await social.alerts_for(alert[1])) as { slug: string; direction: string; threshold: number; active: boolean }[];
+      return Response.json({ alerts: rows });
+    }
+    const direction = text(body.direction) === "below" ? "below" : "above";
+    const saved = (await social.set_alert(alert[1], direction, Number(body.threshold))) as { Err?: string };
+    if (saved?.Err) return Response.json({ error: saved.Err }, { status: 400 });
+    return Response.json({ ok: true });
+  }
   const bet = url.match(/^\/api\/markets\/([^/]+)\/(bet|sell|limit)$/);
   if (bet && method === "POST") {
     const [, slug, kind] = bet;
@@ -183,6 +197,14 @@ async function handleApi(url: string, init?: RequestInit) {
       const raw = ok((await market.buy(slug, side, Number(body.amount), idem)) as { Ok?: string; Err?: string }) as string;
       const [shares, after] = raw.split("|").map(Number);
       const balance = Number(await ledger.my_balance());
+      const social = (await actors()).social;
+      if (social?.note_price && Number.isFinite(Number(body.before)) && Number.isFinite(after)) {
+        try {
+          await social.note_price(slug, Number(body.before), after, "");
+        } catch {
+          /* the trade already settled */
+        }
+      }
       return Response.json({ shares, probAfter: after, outcome: side, balance });
     }
     if (kind === "sell") {
@@ -471,7 +493,6 @@ function MarketPage({ slug }: { slug: string }) {
         const tail = (await actor.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[]; orders?: Record<string, unknown>[] };
         const detail = toDetail({ ...row[0], kind: tail.kind });
         detail.answers = (tail.answers || []).map((answer) => ({ id: text(answer.id), text: text(answer.text), probability: Number(answer.probability), pool: Number(answer.pool), votes: 0 }));
-        detail.points = (tail.points || []).map((point) => ({ t: Number(point.t), p: point.p, snapshot: {} }));
         detail.trades = (tail.trades || []).map((trade) => ({
           id: text(trade.id),
           user: { username: text(trade.name) || "trader", name: text(trade.name) || "Trader", avatarColor: "#3d4f63" },
@@ -483,6 +504,15 @@ function MarketPage({ slug }: { slug: string }) {
           probAfter: Number(trade.after),
           createdAt: new Date(Number(trade.at)).toISOString(),
         }));
+        detail.points = chartHistory({
+          type: detail.type,
+          ante: detail.ante,
+          p: detail.p,
+          createdAt: Date.parse(detail.createdAt),
+          probability: detail.probability,
+          answers: detail.answers,
+          trades: detail.trades.map((trade) => ({ at: Date.parse(trade.createdAt), outcome: trade.outcome, side: trade.side, amount: trade.amount, shares: trade.shares })),
+        });
         detail.limitOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN").map((order) => ({
           id: text(order.id),
           user: { username: "trader", name: "Trader", avatarColor: "#3d4f63" },
@@ -613,7 +643,7 @@ function Topics() {
   return (
     <div className="mx-auto max-w-[980px] px-4 py-6 lg:px-8">
       <h1 className="text-2xl font-medium tracking-tight">{t("topics")}</h1>
-      <p className="mt-1 text-sm text-secondary">Browse the desk by the question, not the crowd.</p>
+      <p className="mt-1 text-sm text-secondary">{t("topicsLead")}</p>
       <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {TOPICS.filter((topic) => topic.id !== "all").map((topic) => (
           <a key={topic.id} href={`/?topic=${topic.id}&fy=0`} className="surface p-4 transition hover:border-secondary" onClick={(event) => { event.preventDefault(); go(`/?topic=${topic.id}&fy=0`); }}>
@@ -631,7 +661,7 @@ function Board() {
   return (
     <div className="mx-auto max-w-[860px] px-4 py-6 lg:px-8">
       <h1 className="text-2xl font-medium tracking-tight">{t("leaderboard")}</h1>
-      <p className="mt-1 text-sm text-secondary">No ranked traders yet. Profit shows up here after the first settled market.</p>
+      <p className="mt-1 text-sm text-secondary">{t("boardEmpty")}</p>
     </div>
   );
 }

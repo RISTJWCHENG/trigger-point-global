@@ -48,7 +48,7 @@ The command bar keeps recent searches in `localStorage` and, when someone is sig
 
 ## Internet Computer
 
-`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The home feed uses the full width beside the sidebar, with two cards on a desktop row and the rail pinned to the right. The rail adds trending topics, markets closing soon, new markets, and top traders. Close dates are UTC. A new account can set a display name and a handle. Choice and numeric cards count the people who still hold shares. Topic names and the Trade button follow the selected language. Saved searches stay in the browser.
+`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The home feed uses the full width beside the sidebar, with two cards on a desktop row and the rail pinned to the right. The rail adds trending topics, markets closing soon, new markets, and top traders. Close dates are UTC. A new account can set a display name and a handle. Choice and numeric cards count the people who still hold shares. Topic names, the trade panel, and the market page follow the selected language. Saved searches stay in the browser. Price alerts are stored on the social canister. The price chart replays each trade from the opening pool.
 
 ## Reliability
 
