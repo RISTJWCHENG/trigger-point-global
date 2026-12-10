@@ -23,6 +23,15 @@ impl MarketGate {
         self.locks.get(slug).copied() == Some(token)
     }
 
+    /// After an inter-canister await, only the writer that still sees `seen` may commit.
+    pub fn claim_version(current: u64, seen: u64) -> Result<u64, String> {
+        if current != seen {
+            Err("stale market version".into())
+        } else {
+            Ok(current.saturating_add(1))
+        }
+    }
+
     pub fn leave(&mut self, slug: &str, token: u64) -> Result<(), String> {
         if !self.held(slug, token) {
             return Err("lost the market lock".into());

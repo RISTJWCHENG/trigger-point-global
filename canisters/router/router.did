@@ -1,0 +1,43 @@
+type SummaryRow = record {
+  slug : text;
+  question : text;
+  topic : text;
+  probability : float64;
+  volume : float64;
+  close_at_ms : nat64;
+  resolution : text;
+  creator : text;
+  shard : text;
+};
+type SearchHit = record {
+  slug : text;
+  question : text;
+  topic : text;
+  probability : float64;
+  volume : float64;
+  close_at_ms : nat64;
+  shard : principal;
+};
+type Registry = record {
+  market_shards : vec principal;
+  ledger_shards : vec principal;
+  markets : nat32;
+  alert : text;
+  cycles : nat;
+};
+service : {
+  registry : () -> (Registry) query;
+  cycles_alert : () -> (text) query;
+  ledger_for : (principal) -> (variant { Ok : principal; Err : text }) query;
+  register_genesis : (principal, principal) -> (variant { Ok; Err : text });
+  set_limits : (nat32, nat32, nat64, nat, nat, nat) -> (variant { Ok; Err : text });
+  append_market_wasm : (blob) -> (variant { Ok : nat32; Err : text });
+  market_wasm_hash : () -> (text) query;
+  search : (text, text, text, nat32, nat32) -> (vec SearchHit) query;
+  note_summary : (SummaryRow) -> (variant { Ok; Err : text });
+  note_count : (nat32) -> (variant { Ok; Err : text });
+  route_new_market : () -> (variant { Ok : principal; Err : text });
+  maintain : () -> (text);
+  top_up_shard : (principal) -> (variant { Ok : text; Err : text });
+  upgrade_next_shard : () -> (variant { Ok : text; Err : text });
+}

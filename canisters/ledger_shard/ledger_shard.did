@@ -1,0 +1,17 @@
+type Usage = record { users : nat32; stable_bytes : nat64; cycles : nat; schema : nat32 };
+service : {
+  set_router : (principal) -> (variant { Ok; Err : text });
+  authorize_market : (principal) -> (variant { Ok; Err : text });
+  mint_pot : (text, float64) -> (variant { Ok; Err : text });
+  open_account : () -> (float64);
+  my_balance : () -> (float64) query;
+  usage : () -> (Usage) query;
+  reserve : (text, principal, text, float64, nat64) -> (variant { Ok; Err : text });
+  commit : (text) -> (variant { Ok; Err : text });
+  release : (text) -> (variant { Ok; Err : text });
+  refund_commit : (text) -> (variant { Ok; Err : text });
+  pay_from_pot : (text, text, principal, float64) -> (variant { Ok; Err : text });
+  expire : () -> (nat32);
+  claim_bonus : () -> (variant { Ok : float64; Err : text });
+  version : () -> (nat32) query;
+}

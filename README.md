@@ -22,6 +22,19 @@ npm run dev
 
 Open **Continue as demo** on the sign-in page to trade immediately. The demo password is `demo` if you would rather type it. Other seeded desks use the username as the password (`elena`, `marcus`, `priya`, …).
 
+### Internet Computer replica
+
+The Next.js app above is unchanged. A second frontend in `icp/` talks to Rust canisters. On Windows, use WSL: the replica is a Linux program.
+
+```powershell
+wsl
+cd /path/to/trigger-point-global
+./scripts/dfx-deploy.sh
+./scripts/force-shard.sh
+```
+
+The deploy script prints the local URL (`http://<frontend-id>.localhost:4943`). Details, the canister map, and mainnet steps are in `docs/ICP_MIGRATION.md`.
+
 ### Other commands
 
 ```bash

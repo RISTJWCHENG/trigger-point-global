@@ -18,6 +18,8 @@ TriggerPointGlobal is a Next.js 15 App Router app. The server renders pages, the
 
 `src/lib` holds the domain. `db.ts` is the only Prisma client. `queries.ts` reads. `market-service.ts` writes. `auth.ts` owns the session cookie. `cpmm.ts`, `ledger.ts`, `limits.ts`, `liquidity.ts`, `polls.ts`, and `lifecycle.ts` are pure. `seed.ts` fills an empty database. `i18n.ts` is the English and Simplified Chinese copy. `scripts/check-integrity.ts` reads through that same client.
 
+The Internet Computer layout is a second deployment, not a replacement of this app. `canisters/router` is the index and shard factory. `market_shard` holds one market's pool. `ledger_shard` holds TP, bucketed by principal. `social` is reserved and empty. `icp/` is the static UI. The map, the two-phase transfer, and the cycle floor are in `docs/ICP_MIGRATION.md`.
+
 `prisma` holds `schema.prisma` and the SQLite file. `prisma/seed.ts` calls `seedDatabase`.
 
 ## Request flow

@@ -1,0 +1,36 @@
+type Market = record {
+  slug : text;
+  question : text;
+  description : text;
+  topic : text;
+  yes : float64;
+  no : float64;
+  p : float64;
+  probability : float64;
+  volume : float64;
+  pot : float64;
+  ante : float64;
+  traders : nat32;
+  close_at_ms : nat64;
+  created_at_ms : nat64;
+  resolution : opt text;
+  creator : principal;
+  creator_name : text;
+  version : nat64;
+  shares_yes : vec record { user : principal; amount : float64 };
+  shares_no : vec record { user : principal; amount : float64 };
+};
+type Usage = record { markets : nat32; stable_bytes : nat64; cycles : nat; schema : nat32 };
+service : {
+  set_ledger : (principal) -> (variant { Ok; Err : text });
+  set_router : (principal) -> (variant { Ok; Err : text });
+  usage : () -> (Usage) query;
+  get_market : (text) -> (opt Market) query;
+  list_markets : (nat32, nat32) -> (vec Market) query;
+  create_binary : (text, text, text, text, float64, float64, nat64) -> (variant { Ok : text; Err : text });
+  buy : (text, text, float64, text) -> (variant { Ok : text; Err : text });
+  sell : (text, text, float64, text) -> (variant { Ok : text; Err : text });
+  resolve_market : (text, text) -> (variant { Ok : text; Err : text });
+  seed_demo : () -> (text);
+  version : () -> (nat32) query;
+}

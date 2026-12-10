@@ -1,0 +1,146 @@
+# ICP migration
+
+TriggerPointGlobal can run as Internet Computer canisters. The Next.js and Prisma desk on the other branches is unchanged and still builds. This branch adds a second frontend, `icp/`, which is a static Vite build of the same React components and CSS, and a set of Rust canisters.
+
+## Why Rust
+
+The trading math in `src/lib/cpmm.ts` uses JavaScript numbers, which are IEEE-754 `f64`. A Rust port with the same operation order stays on `f64`, and `canisters/engine/tests/parity.rs` compares it to bit patterns exported from that TypeScript. Azle would run the TypeScript inside the canister, but it is tied to specific dfx builds and still has to ban `Date.now`. Motoko's floats are a worse match. Rust also has `StableBTreeMap`, which is what the shards use so an upgrade does not wipe state.
+
+## Canister map
+
+| Canister | Role |
+| --- | --- |
+| `frontend` | One asset canister. Boundary nodes and a custom domain cache the static files. It does not hold market state. |
+| `router` | Small index. Shard registry, compact market summaries for the home feed and search, cycle floor, and the factory that installs new shard wasm. |
+| `market_shard` | One market's pool, trades, and (later) comments live in exactly one shard. The dfx canister is shard 0. The router installs the same wasm again when a shard fills. |
+| `ledger_shard` | Balances, pots, profiles, and API-key fields, bucketed by principal hash. Shard 0 is deployed by dfx. Further buckets are the same wasm. |
+| `social` | Reserved. `list_comments` returns an empty list. Comments, notifications, flags, and follows are not migrated. |
+| `internet_identity` | Pulled from mainnet id `rdmx6-jaaaa-aaaaa-aaadq-cai` for local sign-in. |
+
+There is no separate users canister. A user's profile and balance share a ledger shard so one principal hash finds both. The router is the only index the browser needs.
+
+## Call graph and trust
+
+```
+browser
+  |  query registry / search (cached)
+  v
+router ------ note_summary (caller must be a registered market shard)
+  |  \-- create_canister + install_code (management canister, cycles from the router)
+  |  \-- authorize_market on each ledger shard
+  v
+market_shard -- reserve / commit / release / pay_from_pot --> ledger_shard
+```
+
+The browser never sends a balance. `msg.caller` is the account. A ledger shard moves TP only when the caller is a market shard the router (or the controller, at genesis) has authorized. The market shard is the only writer of a pool, and it does that with no `await` between the version check and the write.
+
+Time comes from `ic_cdk::api::time`. The client does not choose the clock. There are no HTTPS outcalls.
+
+## Two-phase TP
+
+A buy is not one cross-canister debit.
+
+1. `reserve(idempotency_key)` moves available TP into a named reservation on the user's ledger shard.
+2. `commit(key)` moves that reservation into the market pot. A second commit is a no-op.
+3. If the market shard then sees a stale version, it calls `refund_commit` and does not change the pool.
+4. If the market shard traps before `commit`, the reservation stays `Reserved`. `expire` returns it to the available balance. Committed money is not expired.
+
+`canisters/engine/tests/protocol.rs` simulates the gap: reserve without commit, then expire, and the balance and the supply match the start. It also checks that commit twice does not double-count, and that release after commit does not refund.
+
+The residual window is a trap after `commit` has succeeded in the ledger and before the market shard records the pool. The client retries the same idempotency key. Commit is a no-op, and the shard applies the pool once. Signup grants (1,000 TP) and the daily bonus (50 TP) are explicit mints, not transfers. Genesis liquidity uses controller-only `mint_pot`.
+
+## Auto-sharding
+
+`route_market` in the engine picks the first market shard under `max_markets` and `max_stable_bytes`. Otherwise it returns `Spawn`. The router's `maintain` timer (30 seconds, not a heartbeat) pulls each shard's `usage` query and then runs that check. `route_new_market` does the same check on demand.
+
+Spawning:
+
+- Refuse, with `cycles_alert`, if the router's cycle balance is below `cycles_floor + spawn_cost`. This is an error string, not a silent skip.
+- `create_canister` on the management canister, with the router as controller, paying `spawn_cost`.
+- `install_code` with the market-shard wasm the controller uploaded through `append_market_wasm`.
+- `authorize_market` on the ledger shards, then `set_ledger` and `set_router` on the new shard.
+
+Existing markets stay where they are. Rebalancing would copy a market to a new shard, switch the index, and delete the old row. That path is not implemented.
+
+`scripts/force-shard.sh` sets `max_markets` to 1, creates one market, and calls `maintain`, which should install a second shard. The log is the evidence. Thresholds, the wasm hash (`market_wasm_hash`), and the cycle numbers are `set_limits` arguments, not constants in the wasm.
+
+## Reads
+
+The home feed and search read the router's summary map. They do not fan out to every shard. `search` and `list_markets` cap a page at 20 rows. A market page then calls that shard's `get_market` query directly. The browser caches `registry()` for the session.
+
+## Upgrades
+
+Stable structures hold the books. `post_upgrade` on the ledger runs `migrate` from `canisters/engine/src/migrate.rs`. Version 0 and 1 become 2. A newer version is left alone. `upgrade_next_shard` installs the uploaded wasm onto one market shard with upgrade mode. Run it once per shard so a bad wasm does not take every shard down together.
+
+## What this design can carry
+
+One canister executes updates one at a time. A practical update that does an inter-canister call is a few milliseconds, so one market shard is on the order of a few hundred trades a second, not tens of thousands. Different shards on the same subnet can run at the same time, up to what the subnet scheduler and block throughput allow. A subnet is still one failure and capacity domain (on the order of a few hundred GB of replicated storage and a bounded canister count).
+
+The next step, when the summary map or the subnet is the bottleneck, is a dedicated search-index canister and a second subnet. The router would store only shard ids, and the index would move with its own wasm.
+
+## Data mapping
+
+| Prisma | Canister state |
+| --- | --- |
+| `User` balance, bonus day | `ledger_shard` available map and bonus map, keyed by principal text |
+| `User` profile, api key | Same account row. API key methods are not exposed yet |
+| `Market` pool, question, resolution | One `market_shard` stable map entry |
+| `LimitOrder` | Not stored yet. The engine has `stake_within_limit` and the parity test |
+| `Position` shares | Vectors on the market record in this slice. A later round moves them to the ledger shard |
+| `Trade`, `ProbPoint` | Not stored. The pool is the source of the price |
+| `Comment`, `Notification`, `MarketReport`, `Follow` | `social` canister, empty |
+| Saved search, recent search | Not migrated |
+
+## Checklist
+
+| Feature | State |
+| --- | --- |
+| dfx project, one `dfx deploy` via `scripts/dfx-deploy.sh` | done |
+| Router registry, search summaries, cycle alert | done |
+| Market shard: create binary, list, get, buy, sell, resolve flag | done |
+| Ledger shard: accounts, reserve, commit, release, refund, expire, bonus | done |
+| Two-phase tests, including a missed commit | done |
+| CPMM parity with `src/lib` | done |
+| Auto-shard factory and `scripts/force-shard.sh` | done |
+| Social canister present, methods empty | deferred |
+| Internet Identity button and local demo identity | done in `icp/` |
+| Limit orders, numeric and multiple markets, comments, flags, notifications, API keys on chain | todo |
+| Mainnet deploy | documented only. This environment cannot buy cycles |
+
+## Local replica
+
+Windows PowerShell cannot run the replica. Install WSL, then:
+
+```powershell
+wsl
+cd /path/to/trigger-point-global
+./scripts/dfx-deploy.sh
+./scripts/force-shard.sh
+```
+
+The script prints `http://<frontend-id>.localhost:4943`. Sign in with **Sign in with Internet Identity** (local II) or **Demo identity (local replica only)**. The demo button is hidden when the hostname is not localhost.
+
+## Mainnet
+
+Do this from a machine that holds cycles. Do not treat a local deploy as mainnet.
+
+```bash
+dfx identity new ops
+dfx identity use ops
+dfx ledger account-id
+# buy cycles and transfer them to that account, then
+dfx ledger fabricate-cycles --network ic   # only works on a local replica
+dfx deploy --network ic --with-cycles 3000000000000
+./scripts/dfx-deploy.sh   # local wiring; on mainnet repeat the canister calls with --network ic
+```
+
+On mainnet, skip `fabricate-cycles`. Create a cycles wallet (`dfx ledger create-canister` / `dfx cycles convert`) and pass `--with-cycles` so the router has enough to spawn later shards. Optional: point a domain at the frontend canister with a boundary-node custom domain (`ic-domains` record and `https://<id>.icp0.io` until DNS is ready). The asset canister stays one canister. Caching is the boundary node's job.
+
+## Build
+
+```bash
+cargo test --manifest-path canisters/Cargo.toml
+cargo build --release --target wasm32-unknown-unknown --manifest-path canisters/Cargo.toml
+```
+
+CI job `canisters` runs both. The Next.js job is unchanged.

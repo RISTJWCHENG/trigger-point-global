@@ -30,3 +30,19 @@ jobs:
           npm start &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000 && break; sleep 2; done
           TPG_BASE=http://127.0.0.1:3000 node e2e/smoke.mjs
+
+  canisters:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cargo test --manifest-path canisters/Cargo.toml
+      - run: cargo build --release --target wasm32-unknown-unknown --manifest-path canisters/Cargo.toml
+      - run: VITE_ROUTER_ID=aaaaa-aa VITE_MARKET_ID=aaaaa-aa VITE_LEDGER_ID=aaaaa-aa npm run build:icp

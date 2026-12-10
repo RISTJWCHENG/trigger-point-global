@@ -18,6 +18,8 @@ Round 12 stores language and theme on the user, requires two agreements to dismi
 
 Round 13 replaces the two-person flag rule with a resolver role, stores recent searches on the user, and adds a read API key. CI already runs `e2e/smoke.mjs`.
 
+Round 14 starts an Internet Computer deployment: a router, market shards, ledger shards, and a static copy of the desk. The Next.js app remains the shipped desk. `docs/ICP_MIGRATION.md` lists what is still on SQLite only.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

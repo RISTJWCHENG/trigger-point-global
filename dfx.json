@@ -1,0 +1,45 @@
+{
+  "canisters": {
+    "router": {
+      "type": "custom",
+      "candid": "canisters/router/router.did",
+      "wasm": "canisters/target/wasm32-unknown-unknown/release/router.wasm",
+      "build": ["cargo build --release --target wasm32-unknown-unknown -p router --manifest-path canisters/Cargo.toml"]
+    },
+    "market_shard": {
+      "type": "custom",
+      "candid": "canisters/market_shard/market_shard.did",
+      "wasm": "canisters/target/wasm32-unknown-unknown/release/market_shard.wasm",
+      "build": ["cargo build --release --target wasm32-unknown-unknown -p market_shard --manifest-path canisters/Cargo.toml"]
+    },
+    "ledger_shard": {
+      "type": "custom",
+      "candid": "canisters/ledger_shard/ledger_shard.did",
+      "wasm": "canisters/target/wasm32-unknown-unknown/release/ledger_shard.wasm",
+      "build": ["cargo build --release --target wasm32-unknown-unknown -p ledger_shard --manifest-path canisters/Cargo.toml"]
+    },
+    "social": {
+      "type": "custom",
+      "candid": "canisters/social/social.did",
+      "wasm": "canisters/target/wasm32-unknown-unknown/release/social.wasm",
+      "build": ["cargo build --release --target wasm32-unknown-unknown -p social --manifest-path canisters/Cargo.toml"]
+    },
+    "frontend": {
+      "type": "assets",
+      "source": ["icp/dist"],
+      "dependencies": ["router", "market_shard", "ledger_shard", "social"]
+    },
+    "internet_identity": {
+      "type": "pull",
+      "id": "rdmx6-jaaaa-aaaaa-aaadq-cai"
+    }
+  },
+  "defaults": {
+    "build": {
+      "args": "",
+      "packtool": ""
+    }
+  },
+  "output_env_file": ".env",
+  "version": 1
+}

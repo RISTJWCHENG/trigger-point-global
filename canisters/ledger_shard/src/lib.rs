@@ -1,0 +1,316 @@
+use candid::{CandidType, Principal};
+use ic_cdk::{caller, query, update};
+use ic_stable_structures::memory_manager::{MemoryId, MemoryManager, VirtualMemory};
+use ic_stable_structures::storable::Bound;
+use ic_stable_structures::{DefaultMemoryImpl, StableBTreeMap, StableCell, Storable};
+use serde::Deserialize;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use tpg_engine::ledger::{LedgerBook, ReserveState};
+use tpg_engine::migrate::migrate;
+use tpg_engine::{SCHEMA_VERSION, STARTING_TP};
+
+type Memory = VirtualMemory<DefaultMemoryImpl>;
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+struct StoredBook {
+    schema: u32,
+    available: Vec<(String, f64)>,
+    pots: Vec<(String, f64)>,
+    reserves: Vec<StoredReserve>,
+}
+
+#[derive(CandidType, Deserialize, Clone, Debug)]
+struct StoredReserve {
+    key: String,
+    user: String,
+    market: String,
+    amount: f64,
+    state: u8,
+    expires_at: u64,
+}
+
+impl Storable for StoredBook {
+    fn to_bytes(&self) -> Cow<[u8]> {
+        Cow::Owned(candid::encode_one(self).expect("encode book"))
+    }
+    fn from_bytes(bytes: Cow<[u8]>) -> Self {
+        candid::decode_one(&bytes).expect("decode book")
+    }
+    const BOUND: Bound = Bound::Unbounded;
+}
+
+thread_local! {
+    static MEMORY: RefCell<MemoryManager<DefaultMemoryImpl>> =
+        RefCell::new(MemoryManager::init(DefaultMemoryImpl::default()));
+    static BOOK: RefCell<StableCell<StoredBook, Memory>> = RefCell::new(StableCell::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(0))),
+        StoredBook { schema: SCHEMA_VERSION, available: vec![], pots: vec![], reserves: vec![] },
+    ).expect("book"));
+    static ALLOWED: RefCell<StableBTreeMap<String, u8, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(1))),
+    ));
+    static ROUTER: RefCell<StableCell<String, Memory>> = RefCell::new(StableCell::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(2))),
+        String::new(),
+    ).expect("router"));
+    static BONUS: RefCell<StableBTreeMap<String, u64, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(3))),
+    ));
+}
+
+fn load() -> LedgerBook {
+    let stored = BOOK.with(|cell| cell.borrow().get().clone());
+    let mut book = LedgerBook::default();
+    for (user, amount) in stored.available {
+        book.available.insert(user, amount);
+    }
+    for (market, amount) in stored.pots {
+        book.pots.insert(market, amount);
+    }
+    for row in stored.reserves {
+        book.reserves.insert(
+            row.key,
+            tpg_engine::ledger::Reserve {
+                user: row.user,
+                market: row.market,
+                amount: row.amount,
+                state: match row.state {
+                    1 => ReserveState::Committed,
+                    2 => ReserveState::Released,
+                    _ => ReserveState::Reserved,
+                },
+                expires_at: row.expires_at,
+            },
+        );
+    }
+    book
+}
+
+fn save(book: &LedgerBook) {
+    let stored = StoredBook {
+        schema: SCHEMA_VERSION,
+        available: book.available.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+        pots: book.pots.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+        reserves: book
+            .reserves
+            .iter()
+            .map(|(key, row)| StoredReserve {
+                key: key.clone(),
+                user: row.user.clone(),
+                market: row.market.clone(),
+                amount: row.amount,
+                state: match row.state {
+                    ReserveState::Reserved => 0,
+                    ReserveState::Committed => 1,
+                    ReserveState::Released => 2,
+                },
+                expires_at: row.expires_at,
+            })
+            .collect(),
+    };
+    BOOK.with(|cell| cell.borrow_mut().set(stored).expect("save book"));
+}
+
+fn is_controller() -> bool {
+    ic_cdk::api::is_controller(&caller())
+}
+
+fn assert_market_caller() -> Result<(), String> {
+    let id = caller().to_text();
+    if ALLOWED.with(|map| map.borrow().contains_key(&id)) {
+        Ok(())
+    } else {
+        Err("only an authorized market shard can move balances".into())
+    }
+}
+
+#[update]
+fn set_router(router: Principal) -> Result<(), String> {
+    if !is_controller() {
+        return Err("only a controller can name the router".into());
+    }
+    ROUTER.with(|cell| cell.borrow_mut().set(router.to_text()).expect("router"));
+    Ok(())
+}
+
+#[update]
+fn authorize_market(shard: Principal) -> Result<(), String> {
+    let router = ROUTER.with(|cell| cell.borrow().get().clone());
+    if !is_controller() && caller().to_text() != router {
+        return Err("only the controller or the router can authorize a market shard".into());
+    }
+    ALLOWED.with(|map| map.borrow_mut().insert(shard.to_text(), 1));
+    Ok(())
+}
+
+#[update]
+fn mint_pot(market: String, amount: f64) -> Result<(), String> {
+    if !is_controller() {
+        return Err("only a controller can mint genesis liquidity".into());
+    }
+    let mut book = load();
+    *book.pots.entry(market).or_insert(0.0) += amount;
+    save(&book);
+    Ok(())
+}
+
+#[update]
+fn open_account() -> f64 {
+    let user = caller().to_text();
+    let mut book = load();
+    let balance = book.open_account(&user, STARTING_TP);
+    save(&book);
+    balance
+}
+
+#[query]
+fn my_balance() -> f64 {
+    load().balance(&caller().to_text())
+}
+
+#[query]
+fn usage() -> Usage {
+    Usage {
+        users: load().available.len() as u32,
+        stable_bytes: ic_cdk::api::stable::stable_size() as u64 * 65_536,
+        cycles: ic_cdk::api::canister_balance128(),
+        schema: SCHEMA_VERSION,
+    }
+}
+
+#[derive(CandidType)]
+struct Usage {
+    users: u32,
+    stable_bytes: u64,
+    cycles: u128,
+    schema: u32,
+}
+
+#[update]
+fn reserve(key: String, user: Principal, market: String, amount: f64, ttl_ns: u64) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    book.reserve(&key, &user.to_text(), &market, amount, ic_cdk::api::time(), ttl_ns)?;
+    save(&book);
+    Ok(())
+}
+
+#[update]
+fn commit(key: String) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    book.commit(&key)?;
+    save(&book);
+    Ok(())
+}
+
+#[update]
+fn release(key: String) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    book.release(&key)?;
+    save(&book);
+    Ok(())
+}
+
+#[update]
+fn refund_commit(key: String) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    let Some(row) = book.reserves.get(&key).cloned() else {
+        return Err("unknown reserve".into());
+    };
+    if row.state != ReserveState::Committed {
+        return Err("reserve is not committed".into());
+    }
+    let pot = book.pot(&row.market);
+    if pot + 1e-6 < row.amount {
+        return Err("pot is short".into());
+    }
+    book.pots.insert(row.market.clone(), pot - row.amount);
+    *book.available.entry(row.user.clone()).or_insert(0.0) += row.amount;
+    if let Some(stored) = book.reserves.get_mut(&key) {
+        stored.state = ReserveState::Released;
+    }
+    save(&book);
+    Ok(())
+}
+
+#[update]
+fn pay_from_pot(key: String, market: String, user: Principal, amount: f64) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    if let Some(existing) = book.reserves.get(&key) {
+        if existing.state == ReserveState::Committed && (existing.amount - amount).abs() < 1e-6 {
+            return Ok(());
+        }
+        return Err("payout key reused".into());
+    }
+    book.credit_from_pot(&market, &user.to_text(), amount)?;
+    book.reserves.insert(
+        key,
+        tpg_engine::ledger::Reserve {
+            user: user.to_text(),
+            market,
+            amount,
+            state: ReserveState::Committed,
+            expires_at: u64::MAX,
+        },
+    );
+    save(&book);
+    Ok(())
+}
+
+#[update]
+fn expire() -> u32 {
+    if assert_market_caller().is_err() && !is_controller() {
+        return 0;
+    }
+    let mut book = load();
+    let count = book.expire(ic_cdk::api::time());
+    save(&book);
+    count as u32
+}
+
+#[update]
+fn claim_bonus() -> Result<f64, String> {
+    let user = caller().to_text();
+    let mut book = load();
+    let day = ic_cdk::api::time() / 86_400_000_000_000;
+    if BONUS.with(|map| map.borrow().get(&user)) == Some(day) {
+        return Ok(book.balance(&user));
+    }
+    book.open_account(&user, STARTING_TP);
+    *book.available.entry(user.clone()).or_insert(0.0) += tpg_engine::DAILY_BONUS_TP;
+    BONUS.with(|map| map.borrow_mut().insert(user, day));
+    let balance = book.balance(&caller().to_text());
+    save(&book);
+    Ok(balance)
+}
+
+#[query]
+fn version() -> u32 {
+    let stored = BOOK.with(|cell| cell.borrow().get().schema);
+    migrate(stored).0
+}
+
+#[ic_cdk::init]
+fn init() {
+    let _ = migrate(0);
+}
+
+#[ic_cdk::post_upgrade]
+fn post_upgrade() {
+    let schema = BOOK.with(|cell| cell.borrow().get().schema);
+    let (next, _) = migrate(schema);
+    if next != schema {
+        BOOK.with(|cell| {
+            let mut stored = cell.borrow().get().clone();
+            stored.schema = next;
+            cell.borrow_mut().set(stored).expect("migrate");
+        });
+    }
+}
+
+ic_cdk::export_candid!();

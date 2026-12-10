@@ -46,6 +46,10 @@ The command bar keeps recent searches in `localStorage` and, when someone is sig
 
 `src/components/keys.tsx`: `j` and `k` move through `[data-testid=market-card]`, `b` bookmarks, `t` opens the market, `?` shows the shortcut sheet. `LangProvider` covers the sidebar, feed, market chrome, and trade panel.
 
+## Internet Computer
+
+`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`.
+
 ## Reliability
 
 `src/app/error.tsx` and `src/app/not-found.tsx` are the shared boundaries. `errorPayload` makes every API error `{ error, code }`. `e2e/smoke.mjs` signs in, buys, creates, comments, and resolves. `npm run check:integrity` checks balances, pools, and probabilities. Neither replaces `npm test`.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TriggerPointGlobal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,620&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+    <script>
+      try {
+        var t = localStorage.getItem("tpg-theme");
+        if (t !== "stone" && t !== "charcoal") t = "atelier";
+        document.documentElement.dataset.theme = t;
+        var l = localStorage.getItem("tpg-lang");
+        if (l !== "zh") l = "en";
+        document.documentElement.dataset.lang = l;
+        document.documentElement.lang = l === "zh" ? "zh-Hans" : "en";
+      } catch (e) {
+        document.documentElement.dataset.theme = "atelier";
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

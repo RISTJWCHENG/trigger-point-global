@@ -67,7 +67,8 @@ fn reentrancy_rejects_a_second_writer_and_a_stale_version() {
     let seen = version;
     version += 1; // the first call committed while the second was awaiting the ledger
     let stale = seen;
-    assert_ne!(stale, version);
+    assert!(tpg_engine::gate::MarketGate::claim_version(version, stale).is_err());
+    assert_eq!(tpg_engine::gate::MarketGate::claim_version(seen, seen).unwrap(), seen + 1);
     let _ = trade;
 }
 

@@ -29,6 +29,8 @@ npm run dev
 
 `npm test` is Vitest. It does not start the browser. `e2e/smoke.mjs` is the signed-in smoke path and needs the app already listening (`TPG_BASE`, default `http://127.0.0.1:3464`).
 
+`docs/ICP_MIGRATION.md` is the canister map. Do not treat `dfx deploy` as a mainnet deploy. The Next.js app on this branch still has to pass `npm test`, `npm run lint`, and `npm run build`.
+
 Language and theme for a signed-in user live on `User.lang` and `User.theme`. A signed-in screenshot must click the theme control and wait for `data-theme`; localStorage alone is overwritten. Flags are dismissed by a resolver (`User.isResolver`). Recent searches are `RecentSearch` rows. Read keys are `User.apiKey` (`tpg_…`). Limit orders on multiple-choice and numeric markets set `LimitOrder.answerId`. `scripts/capture-themes.mjs` records the themed screenshots and refuses identical files.
 
 ## Docs every round

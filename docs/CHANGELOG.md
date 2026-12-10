@@ -91,6 +91,10 @@ A flag is dismissed by a resolver, not by any two accounts. Elena Voss is the se
 
 Stone's quiet gray and the yes/no chip colors were too light on the page. Charcoal's trade panel now sits on a lighter surface with a clearer border, so it does not disappear into the page.
 
+## Round 14
+
+An Internet Computer deployment sits beside the Next.js app. Rust canisters (`router`, `market_shard`, `ledger_shard`, `social`) use stable memory. The router installs another market shard when a shard's market count crosses a limit, and it refuses to do that when cycles are low. Buys reserve TP, then commit it into the market pot, and a missed commit can be expired. The static UI in `icp/` reuses the desk components. Numeric markets, limit orders, and the social graph are not on the canisters yet. See `docs/ICP_MIGRATION.md`.
+
 ## Known gaps
 
 See `docs/ROADMAP.md`. The important ones: anonymous public reads are still allowed, and a seed does not add markets to an existing database.
