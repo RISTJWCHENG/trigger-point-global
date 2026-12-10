@@ -536,7 +536,10 @@ async fn maintain() -> String {
             Ok(id) => notes.push(format!("spawned {id}")),
             Err(error) => notes.push(error),
         },
-        Route::Use(id) => notes.push(format!("room on {id}")),
+        Route::Use(id) => {
+            set_alert(String::new());
+            notes.push(format!("room on {id}"));
+        }
     }
     notes.join("; ")
 }

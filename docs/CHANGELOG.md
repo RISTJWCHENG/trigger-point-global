@@ -97,7 +97,7 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 ## Round 15
 
-Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh` in upgrade mode, after the owner fills `canister_ids.json`. Polls, comments, and the social graph are still not migrated.
+Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
 ## Known gaps
 

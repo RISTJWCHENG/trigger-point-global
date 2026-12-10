@@ -153,7 +153,21 @@ dfx canister update-settings <ledger_shard_id> --network ic --add-controller <ro
 ```
 
 6. `./scripts/deploy-ic.sh` uses `tpg-agent` (or `DFX_IDENTITY_PEM` when that secret is set). It reads each cycles balance, refuses the deploy when any canister is under the floor (default 1 trillion), builds, and installs with `--mode upgrade` only. It never reinstalls. The GitHub Action is the same script. If the identity or an id is missing, the job prints the reason and exits 0. Do not run it until the owner says go.
-7. The log ends with `https://<frontend-id>.icp0.io`. A custom domain is optional (`ic-domains` plus the boundary node). The asset canister stays one canister.
+7. The first mainnet install ran on 10 December 2026 with `tpg-agent`. Empty canisters took `--mode install`. A later run uses `--mode upgrade`. Reinstall was not used. `dfx deploy frontend` also tried to install the backends a second time and the replica refused that (`IC0514`, canister is not empty). The asset canister had already been installed, so the script now continues when the frontend module hash is present. The router, market shard, and ledger shard were then wired with `set_router`, `authorize_market`, `set_ledger`, and `register_genesis`. The market-shard wasm was uploaded so the router can spawn later. No demo market was seeded.
+
+The live page is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. It shows the Round 7 desk, one market shard, and an empty feed. **Sign in with Internet Identity** opens `https://identity.ic0.app/#authorize`. A market id that does not exist makes `get_market` return null; the page stays on “Loading market…” until one exists.
+
+Cycles after that install:
+
+| Canister | Cycles |
+| --- | --- |
+| router | 7,574,779,060,977 |
+| market_shard | 1,836,737,909,213 |
+| ledger_shard | 1,836,569,713,672 |
+| social | 1,840,564,848,317 |
+| frontend | 1,831,689,577,412 |
+
+A custom domain is optional (`ic-domains` plus the boundary node). The asset canister stays one canister.
 
 After the first install, call the same wiring as `scripts/dfx-deploy.sh` with `--network ic`: `set_router`, `authorize_market`, `set_ledger`, `register_genesis`, and `append_market_wasm` so the router can spawn later shards. `fabricate-cycles` works only on a local replica.
 
