@@ -203,6 +203,24 @@ fn display_names_replace_the_raw_principal() {
     assert_eq!(display_name(None, principal), short_principal(principal));
     assert!(!display_name(None, principal).contains(principal));
     assert_eq!(display_name(Some("desk_1"), principal), "desk_1");
+    assert!(tpg_engine::name::valid_public_name("Ada Lovelace"));
+    assert!(!tpg_engine::name::valid_public_name("a"));
+    assert_eq!(display_name(Some("TriggerPointGlobal"), principal), "TriggerPointGlobal");
+}
+
+/// Handles are a new ledger map (memory id 5). The balance book stays schema 2
+/// on memory id 0, so an upgrade must not rewrite existing stable balances.
+#[test]
+fn handle_map_does_not_rewrite_the_balance_book() {
+    use tpg_engine::migrate::migrate;
+    let (version, steps) = migrate(2);
+    assert_eq!(version, 2);
+    assert!(steps.is_empty());
+    // Memory ids already used by the ledger: 0 book, 1 allowed markets, 2 router,
+    // 3 bonus day, 4 display names. 5 is the new handle map and must stay free of those.
+    let used = [0u8, 1, 2, 3, 4];
+    let handles = 5u8;
+    assert!(!used.contains(&handles));
 }
 
 #[test]

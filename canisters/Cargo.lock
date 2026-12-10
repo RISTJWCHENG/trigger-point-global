@@ -624,6 +624,8 @@ dependencies = [
  "candid",
  "ic-cdk",
  "ic-stable-structures",
+ "serde",
+ "tpg_engine",
 ]
 
 [[package]]

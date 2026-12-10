@@ -112,6 +112,7 @@ fi
 export VITE_ROUTER_ID="$(id_of router)"
 export VITE_MARKET_ID="$(id_of market_shard)"
 export VITE_LEDGER_ID="$(id_of ledger_shard)"
+export VITE_SOCIAL_ID="$(id_of social)"
 export VITE_II_ID="rdmx6-jaaaa-aaaaa-aaadq-cai"
 export VITE_HOST="https://icp-api.io"
 

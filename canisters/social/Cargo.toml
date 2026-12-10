@@ -11,3 +11,5 @@ path = "src/lib.rs"
 candid = "0.10"
 ic-cdk = "0.16"
 ic-stable-structures = "0.6"
+serde = { version = "1", features = ["derive"] }
+tpg_engine = { path = "../engine" }

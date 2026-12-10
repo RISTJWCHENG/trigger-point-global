@@ -7,14 +7,16 @@ import { Avatar } from "./avatar";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
+import { useI18n } from "./lang";
 import { cn, formatCents, formatClose, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
 import type { MarketCard as Card } from "@/lib/types";
 
 export function MarketCard({ market, signedIn }: { market: Card; signedIn: boolean }) {
+  const { t, lang } = useI18n();
   const topicId = TOPICS.find((topic) => topic.label === market.topic)?.id ?? "all";
   const leader = [...market.answers].sort((a, b) => b.probability - a.probability)[0];
   const headline = market.type !== "BINARY" && leader ? leader.probability : market.probability;
-  const headlineLabel = market.type !== "BINARY" && leader ? leader.text : "chance";
+  const headlineLabel = market.type !== "BINARY" && leader ? leader.text : t("chance");
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
 
   return (
@@ -73,11 +75,11 @@ export function MarketCard({ market, signedIn }: { market: Card; signedIn: boole
             )}
           </div>
           <p className="mt-2.5 text-xs text-secondary">
-            <span className="num">{formatTp(market.volume, "compact")} TP vol</span>
+            <span className="num">{formatTp(market.volume, "compact")} {t("tpVol")}</span>
             <span className="text-muted"> · </span>
-            <span className="num">{market.traders} traders</span>
+            <span className="num">{market.traders} {market.traders === 1 ? t("trader") : t("traders")}</span>
             <span className="text-muted"> · </span>
-            {formatClose(market.closeAt)}
+            {formatClose(market.closeAt, new Date(), { closes: t("closes"), closed: t("closed"), locale: lang })}
           </p>
         </div>
         <Link href={`/market/${market.slug}`} className="flex shrink-0 flex-col items-end pt-5 text-right">
@@ -125,6 +127,7 @@ function Sparkline({ values }: { values: number[] }) {
 }
 
 function QuickBet({ market, signedIn }: { market: Card; signedIn: boolean }) {
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState<"YES" | "NO" | null>(null);
@@ -163,7 +166,7 @@ function QuickBet({ market, signedIn }: { market: Card; signedIn: boolean }) {
           className={cn("btn-yes h-8 px-3 text-[13px]", open === "YES" && "ring-1 ring-yes")}
           onClick={() => setOpen(open === "YES" ? null : "YES")}
         >
-          Yes {formatCents(market.probability)}
+          {t("yesWord")} {formatCents(market.probability)}
         </button>
         <button
           type="button"
@@ -171,7 +174,7 @@ function QuickBet({ market, signedIn }: { market: Card; signedIn: boolean }) {
           className={cn("btn-no h-8 px-3 text-[13px]", open === "NO" && "ring-1 ring-no")}
           onClick={() => setOpen(open === "NO" ? null : "NO")}
         >
-          No {formatCents(1 - market.probability)}
+          {t("noWord")} {formatCents(1 - market.probability)}
         </button>
       </div>
       {open && (

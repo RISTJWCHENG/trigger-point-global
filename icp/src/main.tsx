@@ -5,12 +5,16 @@ import { SettingsForm } from "@/components/settings-form";
 import { EmptyResults } from "@/components/command-bar";
 import { FeedHeader, type FeedQuery } from "@/components/feed-header";
 import { FeedRail } from "@/components/feed-rail";
+import { NotificationsView } from "@/components/notifications-view";
 import { MarketCard } from "@/components/market-card";
 import { MarketView } from "@/components/market-view";
 import { PortfolioView } from "@/components/portfolio-view";
 import { Shell, type ShellUser } from "@/components/shell";
+import { TOPICS } from "@/lib/constants";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
-import { go, usePathname, useSearchParams } from "../shims/navigation";
+import { useI18n } from "@/components/lang";
+import { TopicName } from "@/components/topic-name";
+import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
 import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
 import "@/app/globals.css";
 
@@ -89,17 +93,38 @@ function toDetail(row: Record<string, unknown>): MarketDetail {
 async function handleApi(url: string, init?: RequestInit) {
   const method = init?.method || "GET";
   const body = init?.body ? JSON.parse(String(init.body)) : {};
-  if (url.startsWith("/api/search")) return Response.json({ markets: [], users: [], topics: [], comments: [] });
+  if (url.startsWith("/api/search/save") || url.startsWith("/api/search/recent")) return Response.json({ ok: true });
+  if (url.startsWith("/api/search")) {
+    const q = new URL(url, "http://desk.local").searchParams.get("q") || "";
+    try {
+      const { router } = await anonymousActors();
+      const hits = (await router.search(q, "", "", 0, 8)) as Record<string, unknown>[];
+      return Response.json({
+        markets: hits.map((row) => ({ slug: text(row.slug), question: text(row.question), probability: Number(row.probability), topic: text(row.topic) })),
+        users: [],
+        topics: [],
+        comments: [],
+      });
+    } catch {
+      return Response.json({ markets: [], users: [], topics: [], comments: [] });
+    }
+  }
   if (url === "/api/auth/signout") {
     await signOut();
     return Response.json({ ok: true });
   }
   if (url === "/api/settings" || url === "/api/settings/api-key") {
-    if (method === "POST" && text(body.name) && currentIdentity()) {
+      if (method === "POST" && currentIdentity()) {
       const { ledger, market } = await actors();
-      const named = (await ledger.set_name(text(body.name))) as { Err?: string };
-      if (named?.Err) return Response.json({ error: named.Err }, { status: 400 });
-      await market.rename_mine(text(body.name));
+      if (text(body.name)) {
+        const named = (await ledger.set_name(text(body.name))) as { Err?: string };
+        if (named?.Err) return Response.json({ error: named.Err }, { status: 400 });
+        await market.rename_mine(text(body.name));
+      }
+      if (text(body.handle) && ledger.set_handle) {
+        const handled = (await ledger.set_handle(text(body.handle))) as { Err?: string };
+        if (handled?.Err) return Response.json({ error: handled.Err }, { status: 400 });
+      }
     }
     return Response.json({ ok: true, apiKey: null });
   }
@@ -113,7 +138,8 @@ async function handleApi(url: string, init?: RequestInit) {
     const slug = text(body.question).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
     const close = Date.parse(text(body.closeAt));
     const closeAt = BigInt(Number.isNaN(close) ? Date.now() + 86_400_000 * 30 : close);
-    const topic = text(body.topic) || "Tech";
+    const topicId = text(body.topic) || "tech";
+    const topic = TOPICS.find((item) => item.id === topicId)?.label || topicId;
     const ante = Number(body.ante) || 100;
     const kind = text(body.type) || "BINARY";
     const created = kind === "BINARY"
@@ -162,6 +188,49 @@ async function handleApi(url: string, init?: RequestInit) {
     const [status, remaining, probability] = raw.split("|");
     return Response.json({ status, remaining: Number(remaining), probability: Number(probability) });
   }
+  const social = (await actors()).social;
+  if (!social) return Response.json({ error: "The social canister is not configured" }, { status: 400 });
+  const comment = url.match(/^\/api\/markets\/([^/]+)\/comments$/);
+  if (comment && method === "POST") {
+    const row = ok((await social.add_comment(comment[1], text(body.body), text(body.parentId))) as { Ok?: Record<string, unknown>; Err?: string }) as Record<string, unknown>;
+    return Response.json({ id: text(row.id) });
+  }
+  const vote = url.match(/^\/api\/markets\/([^/]+)\/vote$/);
+  if (vote && method === "POST") {
+    await social.cast_vote(vote[1], text(body.answerId));
+    return Response.json({ ok: true });
+  }
+  const bookmark = url.match(/^\/api\/markets\/([^/]+)\/bookmark$/);
+  if (bookmark && method === "POST") {
+    const saved = Boolean(await social.bookmark(bookmark[1]));
+    return Response.json({ saved });
+  }
+  const report = url.match(/^\/api\/markets\/([^/]+)\/report$/);
+  if (report && method === "POST") {
+    const flagged = (await social.file_flag(report[1], text(body.reason) || text(body.note))) as { Err?: string };
+    if (flagged?.Err) return Response.json({ error: flagged.Err }, { status: 400 });
+    return Response.json({ ok: true });
+  }
+  const dispute = url.match(/^\/api\/markets\/([^/]+)\/dispute$/);
+  if (dispute && method === "POST") {
+    const filed = (await social.file_dispute(dispute[1], text(body.body))) as { Err?: string };
+    if (filed?.Err) return Response.json({ error: filed.Err }, { status: 400 });
+    return Response.json({ ok: true });
+  }
+  const profileFollow = url.match(/^\/api\/profile\/([^/]+)\/follow$/);
+  if (profileFollow && method === "POST") {
+    const on = await social.follow(profileFollow[1], body.follow !== false);
+    return Response.json({ following: on });
+  }
+  const topicFollow = url.match(/^\/api\/topics\/([^/]+)\/follow$/);
+  if (topicFollow && method === "POST") {
+    const on = await social.follow(`topic:${topicFollow[1]}`, body.follow !== false);
+    return Response.json({ following: on });
+  }
+  if (url === "/api/notifications/read" && method === "POST") {
+    await social.mark_read(text(body.id));
+    return Response.json({ ok: true });
+  }
   return Response.json({ error: "This call is not on the replica yet" }, { status: 400 });
 }
 
@@ -196,11 +265,12 @@ function queryFrom(params: URLSearchParams): FeedQuery {
 }
 
 function SignIn() {
+  const { t } = useI18n();
   const [error, setError] = useState("");
   return (
     <div className="mx-auto max-w-md px-4 py-16">
-      <h1 className="text-2xl font-medium">Sign in</h1>
-      <p className="mt-2 text-sm text-secondary">Internet Identity is the account. The demo identity exists only on a local replica.</p>
+      <h1 className="text-2xl font-medium">{t("signIn")}</h1>
+      <p className="mt-2 text-sm text-secondary">{t("iiLead")}</p>
       {error && <p className="mt-3 text-sm text-no">{error}</p>}
       <div className="mt-5 flex flex-col gap-2">
         <button
@@ -208,7 +278,7 @@ function SignIn() {
           className="btn-primary h-11"
           onClick={() => void signInInternetIdentity().then(() => go("/")).catch((reason: Error) => setError(reason.message))}
         >
-          Sign in with Internet Identity
+          {t("signInII")}
         </button>
         {localDemoAllowed() && (
           <button type="button" data-testid="demo-login" className="btn h-11 border border-line bg-card" onClick={() => void signInDemo().then(() => go("/"))}>
@@ -220,22 +290,31 @@ function SignIn() {
   );
 }
 
+function whoText(value: unknown) {
+  if (typeof value === "string") return value;
+  if (value && typeof (value as { toText?: () => string }).toText === "function") return (value as { toText: () => string }).toText();
+  return "";
+}
+
 function Home({ user }: { user: ShellUser | null }) {
   const [params] = useSearchParams();
   const query = queryFrom(params);
   const [cards, setCards] = useState<Card[]>([]);
+  const [leaders, setLeaders] = useState<{ name: string; amount: number }[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [shards, setShards] = useState(0);
   const [alert, setAlert] = useState("");
   useEffect(() => {
     let stop = false;
     void (async () => {
-      const { router, market } = await anonymousActors();
+      const { router, market, ledger } = await anonymousActors();
       const reg = (await router.registry()) as { market_shards: unknown[]; alert: string };
       if (stop) return;
       setShards(reg.market_shards.length);
       setAlert(reg.alert || "");
       const numOr = (value: string) => (value ? Number(value) : -1);
       const closing = query.closing === "24h" ? 86_400_000 : query.closing === "7d" ? 7 * 86_400_000 : query.closing === "30d" ? 30 * 86_400_000 : 0;
+      const listed = (await market.list_markets(0, 20)) as Record<string, unknown>[];
       const hits = (await router.search_feed(
         query.q,
         [query.topic, query.topics].filter(Boolean).join(","),
@@ -251,40 +330,119 @@ function Home({ user }: { user: ShellUser | null }) {
         0,
         20,
       )) as Record<string, unknown>[];
-      const rows = hits.length ? hits : ((await market.list_markets(0, 20)) as Record<string, unknown>[]);
-      setCards(rows.map((row) => toCard({ ...row, creator_name: row.creator_name || row.creator, kind: row.kind })));
-    })().catch(() => undefined);
+      const full = new Map(listed.map((row) => [text(row.slug), row]));
+      const source = hits.length ? hits : listed;
+      const next = [];
+      for (const row of source) {
+        const extra = full.get(text(row.slug));
+        const kind = text(row.kind) || "BINARY";
+        let answers: Record<string, unknown>[] = [];
+        if (kind !== "BINARY") {
+          try {
+            const act = (await market.activity(text(row.slug))) as { answers?: Record<string, unknown>[] };
+            answers = act.answers || [];
+          } catch {
+            answers = [];
+          }
+        }
+        const card = toCard({
+          ...row,
+          ...(extra || {}),
+          traders: extra?.traders ?? row.traders,
+          volume: extra?.volume ?? row.volume,
+          probability: extra?.probability ?? row.probability,
+          creator_name: extra?.creator_name || row.creator_name || row.creator,
+          kind,
+          close_at_ms: extra?.close_at_ms ?? row.close_at_ms,
+          created_at_ms: extra?.created_at_ms ?? row.created_at_ms,
+        });
+        if (answers.length) {
+          card.answers = answers.map((answer) => ({
+            id: text(answer.id),
+            text: text(answer.text),
+            probability: Number(answer.probability),
+            pool: Number(answer.pool),
+            votes: 0,
+          }));
+          const leader = [...card.answers].sort((a, b) => b.probability - a.probability)[0];
+          if (leader) card.probability = leader.probability;
+        }
+        next.push(card);
+      }
+      if (stop) return;
+      setCards(next);
+      const totals = new Map<string, number>();
+      for (const row of listed) {
+        if (Number(row.volume) <= 0) continue;
+        try {
+          const act = (await market.activity(text(row.slug))) as { trades?: Record<string, unknown>[] };
+          for (const trade of act.trades || []) {
+            if (text(trade.side) !== "BUY") continue;
+            const who = whoText(trade.user);
+            if (!who) continue;
+            totals.set(who, (totals.get(who) || 0) + Number(trade.amount));
+          }
+        } catch {
+          /* an older shard may not expose activity */
+        }
+      }
+      const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const named = [];
+      for (const [principal, amount] of ranked) {
+        let name = principal.slice(0, 11);
+        try {
+          const { Principal } = await import("@dfinity/principal");
+          name = String(await ledger.name_of(Principal.fromText(principal)));
+        } catch {
+          /* keep the short id */
+        }
+        named.push({ name, amount });
+      }
+      if (!stop) setLeaders(named);
+    })().catch(() => undefined).finally(() => { if (!stop) setLoaded(true); });
     return () => {
       stop = true;
     };
   }, [query.q, query.topic, query.topics, query.status, query.type, query.types, query.creator, query.pmin, query.pmax, query.vmin, query.lmin, query.closing]);
+  const topics = [...cards.reduce((map, card) => {
+    const id = TOPICS.find((topic) => topic.label === card.topic)?.id || card.topic.toLowerCase();
+    const row = map.get(id) || { id, label: card.topic, count: 0 };
+    row.count += 1;
+    map.set(id, row);
+    return map;
+  }, new Map<string, { id: string; label: string; count: number }>()).values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  const open = cards.filter((card) => !card.resolution);
+  const closingSoon = [...open].sort((a, b) => +new Date(a.closeAt) - +new Date(b.closeAt)).slice(0, 5);
+  const fresh = [...cards].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5);
+  const rail = <FeedRail movers={[]} trades={[]} signedIn={Boolean(user)} bonusAvailable topics={topics} closing={closingSoon} fresh={fresh} leaders={leaders} />;
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
-      <p className="mb-3 text-xs text-muted" data-testid="shard-count">
-        Market shards {shards}
-        {alert ? ` · ${alert}` : ""}
+    <div className="px-3 py-6 lg:pl-4 lg:pr-[316px]">
+      <p className={alert ? "mb-3 text-xs text-muted" : "sr-only"} data-testid="shard-count">
+        {alert || `Market shards ${shards}`}
       </p>
-      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-8">
-        <div>
-          <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={[]} recentSearches={[]} />
-          <div className="mt-4 space-y-3">
-            {cards.length === 0 ? <EmptyResults tips={[]} /> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
-          </div>
-        </div>
-        <aside className="mt-6 hidden xl:block">
-          <FeedRail movers={[]} trades={[]} signedIn={Boolean(user)} bonusAvailable />
-        </aside>
+      <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={[]} recentSearches={[]} />
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {!loaded ? <p className="px-1 py-8 text-sm text-secondary lg:col-span-2">Loading the replica…</p> : cards.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={[]} /></div> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
       </div>
+      <aside className="mt-6 border-line bg-canvas p-0 lg:fixed lg:inset-y-0 lg:right-0 lg:z-20 lg:mt-0 lg:w-[300px] lg:overflow-y-auto lg:border-l lg:p-4">{rail}</aside>
     </div>
   );
 }
 
 function MarketPage({ slug }: { slug: string }) {
   const [market, setMarket] = useState<MarketDetail | null>(null);
+  const [missing, setMissing] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const revision = useRevision();
   useEffect(() => {
     void anonymousActors().then(async ({ market: actor }) => {
       const row = (await actor.get_market(slug)) as [] | [Record<string, unknown>];
+      if (!row[0]) {
+        setMissing(true);
+        setMarket(null);
+        return;
+      }
+      setMissing(false);
       if (row[0]) {
         const tail = (await actor.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[]; orders?: Record<string, unknown>[] };
         const detail = toDetail({ ...row[0], kind: tail.kind });
@@ -309,13 +467,49 @@ function MarketPage({ slug }: { slug: string }) {
           remaining: Number(order.remaining),
           mine: false,
         }));
+        const social = (await anonymousActors()).social;
+        if (social) {
+          const rows = (await social.list_comments(slug)) as Record<string, unknown>[];
+          const me = currentIdentity()?.getPrincipal().toText() || "";
+          const nodes = rows.map((item) => ({
+            id: text(item.id),
+            body: text(item.body),
+            createdAt: new Date(Number(item.at)).toISOString(),
+            editedAt: null,
+            deleted: false,
+            likes: 0,
+            liked: false,
+            mine: text(item.author) === me,
+            user: { username: text(item.author).slice(0, 11), name: text(item.author).slice(0, 11), avatarColor: "#3d4f63" },
+            badge: null,
+            tradeNote: null,
+            replies: [] as never[],
+            parent: text(item.parent),
+          }));
+          const byId = new Map(nodes.map((node) => [node.id, node]));
+          const roots = [];
+          for (const node of nodes) {
+            const parent = node.parent ? byId.get(node.parent) : undefined;
+            if (parent) parent.replies.push(node);
+            else roots.push(node);
+          }
+          detail.comments = roots;
+          if (detail.answers.length) {
+            const tally = (await social.poll_tally(slug, detail.answers.map((answer) => answer.id))) as [string, number][];
+            for (const [id, votes] of tally) {
+              const answer = detail.answers.find((item) => item.id === id);
+              if (answer) answer.votes = Number(votes);
+            }
+          }
+        }
         setMarket(detail);
       }
     });
     if (currentIdentity()) {
       void actors().then(async ({ ledger }) => setBalance(Number(await ledger.my_balance())));
     }
-  }, [slug]);
+  }, [slug, revision]);
+  if (missing) return <p className="px-8 py-10 text-sm text-secondary">This market is not on the replica.</p>;
   if (!market) return <p className="px-8 py-10 text-sm text-secondary">Loading market…</p>;
   const user = currentIdentity()
     ? { id: currentIdentity()!.getPrincipal().toText(), username: "you", name: "You", balance: balance ?? 0, avatarColor: "#3d4f63", unread: 0 }
@@ -369,10 +563,142 @@ function Portfolio({ user }: { user: ShellUser }) {
   return <PortfolioView data={data} />;
 }
 
+function Notes() {
+  const [items, setItems] = useState<import("@/lib/types").NotificationView[]>([]);
+  const revision = useRevision();
+  useEffect(() => {
+    void actors().then(async ({ social }) => {
+      if (!social) return;
+      const rows = (await social.my_notifications()) as Record<string, unknown>[];
+      setItems(rows.map((row) => ({
+        id: text(row.id),
+        type: text(row.kind),
+        title: text(row.title),
+        body: text(row.body),
+        href: text(row.href),
+        read: Boolean(row.read),
+        createdAt: new Date(Number(row.at)).toISOString(),
+      })));
+    });
+  }, [revision]);
+  return <NotificationsView items={items} />;
+}
+
+function Topics() {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto max-w-[980px] px-4 py-6 lg:px-8">
+      <h1 className="text-2xl font-medium tracking-tight">{t("topics")}</h1>
+      <p className="mt-1 text-sm text-secondary">Browse the desk by the question, not the crowd.</p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {TOPICS.filter((topic) => topic.id !== "all").map((topic) => (
+          <a key={topic.id} href={`/?topic=${topic.id}&fy=0`} className="surface p-4 transition hover:border-secondary" onClick={(event) => { event.preventDefault(); go(`/?topic=${topic.id}&fy=0`); }}>
+            <h2 className="font-medium"><TopicName id={topic.id} /></h2>
+            <p className="mt-1 text-sm text-secondary">{topic.blurb}</p>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Board() {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto max-w-[860px] px-4 py-6 lg:px-8">
+      <h1 className="text-2xl font-medium tracking-tight">{t("leaderboard")}</h1>
+      <p className="mt-1 text-sm text-secondary">No ranked traders yet. Profit shows up here after the first settled market.</p>
+    </div>
+  );
+}
+
+function HandleEditor({ user, onSaved }: { user: ShellUser; onSaved: (next: ShellUser) => void }) {
+  const { t } = useI18n();
+  const [handle, setHandle] = useState(user.username);
+  const [error, setError] = useState("");
+  return (
+    <form className="surface mt-4 p-4" onSubmit={(event) => {
+      event.preventDefault();
+      void (async () => {
+        setError("");
+        try {
+          const result = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle }) });
+          const body = await result.json() as { error?: string };
+          if (!result.ok) throw new Error(body.error || "Could not save");
+          onSaved({ ...user, username: handle });
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not save");
+        }
+      })();
+    }}>
+      <label className="block text-sm text-secondary">
+        {t("handle")}
+        <input value={handle} onChange={(event) => setHandle(event.target.value)} className="field mt-1" maxLength={20} />
+      </label>
+      {error && <p className="mt-2 text-sm text-no">{error}</p>}
+      <button type="submit" className="btn-primary mt-3 h-9 px-4 text-sm">{t("saveName")}</button>
+    </form>
+  );
+}
+
+function needsName(name: string, principal: string) {
+  return name.includes("…") || name === principal || name === principal.slice(0, 8);
+}
+
+function NamePrompt({ user, onSaved, onSkip }: { user: ShellUser; onSaved: (next: ShellUser) => void; onSkip: () => void }) {
+  const { t } = useI18n();
+  const [display, setDisplay] = useState("");
+  const [handle, setHandle] = useState("");
+  const [error, setError] = useState("");
+  async function save() {
+    setError("");
+    try {
+      const { ledger, market } = await actors();
+      if (display.trim()) {
+        const named = (await ledger.set_name(display.trim())) as { Err?: string };
+        if (named?.Err) throw new Error(named.Err);
+        await market.rename_mine(display.trim());
+      }
+      const chosen = handle.trim() || display.trim().replace(/\s+/g, "");
+      if (chosen && ledger.set_handle) {
+        const handled = (await ledger.set_handle(chosen)) as { Err?: string };
+        if (handled?.Err) throw new Error(handled.Err);
+      }
+      const name = display.trim() || user.name;
+      onSaved({ ...user, name, username: chosen || user.username });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save");
+    }
+  }
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
+      <button type="button" className="absolute inset-0 scrim" aria-label={t("skip")} onClick={onSkip} />
+      <div className="surface relative w-full max-w-md p-5">
+        <h2 className="text-xl font-medium">{t("chooseName")}</h2>
+        <p className="mt-2 text-sm text-secondary">{t("chooseNameBody")}</p>
+        <label className="mt-4 block text-sm text-secondary">
+          {t("displayName")}
+          <input value={display} onChange={(event) => setDisplay(event.target.value)} className="field mt-1" maxLength={32} />
+        </label>
+        <label className="mt-3 block text-sm text-secondary">
+          {t("handle")}
+          <input value={handle} onChange={(event) => setHandle(event.target.value)} className="field mt-1" maxLength={20} />
+        </label>
+        {error && <p className="mt-3 text-sm text-no">{error}</p>}
+        <div className="mt-4 flex gap-2">
+          <button type="button" className="btn-primary h-10 flex-1" onClick={() => void save()}>{t("saveName")}</button>
+          <button type="button" className="btn h-10 border border-line bg-card px-4" onClick={onSkip}>{t("skip")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const path = usePathname();
   const [user, setUser] = useState<ShellUser | null>(null);
   const [ready, setReady] = useState(false);
+  const [askName, setAskName] = useState(false);
   useEffect(() => {
     void restoreIdentity().then(async () => {
       const who = currentIdentity();
@@ -385,7 +711,15 @@ function App() {
       const balance = Number(await ledger.open_account());
       const principal = who.getPrincipal().toText();
       const name = String(await ledger.name_of(who.getPrincipal()));
-      setUser({ id: principal, username: name, name, balance, avatarColor: "#3d4f63", unread: 0 });
+      let handle = name;
+      try {
+        handle = String(await ledger.handle_of(who.getPrincipal()));
+      } catch {
+        handle = name;
+      }
+      setUser({ id: principal, username: handle, name, balance, avatarColor: "#3d4f63", unread: 0 });
+      const skipped = localStorage.getItem("tpg-name-skipped") === principal;
+      setAskName(needsName(name, principal) && !skipped);
       setReady(true);
     });
   }, [path]);
@@ -394,6 +728,7 @@ function App() {
   }
   return (
     <Shell user={user}>
+      {askName && user && <NamePrompt user={user} onSaved={(next) => { setUser(next); setAskName(false); }} onSkip={() => { localStorage.setItem("tpg-name-skipped", user.id); setAskName(false); }} />}
       {!ready ? (
         <p className="px-8 py-10 text-sm text-secondary">Loading the replica…</p>
       ) : path.startsWith("/market/") ? (
@@ -402,10 +737,19 @@ function App() {
         user ? <Portfolio user={user} /> : <SignIn />
       ) : path === "/create" ? (
         <div className="mx-auto max-w-3xl px-4 py-6">{user ? <CreateForm balance={user.balance} /> : <SignIn />}</div>
-      ) : path === "/signin" || (path === "/settings" && !user) ? (
+      ) : path === "/topics" || path.startsWith("/topics/") ? (
+        <Topics />
+      ) : path === "/leaderboard" ? (
+        <Board />
+      ) : path === "/notifications" ? (
+        user ? <Notes /> : <SignIn />
+      ) : path === "/signin" || path === "/signup" || (path === "/settings" && !user) ? (
         <SignIn />
       ) : path === "/settings" && user ? (
-        <div className="mx-auto max-w-xl px-4 py-6"><SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} /></div>
+        <div className="mx-auto max-w-xl px-4 py-6">
+          <SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} />
+          <HandleEditor user={user} onSaved={setUser} />
+        </div>
       ) : (
         <Home user={user} />
       )}

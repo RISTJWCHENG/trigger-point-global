@@ -14,7 +14,7 @@ The trading math in `src/lib/cpmm.ts` uses JavaScript numbers, which are IEEE-75
 | `router` | Small index. Shard registry, compact market summaries for the home feed and search, cycle floor, and the factory that installs new shard wasm. |
 | `market_shard` | One market's pool, trades, and (later) comments live in exactly one shard. The dfx canister is shard 0. The router installs the same wasm again when a shard fills. |
 | `ledger_shard` | Balances, pots, profiles, and API-key fields, bucketed by principal hash. Shard 0 is deployed by dfx. Further buckets are the same wasm. |
-| `social` | Reserved. `list_comments` returns an empty list. Comments, notifications, flags, and follows are not migrated. |
+| `social` | Comments, poll votes, follows, notifications, bookmarks, flags, and disputes. Not installed on mainnet in this round. |
 | `internet_identity` | Pulled from mainnet id `rdmx6-jaaaa-aaaaa-aaadq-cai` for local sign-in. |
 
 There is no separate users canister. A user's profile and balance share a ledger shard so one principal hash finds both. The router is the only index the browser needs.
@@ -106,10 +106,10 @@ The next step, when the summary map or the subnet is the bottleneck, is a dedica
 | Auto-shard | `SpawnLock` refuses a second begin while the lease is open, covered by `a_second_spawn_cannot_start_while_the_first_lease_is_open`. The router writes that lease to stable memory before the management-canister call. A trapped spawn expires after 60 seconds |
 | Search | `search_feed` applies topic, status, type, probability, volume, liquidity, closing window, and creator. The home page calls it |
 | Positions, trades, price points | stored beside the market and shown on the portfolio and the market page. The series keeps the latest 40 points |
-| Social canister present, methods empty | deferred |
+| Social canister: comments, poll votes, follows, notifications, bookmarks, flags, disputes | done in this branch. Not deployed to mainnet |
 | Internet Identity button and local demo identity | done in `icp/` |
 | Display name | `set_name` on the ledger. Cards and the profile use it. An unset name is a short principal |
-| Polls, comments, flags, notifications, follows, on-chain API keys, saved and recent searches, disputes, bookmarks, price alerts, split resolutions, rebalancing a market onto another shard | not migrated |
+| On-chain API keys, saved and recent searches, price alerts, split resolutions, rebalancing a market onto another shard | not migrated |
 | Mainnet deploy | documented only. This environment cannot buy cycles |
 
 ## Local replica
@@ -152,10 +152,10 @@ dfx canister update-settings <market_shard_id> --network ic --add-controller <ro
 dfx canister update-settings <ledger_shard_id> --network ic --add-controller <router_id>
 ```
 
-6. `./scripts/deploy-ic.sh` uses `tpg-agent` (or `DFX_IDENTITY_PEM` when that secret is set). It reads each cycles balance, refuses the deploy when any canister is under the floor (default 1 trillion), builds, and installs with `--mode upgrade` only. It never reinstalls. The GitHub Action is the same script. If the identity or an id is missing, the job prints the reason and exits 0. Do not run it until the owner says go.
+6. `./scripts/deploy-ic.sh` uses `tpg-agent` (or `DFX_IDENTITY_PEM` when that secret is set). It reads each cycles balance, refuses the deploy when any canister is under the floor (default 1 trillion), builds, and installs with `--mode upgrade` only. It never reinstalls and never wipes stable memory. The GitHub Action is the same script. If the identity or an id is missing, the job prints the reason and exits 0. After CI is green, merge to `main` and run this script. If any canister is under 1 trillion cycles, or the deploy or the live smoke test fails, stop. Do not reinstall to recover. If the live site breaks, redeploy the previous `main` commit with the same upgrade-only script.
 7. The first mainnet install ran on 10 December 2026 with `tpg-agent`. Empty canisters took `--mode install`. A later run uses `--mode upgrade`. Reinstall was not used. `dfx deploy frontend` also tried to install the backends a second time and the replica refused that (`IC0514`, canister is not empty). The asset canister had already been installed, so the script now continues when the frontend module hash is present. The router, market shard, and ledger shard were then wired with `set_router`, `authorize_market`, `set_ledger`, and `register_genesis`. The market-shard wasm was uploaded so the router can spawn later. No demo market was seeded.
 
-The live page is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. It shows the Round 7 desk, one market shard, and an empty feed. **Sign in with Internet Identity** opens `https://identity.ic0.app/#authorize`. A market id that does not exist makes `get_market` return null; the page stays on “Loading market…” until one exists.
+The live page is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. **Sign in with Internet Identity** opens Internet Identity. The first market is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io/market/will-jensen-huang-still-be-nvidia-s-ceo-on-decem. A missing market used to stay on “Loading market…”; the branch now says it is not on the replica. Create account used to open the feed. Topics and Leaderboard did the same. Those routes now have their own pages. Search suggestions read the router index. Fraunces and Outfit ship in `icp/public/fonts` so the asset canister does not depend on Google Fonts. The deploy script passes the social canister id into the asset build. Handles live in a new ledger stable map (memory id 5). The balance book is not rewritten. Cards read `traders` from `list_markets`, because the search summary does not store that count. Close labels use the UTC calendar.
 
 Cycles after that install:
 

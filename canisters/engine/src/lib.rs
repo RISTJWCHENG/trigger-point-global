@@ -9,6 +9,7 @@ pub mod name;
 pub mod route;
 pub mod search;
 pub mod settle;
+pub mod social;
 
 pub const SCHEMA_VERSION: u32 = 2;
 pub const STARTING_TP: f64 = 1000.0;

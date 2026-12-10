@@ -60,6 +60,10 @@ thread_local! {
     static NAMES: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(4))),
     ));
+    // New map. Existing balance books stay on memory 0 and are not rewritten.
+    static HANDLES: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(5))),
+    ));
 }
 
 fn load() -> LedgerBook {
@@ -174,8 +178,8 @@ fn my_balance() -> f64 {
 
 #[update]
 fn set_name(name: String) -> Result<(), String> {
-    if !tpg_engine::name::valid_display_name(&name) {
-        return Err("name must be 2-20 letters, numbers, or underscore".into());
+    if !tpg_engine::name::valid_public_name(&name) {
+        return Err("name must be 2-32 letters, numbers, spaces, or underscore".into());
     }
     let user = caller().to_text();
     let taken = NAMES.with(|map| map.borrow().iter().any(|(owner, stored)| stored == name && owner != user));
@@ -190,6 +194,33 @@ fn set_name(name: String) -> Result<(), String> {
 fn name_of(user: Principal) -> String {
     let stored = NAMES.with(|map| map.borrow().get(&user.to_text()));
     tpg_engine::name::display_name(stored.as_deref(), &user.to_text())
+}
+
+#[update]
+fn set_handle(handle: String) -> Result<(), String> {
+    if !tpg_engine::name::valid_display_name(&handle) {
+        return Err("handle must be 2-20 letters, numbers, or underscore".into());
+    }
+    let user = caller().to_text();
+    let taken = HANDLES.with(|map| map.borrow().iter().any(|(owner, stored)| stored == handle && owner != user));
+    if taken {
+        return Err("that handle is taken".into());
+    }
+    HANDLES.with(|map| map.borrow_mut().insert(user, handle));
+    Ok(())
+}
+
+#[query]
+fn handle_of(user: Principal) -> String {
+    let stored = HANDLES.with(|map| map.borrow().get(&user.to_text()));
+    if let Some(handle) = stored.filter(|value| tpg_engine::name::valid_display_name(value)) {
+        return handle;
+    }
+    let display = NAMES.with(|map| map.borrow().get(&user.to_text()));
+    if let Some(name) = display.filter(|value| tpg_engine::name::valid_display_name(value)) {
+        return name;
+    }
+    tpg_engine::name::short_principal(&user.to_text())
 }
 
 #[update]
