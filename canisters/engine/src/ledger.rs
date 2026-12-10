@@ -125,6 +125,46 @@ impl LedgerBook {
         count
     }
 
+    /// Move `amount` out of an open reservation into a new reserved key.
+    /// A second peel of the same child key with the same amount is a no-op.
+    pub fn peel(&mut self, parent: &str, child: &str, amount: f64) -> Result<(), String> {
+        if !(amount > 0.0) || !amount.is_finite() {
+            return Err("amount must be positive".into());
+        }
+        if let Some(existing) = self.reserves.get(child) {
+            if (existing.amount - amount).abs() < 1e-6 && existing.state != ReserveState::Released {
+                return Ok(());
+            }
+            return Err("fill key reused".into());
+        }
+        let parent_row = self.reserves.get(parent).cloned().ok_or_else(|| "unknown reserve".to_string())?;
+        if parent_row.state != ReserveState::Reserved {
+            return Err("order is not open".into());
+        }
+        if parent_row.amount + 1e-9 < amount {
+            return Err("order is short".into());
+        }
+        let left = parent_row.amount - amount;
+        if let Some(row) = self.reserves.get_mut(parent) {
+            row.amount = left.max(0.0);
+            if row.amount < 1e-8 {
+                row.amount = 0.0;
+                row.state = ReserveState::Released;
+            }
+        }
+        self.reserves.insert(
+            child.to_string(),
+            Reserve {
+                user: parent_row.user,
+                market: parent_row.market,
+                amount,
+                state: ReserveState::Reserved,
+                expires_at: parent_row.expires_at,
+            },
+        );
+        Ok(())
+    }
+
     pub fn credit_from_pot(&mut self, market: &str, user: &str, amount: f64) -> Result<(), String> {
         if !(amount >= 0.0) || !amount.is_finite() {
             return Err("bad payout".into());

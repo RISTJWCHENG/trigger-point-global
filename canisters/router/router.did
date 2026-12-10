@@ -34,6 +34,8 @@ service : {
   append_market_wasm : (blob) -> (variant { Ok : nat32; Err : text });
   market_wasm_hash : () -> (text) query;
   search : (text, text, text, nat32, nat32) -> (vec SearchHit) query;
+  search_feed : (text, text, text, text, text, float64, float64, float64, float64, nat64, nat64, nat32, nat32) -> (vec record { slug : text; question : text; topic : text; kind : text; probability : float64; volume : float64; liquidity : float64; close_at_ms : nat64; resolution : text; creator : text; shard : principal }) query;
+  note_meta : (text, text, float64) -> (variant { Ok; Err : text });
   note_summary : (SummaryRow) -> (variant { Ok; Err : text });
   note_count : (nat32) -> (variant { Ok; Err : text });
   route_new_market : () -> (variant { Ok : principal; Err : text });

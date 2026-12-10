@@ -168,6 +168,161 @@ pub fn stake_within_limit(pool: Pool, yes: bool, limit_prob: f64, budget: f64) -
     if lo >= 1.0 { lo } else { 0.0 }
 }
 
+pub fn multi_probabilities(pools: &[f64]) -> Result<Vec<f64>, String> {
+    if pools.len() < 2 {
+        return Err("Need at least two outcomes".into());
+    }
+    if pools.iter().any(|pool| !(pool > &0.0) || !pool.is_finite()) {
+        return Err("Invalid outcome pool".into());
+    }
+    let inv: Vec<f64> = pools.iter().map(|pool| 1.0 / pool).collect();
+    let sum: f64 = inv.iter().sum();
+    Ok(inv.into_iter().map(|value| value / sum).collect())
+}
+
+pub fn initial_multi_pool(ante: f64, probabilities: &[f64]) -> Result<Vec<f64>, String> {
+    if !(ante > 0.0) {
+        return Err("Liquidity must be positive".into());
+    }
+    if probabilities.len() < 2 {
+        return Err("Need at least two answers".into());
+    }
+    let raw: Vec<f64> = probabilities.iter().map(|prob| prob.max(0.0)).collect();
+    let total: f64 = raw.iter().sum();
+    if !(total > 0.0) {
+        return Err("Probabilities must sum to a positive number".into());
+    }
+    let normalized: Vec<f64> = raw.into_iter().map(|prob| (prob / total).max(1e-6)).collect();
+    let renorm: f64 = normalized.iter().sum();
+    let probs: Vec<f64> = normalized.into_iter().map(|prob| prob / renorm).collect();
+    let min_p = probs.iter().copied().fold(f64::INFINITY, f64::min);
+    Ok(probs.into_iter().map(|prob| (ante * min_p) / prob).collect())
+}
+
+pub fn buy_multi(pools: &[f64], index: usize, bet: f64) -> Result<(Vec<f64>, f64, Vec<f64>, Vec<f64>), String> {
+    if !(bet > 0.0) || !bet.is_finite() {
+        return Err("Bet must be positive".into());
+    }
+    if index >= pools.len() {
+        return Err("Unknown answer".into());
+    }
+    let before = multi_probabilities(pools)?;
+    let mut ending = pools[index];
+    for (other, reserve) in pools.iter().enumerate() {
+        if other == index {
+            continue;
+        }
+        ending *= reserve / (reserve + bet);
+    }
+    let shares = pools[index] + bet - ending;
+    if !shares.is_finite() || !(shares > 0.0) || !(ending > 0.0) {
+        return Err("Trade is too small for this pool".into());
+    }
+    let next: Vec<f64> = pools
+        .iter()
+        .enumerate()
+        .map(|(other, reserve)| if other == index { ending } else { reserve + bet })
+        .collect();
+    let after = multi_probabilities(&next)?;
+    if after[index] + 1e-12 < before[index] {
+        return Err("Buying an answer did not raise its probability".into());
+    }
+    Ok((next, shares, before, after))
+}
+
+fn shares_sold_for_proceeds(pools: &[f64], index: usize, proceeds: f64) -> f64 {
+    let mut rebuilt = pools[index];
+    for (other, reserve) in pools.iter().enumerate() {
+        if other == index {
+            continue;
+        }
+        let next = reserve - proceeds;
+        if !(next > 0.0) {
+            return f64::INFINITY;
+        }
+        rebuilt *= reserve / next;
+    }
+    rebuilt - pools[index] + proceeds
+}
+
+pub fn sell_multi(pools: &[f64], index: usize, shares: f64) -> Result<(Vec<f64>, f64, Vec<f64>, Vec<f64>), String> {
+    if !(shares > 0.0) || !shares.is_finite() {
+        return Err("Shares must be positive".into());
+    }
+    if index >= pools.len() {
+        return Err("Unknown answer".into());
+    }
+    let others: Vec<f64> = pools.iter().enumerate().filter(|(other, _)| *other != index).map(|(_, reserve)| *reserve).collect();
+    let max_proceeds = others.iter().copied().fold(f64::INFINITY, f64::min) * (1.0 - 1e-9);
+    if !(max_proceeds > 0.0) {
+        return Err("Not enough liquidity to sell".into());
+    }
+    let at_max = shares_sold_for_proceeds(pools, index, max_proceeds);
+    if at_max + 1e-6 < shares {
+        return Err("Not enough liquidity to sell this many shares".into());
+    }
+    let mut lo = 0.0;
+    let mut hi = max_proceeds;
+    for _ in 0..80 {
+        let mid = (lo + hi) / 2.0;
+        if shares_sold_for_proceeds(pools, index, mid) < shares {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let proceeds = hi;
+    let mut ending = pools[index];
+    let mut next: Vec<f64> = pools
+        .iter()
+        .enumerate()
+        .map(|(other, reserve)| if other == index { *reserve } else { reserve - proceeds })
+        .collect();
+    for other in 0..pools.len() {
+        if other == index {
+            continue;
+        }
+        ending *= pools[other] / next[other];
+    }
+    next[index] = ending;
+    if next.iter().any(|reserve| !(reserve > &0.0) || !reserve.is_finite()) {
+        return Err("Sale would deplete the pool".into());
+    }
+    let before = multi_probabilities(pools)?;
+    let after = multi_probabilities(&next)?;
+    Ok((next, proceeds, before, after))
+}
+
+pub fn stake_within_answer_limit(pools: &[f64], index: usize, limit_prob: f64, budget: f64) -> f64 {
+    if !(budget >= 1.0) || !(limit_prob > 0.0) || !(limit_prob < 1.0) || index >= pools.len() {
+        return 0.0;
+    }
+    let Ok(start) = multi_probabilities(pools) else {
+        return 0.0;
+    };
+    if start[index] >= limit_prob - 1e-8 {
+        return 0.0;
+    }
+    let within = |amount: f64| match buy_multi(pools, index, amount) {
+        Ok((_, _, _, after)) => after[index] <= limit_prob + 1e-6,
+        Err(_) => false,
+    };
+    if within(budget) {
+        return budget;
+    }
+    let mut lo = 0.0;
+    let mut hi = budget;
+    for _ in 0..48 {
+        let mid = (lo + hi) / 2.0;
+        if mid >= 1.0 && within(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo >= 1.0 { lo } else { 0.0 }
+}
+
 pub fn payout_rates(resolution: &str, probability: f64) -> (f64, f64) {
     match resolution {
         "YES" => (1.0, 0.0),

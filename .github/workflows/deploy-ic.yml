@@ -2,11 +2,6 @@ name: Deploy IC
 
 on:
   workflow_dispatch:
-    inputs:
-      wipe:
-        description: Reinstall and wipe stable state. Leave false.
-        type: boolean
-        default: false
   push:
     branches:
       - deploy/ic
@@ -34,6 +29,5 @@ jobs:
       - name: Upgrade mainnet canisters
         env:
           DFX_IDENTITY_PEM: ${{ secrets.DFX_IDENTITY_PEM }}
-          WIPE: ${{ github.event_name == 'workflow_dispatch' && inputs.wipe || 'false' }}
           NETWORK: ic
         run: bash scripts/deploy-ic.sh

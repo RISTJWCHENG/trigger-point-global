@@ -95,6 +95,10 @@ Stone's quiet gray and the yes/no chip colors were too light on the page. Charco
 
 An Internet Computer deployment sits beside the Next.js app. Rust canisters (`router`, `market_shard`, `ledger_shard`, `social`) use stable memory. The router installs another market shard when a shard's market count crosses a limit, and it refuses to do that when cycles are low. Buys reserve TP, then commit it into the market pot, and a missed commit can be expired. The static UI in `icp/` reuses the desk components. Numeric markets, limit orders, and the social graph are not on the canisters yet. See `docs/ICP_MIGRATION.md`.
 
+## Round 15
+
+Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh` in upgrade mode, after the owner fills `canister_ids.json`. Polls, comments, and the social graph are still not migrated.
+
 ## Known gaps
 
 See `docs/ROADMAP.md`. The important ones: anonymous public reads are still allowed, and a seed does not add markets to an existing database.

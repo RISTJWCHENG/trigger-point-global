@@ -90,3 +90,19 @@ fn cpmm_matches_the_typescript_engine() {
     close("payout mkt yes", yes, &vectors.mkt.y);
     close("payout mkt no", no, &vectors.mkt.n);
 }
+
+#[test]
+fn multi_and_answer_limits_match_the_typescript_engine() {
+    use tpg_engine::cpmm::{buy_multi, initial_multi_pool, sell_multi, stake_within_answer_limit};
+    let pools = initial_multi_pool(180.0, &[0.5, 0.3, 0.2]).unwrap();
+    close("multi pool0", pools[0], "0000000000005240");
+    close("multi pool1", pools[1], "0000000000005e40");
+    close("multi pool2", pools[2], "0000000000806640");
+    let (next, shares, _, after) = buy_multi(&pools, 0, 25.0).unwrap();
+    close("multi shares", shares, "910ded7717574640");
+    close("multi after", after[0], "3f34d4912ccde33f");
+    close("multi next0", next[0], "6ff21288e8284a40");
+    let (_, proceeds, _, _) = sell_multi(&next, 0, shares).unwrap();
+    close("multi proceeds", proceeds, "0300000000003940");
+    close("answer limit", stake_within_answer_limit(&pools, 1, 0.45, 40.0), "e8106ec6c9cd3740");
+}

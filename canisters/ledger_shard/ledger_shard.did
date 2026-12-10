@@ -13,5 +13,8 @@ service : {
   pay_from_pot : (text, text, principal, float64) -> (variant { Ok; Err : text });
   expire : () -> (nat32);
   claim_bonus : () -> (variant { Ok : float64; Err : text });
+  set_name : (text) -> (variant { Ok; Err : text });
+  name_of : (principal) -> (text) query;
+  peel : (text, text, float64) -> (variant { Ok; Err : text });
   version : () -> (nat32) query;
 }

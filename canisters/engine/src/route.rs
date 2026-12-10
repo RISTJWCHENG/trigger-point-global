@@ -39,6 +39,28 @@ pub fn check_cycles(balance: u128, floor: u128, spawn_cost: u128) -> Result<(), 
     }
 }
 
+/// A spawn lease. `try_begin` fails while `now` is still inside the lease,
+/// so a second caller cannot start a shard while the first one is in flight.
+/// The lease expires so a trap does not leave the router unable to spawn.
+#[derive(Clone, Debug, Default)]
+pub struct SpawnLock {
+    pub busy_until_ns: u64,
+}
+
+impl SpawnLock {
+    pub fn try_begin(&mut self, now: u64, lease_ns: u64) -> Result<(), String> {
+        if now < self.busy_until_ns {
+            return Err("a shard spawn is already in progress".into());
+        }
+        self.busy_until_ns = now.saturating_add(lease_ns);
+        Ok(())
+    }
+
+    pub fn end(&mut self) {
+        self.busy_until_ns = 0;
+    }
+}
+
 pub fn principal_bucket(principal: &str, buckets: u32) -> u32 {
     if buckets == 0 {
         return 0;

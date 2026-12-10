@@ -1,0 +1,672 @@
+use candid::{CandidType, Principal};
+use ic_cdk::{caller, query, update};
+use ic_stable_structures::memory_manager::MemoryId;
+use ic_stable_structures::storable::Bound;
+use ic_stable_structures::{StableBTreeMap, Storable};
+use serde::Deserialize;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_binary, sell_multi, stake_within_answer_limit, stake_within_limit};
+use tpg_engine::name::{display_name, short_principal};
+use tpg_engine::settle::{settle, Holding};
+
+use crate::{ledger_call, Market, Share, GATE, MARKETS, MEMORY, ROUTER};
+
+#[derive(CandidType, Deserialize, Clone)]
+pub struct Answer {
+    pub id: String,
+    pub text: String,
+    pub pool: f64,
+    pub probability: f64,
+}
+
+#[derive(CandidType, Deserialize, Clone)]
+pub struct Point {
+    pub t: u64,
+    pub p: f64,
+}
+
+#[derive(CandidType, Deserialize, Clone)]
+pub struct TradeRow {
+    pub id: String,
+    pub user: Principal,
+    pub name: String,
+    pub outcome: String,
+    pub side: String,
+    pub amount: f64,
+    pub shares: f64,
+    pub before: f64,
+    pub after: f64,
+    pub at: u64,
+}
+
+#[derive(CandidType, Deserialize, Clone)]
+pub struct OrderRow {
+    pub id: String,
+    pub user: Principal,
+    pub outcome: String,
+    pub limit_prob: f64,
+    pub remaining: f64,
+    pub status: String,
+}
+
+#[derive(CandidType, Deserialize, Clone)]
+pub struct Book {
+    pub user: Principal,
+    pub side: String,
+    pub shares: f64,
+    pub invested: f64,
+}
+
+#[derive(CandidType, Deserialize, Clone)]
+pub struct Tail {
+    pub kind: String,
+    pub answers: Vec<Answer>,
+    pub points: Vec<Point>,
+    pub trades: Vec<TradeRow>,
+    pub orders: Vec<OrderRow>,
+    pub books: Vec<Book>,
+}
+
+impl Storable for Tail {
+    fn to_bytes(&self) -> Cow<[u8]> {
+        Cow::Owned(candid::encode_one(self).expect("tail"))
+    }
+    fn from_bytes(bytes: Cow<[u8]>) -> Self {
+        candid::decode_one(&bytes).unwrap_or_else(|_| Tail::binary())
+    }
+    const BOUND: Bound = Bound::Unbounded;
+}
+
+impl Tail {
+    fn binary() -> Self {
+        Self { kind: "BINARY".into(), answers: vec![], points: vec![], trades: vec![], orders: vec![], books: vec![] }
+    }
+}
+
+thread_local! {
+    static TAILS: RefCell<StableBTreeMap<String, Tail, crate::Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(4))),
+    ));
+}
+
+fn load_tail(slug: &str) -> Tail {
+    TAILS.with(|map| map.borrow().get(&slug.to_string()).unwrap_or_else(Tail::binary))
+}
+
+fn save_tail(slug: &str, tail: Tail) {
+    TAILS.with(|map| map.borrow_mut().insert(slug.to_string(), tail));
+}
+
+fn edit_market(slug: &str, edit: impl FnOnce(&mut Market)) {
+    let Some(mut market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return;
+    };
+    edit(&mut market);
+    MARKETS.with(|map| map.borrow_mut().insert(slug.to_string(), market));
+}
+
+pub fn is_choice(slug: &str) -> bool {
+    let kind = load_tail(slug).kind;
+    kind == "MULTIPLE" || kind == "NUMERIC"
+}
+
+async fn label_for(user: Principal) -> String {
+    match ledger_call::<String>("name_of", (user,)).await {
+        Ok(name) if !name.is_empty() => name,
+        _ => short_principal(&user.to_text()),
+    }
+}
+
+async fn debit_ante(slug: &str, user: Principal, ante: f64) -> Result<(), String> {
+    let key = format!("ante:{slug}");
+    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.to_string(), ante, 120_000_000_000u64)).await?;
+    reserved?;
+    let committed: Result<(), String> = ledger_call("commit", (key.clone(),)).await?;
+    if let Err(error) = committed {
+        let _ = ledger_call::<Result<(), String>>("release", (key,)).await;
+        return Err(error);
+    }
+    Ok(())
+}
+
+async fn publish(market: &Market, kind: &str) {
+    let Ok(router) = Principal::from_text(ROUTER.with(|cell| cell.borrow().get().clone())) else {
+        return;
+    };
+    #[derive(CandidType)]
+    struct Note {
+        slug: String,
+        question: String,
+        topic: String,
+        probability: f64,
+        volume: f64,
+        close_at_ms: u64,
+        resolution: String,
+        creator: String,
+        shard: String,
+    }
+    let row = Note {
+        slug: market.slug.clone(),
+        question: market.question.clone(),
+        topic: market.topic.clone(),
+        probability: market.probability,
+        volume: market.volume,
+        close_at_ms: market.close_at_ms,
+        resolution: market.resolution.clone().unwrap_or_default(),
+        creator: market.creator_name.clone(),
+        shard: ic_cdk::id().to_text(),
+    };
+    let _ = ic_cdk::call::<_, (Result<(), String>,)>(router, "note_summary", (row,)).await;
+    let _ = ic_cdk::call::<_, (Result<(), String>,)>(router, "note_meta", (market.slug.clone(), kind.to_string(), market.ante)).await;
+}
+
+pub async fn open_market(
+    slug: String,
+    question: String,
+    description: String,
+    topic: String,
+    kind: String,
+    labels: Vec<String>,
+    weights: Vec<f64>,
+    ante: f64,
+    close_at_ms: u64,
+) -> Result<String, String> {
+    if question.len() < 10 || description.len() < 20 {
+        return Err("question or criteria are too short".into());
+    }
+    if ante < 50.0 || ante > tpg_engine::MAX_STAKE {
+        return Err("ante is out of range".into());
+    }
+    if MARKETS.with(|map| map.borrow().contains_key(&slug)) {
+        return Err("slug already exists".into());
+    }
+    let kind = kind.to_uppercase();
+    let user = caller();
+    let name = label_for(user).await;
+    let (yes, no, p, probability, answers) = if kind == "BINARY" {
+        let prob = weights.first().copied().unwrap_or(0.5);
+        let pool = initial_binary_pool(ante, prob)?;
+        (pool.yes, pool.no, pool.p, tpg_engine::cpmm::binary_probability(pool), vec![])
+    } else if kind == "MULTIPLE" || kind == "NUMERIC" {
+        if labels.len() < 2 || labels.len() > 8 {
+            return Err("Add at least two answers".into());
+        }
+        let raw: Vec<f64> = if weights.len() == labels.len() && weights.iter().sum::<f64>() > 0.0 { weights } else { vec![1.0; labels.len()] };
+        let pools = initial_multi_pool(ante, &raw)?;
+        let probs = tpg_engine::cpmm::multi_probabilities(&pools)?;
+        let answers = labels
+            .into_iter()
+            .enumerate()
+            .map(|(index, text)| Answer { id: format!("a{index}"), text, pool: pools[index], probability: probs[index] })
+            .collect::<Vec<_>>();
+        let probability = probs.iter().copied().fold(0.0, f64::max);
+        (0.0, 0.0, 0.5, probability, answers)
+    } else {
+        return Err("type must be BINARY, MULTIPLE, or NUMERIC".into());
+    };
+    debit_ante(&slug, user, ante).await?;
+    let market = Market {
+        slug: slug.clone(),
+        question,
+        description,
+        topic,
+        yes,
+        no,
+        p,
+        probability,
+        volume: 0.0,
+        pot: ante,
+        ante,
+        traders: 0,
+        close_at_ms,
+        created_at_ms: ic_cdk::api::time() / 1_000_000,
+        resolution: None,
+        creator: user,
+        creator_name: if name.is_empty() { display_name(None, &user.to_text()) } else { name },
+        version: 1,
+        shares_yes: vec![],
+        shares_no: vec![],
+    };
+    MARKETS.with(|map| map.borrow_mut().insert(slug.clone(), market.clone()));
+    save_tail(&slug, Tail { kind: kind.clone(), answers, ..Tail::binary() });
+    publish(&market, &kind).await;
+    Ok(slug)
+}
+
+fn push_cap<T>(rows: &mut Vec<T>, row: T) {
+    rows.push(row);
+    if rows.len() > 40 {
+        rows.remove(0);
+    }
+}
+
+fn bump_book(tail: &mut Tail, user: Principal, side: &str, shares: f64, invested: f64) {
+    if let Some(book) = tail.books.iter_mut().find(|book| book.user == user && book.side == side) {
+        book.shares += shares;
+        book.invested += invested;
+    } else {
+        tail.books.push(Book { user, side: side.into(), shares, invested });
+    }
+}
+
+pub fn remember_binary(slug: &str, user: &Principal, outcome: &str, amount: f64, receipt: &str, buying: bool, sold_shares: f64) {
+    let mut parts = receipt.split('|');
+    let first = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
+    let after = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
+    let mut tail = load_tail(slug);
+    let share_delta = if buying { first } else { -sold_shares };
+    let invested = if buying { amount } else { -amount };
+    bump_book(&mut tail, *user, outcome, share_delta, invested);
+    push_cap(&mut tail.points, Point { t: ic_cdk::api::time() / 1_000_000, p: after });
+    let trade_id = format!("{}:{}", slug, tail.trades.len());
+    push_cap(
+        &mut tail.trades,
+        TradeRow {
+            id: trade_id,
+            user: *user,
+            name: String::new(),
+            outcome: outcome.into(),
+            side: if buying { "BUY".into() } else { "SELL".into() },
+            amount,
+            shares: if buying { first } else { sold_shares },
+            before: after,
+            after,
+            at: ic_cdk::api::time() / 1_000_000,
+        },
+    );
+    save_tail(slug, tail);
+}
+
+pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String) -> Result<String, String> {
+    let user = caller();
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    let key = format!("{idem}:{slug}");
+    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, 30_000_000_000u64)).await?;
+    if let Err(error) = reserved {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err(error);
+    }
+    let committed: Result<(), String> = ledger_call("commit", (key.clone(),)).await?;
+    if let Err(error) = committed {
+        let _ = ledger_call::<Result<(), String>>("release", (key,)).await;
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err(error);
+    }
+    if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Ok(receipt);
+    }
+    let applied = apply_choice_buy(&slug, user, &answer, amount);
+    let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    match applied {
+        Ok(text) => {
+            crate::APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
+            Ok(text)
+        }
+        Err(error) => {
+            let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
+            Err(error)
+        }
+    }
+}
+
+fn apply_choice_buy(slug: &str, user: Principal, answer: &str, amount: f64) -> Result<String, String> {
+    let mut tail = load_tail(slug);
+    let index = tail.answers.iter().position(|row| row.id == answer).ok_or("Choose an answer")?;
+    let pools: Vec<f64> = tail.answers.iter().map(|row| row.pool).collect();
+    let (next, shares, before, after) = buy_multi(&pools, index, amount)?;
+    for (row, pool) in tail.answers.iter_mut().zip(next.iter()) {
+        row.pool = *pool;
+    }
+    let probs = tpg_engine::cpmm::multi_probabilities(&next)?;
+    for (row, prob) in tail.answers.iter_mut().zip(probs.iter()) {
+        row.probability = *prob;
+    }
+    bump_book(&mut tail, user, answer, shares, amount);
+    push_cap(&mut tail.points, Point { t: ic_cdk::api::time() / 1_000_000, p: after[index] });
+    let trade_id = format!("{slug}:{}", tail.trades.len());
+    push_cap(
+        &mut tail.trades,
+        TradeRow {
+            id: trade_id,
+            user,
+            name: String::new(),
+            outcome: tail.answers[index].text.clone(),
+            side: "BUY".into(),
+            amount,
+            shares,
+            before: before[index],
+            after: after[index],
+            at: ic_cdk::api::time() / 1_000_000,
+        },
+    );
+    let shown = after[index];
+    let text_answer = tail.answers[index].text.clone();
+    save_tail(slug, tail);
+    edit_market(slug, |market| {
+        market.probability = shown;
+        market.volume += amount;
+        market.pot += amount;
+        market.version += 1;
+    });
+    Ok(format!("{shares}|{shown}|{text_answer}"))
+}
+
+pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String) -> Result<String, String> {
+    let user = caller();
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    let quote = (|| {
+        let tail = load_tail(&slug);
+        let index = tail.answers.iter().position(|row| row.id == answer).ok_or_else(|| "Choose an answer".to_string())?;
+        let held = tail.books.iter().find(|book| book.user == user && book.side == answer).map(|book| book.shares).unwrap_or(0.0);
+        if held + 1e-9 < shares {
+            return Err("You don't have those shares".into());
+        }
+        let pools: Vec<f64> = tail.answers.iter().map(|row| row.pool).collect();
+        let (next, proceeds, before, after) = sell_multi(&pools, index, shares)?;
+        Ok((index, next, proceeds, before, after))
+    })();
+    let (index, next, proceeds, before, after) = match quote {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
+    let key = format!("sell:{idem}:{slug}");
+    let paid: Result<(), String> = ledger_call("pay_from_pot", (key.clone(), slug.clone(), user, proceeds)).await?;
+    if let Err(error) = paid {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err(error);
+    }
+    let mut tail = load_tail(&slug);
+    for (row, pool) in tail.answers.iter_mut().zip(next.iter()) {
+        row.pool = *pool;
+    }
+    if let Ok(probs) = tpg_engine::cpmm::multi_probabilities(&next) {
+        for (row, prob) in tail.answers.iter_mut().zip(probs.iter()) {
+            row.probability = *prob;
+        }
+    }
+    if let Some(book) = tail.books.iter_mut().find(|book| book.user == user && book.side == answer) {
+        book.shares = (book.shares - shares).max(0.0);
+        book.invested -= proceeds;
+    }
+    let shown = after[index];
+    save_tail(&slug, tail);
+    edit_market(&slug, |market| {
+        market.probability = shown;
+        market.volume += proceeds;
+        market.pot = (market.pot - proceeds).max(0.0);
+        market.version += 1;
+    });
+    let _ = (before, GATE.with(|gate| gate.borrow_mut().leave(&slug, token)));
+    Ok(format!("{proceeds}|{shown}"))
+}
+
+pub async fn resolve_market(slug: String, raw: String) -> Result<String, String> {
+    let user = caller();
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    let snapshot = MARKETS.with(|map| map.borrow().get(&slug));
+    let Some(market) = snapshot else {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err("market not found".into());
+    };
+    if market.creator != user {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err("only the creator can resolve".into());
+    }
+    if market.resolution.is_some() {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Ok(market.resolution.unwrap_or_default());
+    }
+    let tail = load_tail(&slug);
+    let (resolution, probability, winner) = if let Some(prob) = raw.strip_prefix("MKT:") {
+        let value = prob.parse::<f64>().unwrap_or(-1.0);
+        if !(0.0..=1.0).contains(&value) {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err("Enter a resolution probability between 0 and 1".into());
+        }
+        ("MKT", value, String::new())
+    } else if let Some(answer) = raw.strip_prefix("ANSWER:") {
+        ("ANSWER", 1.0, answer.to_string())
+    } else if raw == "YES" || raw == "NO" || raw == "CANCEL" {
+        (raw.as_str(), if raw == "YES" { 1.0 } else if raw == "NO" { 0.0 } else { market.probability }, String::new())
+    } else {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err("resolution must be YES, NO, CANCEL, MKT:<p>, or ANSWER:<id>".into());
+    };
+    let mut holdings = Vec::new();
+    if tail.kind == "BINARY" || tail.books.is_empty() {
+        for row in &market.shares_yes {
+            let invested = tail.books.iter().find(|book| book.user == row.user && book.side == "YES").map(|book| book.invested).unwrap_or(0.0);
+            holdings.push(Holding { user: row.user.to_text(), side: "YES".into(), shares: row.amount, invested });
+        }
+        for row in &market.shares_no {
+            let invested = tail.books.iter().find(|book| book.user == row.user && book.side == "NO").map(|book| book.invested).unwrap_or(0.0);
+            holdings.push(Holding { user: row.user.to_text(), side: "NO".into(), shares: row.amount, invested });
+        }
+    }
+    if tail.kind != "BINARY" {
+        holdings.clear();
+        for book in &tail.books {
+            holdings.push(Holding { user: book.user.to_text(), side: book.side.clone(), shares: book.shares, invested: book.invested });
+        }
+    }
+    let credits = match settle(market.pot, &market.creator.to_text(), &holdings, resolution, probability, &winner) {
+        Ok(credits) => credits,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
+    for (index, credit) in credits.iter().enumerate() {
+        if credit.amount <= 1e-8 {
+            continue;
+        }
+        let Ok(who) = Principal::from_text(&credit.user) else {
+            continue;
+        };
+        let key = format!("resolve:{slug}:{index}");
+        let paid: Result<(), String> = ledger_call("pay_from_pot", (key, slug.clone(), who, credit.amount)).await?;
+        if let Err(error) = paid {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    }
+    let stored = if resolution == "ANSWER" { winner.clone() } else { resolution.to_string() };
+    let shown = if resolution == "YES" { 1.0 } else if resolution == "NO" { 0.0 } else { probability };
+    edit_market(&slug, |market| {
+        market.resolution = Some(stored.clone());
+        market.probability = shown;
+        market.pot = 0.0;
+        market.shares_yes.clear();
+        market.shares_no.clear();
+        market.version += 1;
+    });
+    let mut tail = load_tail(&slug);
+    for book in &mut tail.books {
+        book.shares = 0.0;
+        book.invested = 0.0;
+    }
+    save_tail(&slug, tail);
+    let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    Ok(stored)
+}
+
+pub async fn fill_one(slug: &str) -> Result<(), String> {
+    let tail = load_tail(slug);
+    if tail.kind != "BINARY" {
+        return Ok(());
+    }
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return Ok(());
+    };
+    let Some(order) = tail.orders.iter().filter(|order| order.status == "OPEN" && order.remaining >= 1.0).max_by(|a, b| a.limit_prob.partial_cmp(&b.limit_prob).unwrap_or(std::cmp::Ordering::Equal)) else {
+        return Ok(());
+    };
+    let yes = order.outcome == "YES";
+    let price = if yes { market.probability } else { 1.0 - market.probability };
+    if price >= order.limit_prob - 1e-8 {
+        return Ok(());
+    }
+    let spend = stake_within_limit(crate::pool_of(&market), yes, order.limit_prob, order.remaining);
+    if spend < 1.0 {
+        return Ok(());
+    }
+    let parent = format!("limit:{}:{slug}", order.id);
+    let child = format!("fill:{}:{slug}:{}", order.id, market.version);
+    let peeled: Result<(), String> = ledger_call("peel", (parent, child.clone(), spend)).await?;
+    peeled?;
+    let committed: Result<(), String> = ledger_call("commit", (child,)).await?;
+    committed?;
+    let trade = buy_binary(crate::pool_of(&market), yes, spend)?;
+    let user = order.user;
+    let outcome = order.outcome.clone();
+    let id = order.id.clone();
+    let filled = trade.shares;
+    let after = trade.after;
+    let pool_yes = trade.pool.yes;
+    let pool_no = trade.pool.no;
+    edit_market(slug, |market| {
+        market.yes = pool_yes;
+        market.no = pool_no;
+        market.probability = after;
+        market.volume += spend;
+        market.pot += spend;
+        if yes {
+            bump_share(&mut market.shares_yes, user, filled);
+        } else {
+            bump_share(&mut market.shares_no, user, filled);
+        }
+        market.version += 1;
+    });
+    let mut tail = load_tail(slug);
+    if let Some(order) = tail.orders.iter_mut().find(|order| order.id == id) {
+        order.remaining = (order.remaining - spend).max(0.0);
+        if order.remaining < 1.0 {
+            order.remaining = 0.0;
+            order.status = "FILLED".into();
+        }
+    }
+        bump_book(&mut tail, user, &outcome, filled, spend);
+    save_tail(slug, tail);
+    Ok(())
+}
+
+fn bump_share(rows: &mut Vec<Share>, user: Principal, delta: f64) {
+    if let Some(found) = rows.iter_mut().find(|row| row.user == user) {
+        found.amount += delta;
+    } else if delta.abs() > 1e-12 {
+        rows.push(Share { user, amount: delta });
+    }
+}
+
+#[update]
+async fn create_choice(slug: String, question: String, description: String, topic: String, kind: String, labels: Vec<String>, weights: Vec<f64>, ante: f64, close_at_ms: u64) -> Result<String, String> {
+    open_market(slug, question, description, topic, kind, labels, weights, ante, close_at_ms).await
+}
+
+#[update]
+async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64, idem: String) -> Result<String, String> {
+    if !(amount >= 1.0) || amount > tpg_engine::MAX_STAKE {
+        return Err("amount is out of range".into());
+    }
+    if !(limit_prob > 0.0) || !(limit_prob < 1.0) {
+        return Err("limit must be between 0 and 1".into());
+    }
+    let user = caller();
+    let key = format!("limit:{idem}:{slug}");
+    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, 86_400_000_000_000u64)).await?;
+    reserved?;
+    let mut tail = load_tail(&slug);
+    let order = OrderRow { id: idem.clone(), user, outcome: outcome.clone(), limit_prob, remaining: amount, status: "OPEN".into() };
+    tail.orders.push(order);
+    save_tail(&slug, tail);
+    let _ = fill_one(&slug).await;
+    let status = load_tail(&slug).orders.iter().find(|order| order.id == idem).map(|order| order.status.clone()).unwrap_or_else(|| "OPEN".into());
+    let remaining = load_tail(&slug).orders.iter().find(|order| order.id == idem).map(|order| order.remaining).unwrap_or(amount);
+    let probability = MARKETS.with(|map| map.borrow().get(&slug).map(|market| market.probability).unwrap_or(0.0));
+    Ok(format!("{status}|{remaining}|{probability}"))
+}
+
+#[update]
+async fn cancel_limit(slug: String, idem: String) -> Result<String, String> {
+    let user = caller();
+    let mut tail = load_tail(&slug);
+    let Some(order) = tail.orders.iter_mut().find(|order| order.id == idem && order.user == user) else {
+        return Err("order not found".into());
+    };
+    if order.status != "OPEN" {
+        return Ok(order.status.clone());
+    }
+    let key = format!("limit:{idem}:{slug}");
+    let released: Result<(), String> = ledger_call("release", (key,)).await?;
+    released?;
+    order.status = "CANCELLED".into();
+    order.remaining = 0.0;
+    save_tail(&slug, tail);
+    Ok("CANCELLED".into())
+}
+
+#[query]
+fn activity(slug: String) -> Tail {
+    load_tail(&slug)
+}
+
+#[derive(CandidType)]
+pub struct PositionOut {
+    slug: String,
+    question: String,
+    topic: String,
+    kind: String,
+    side: String,
+    shares: f64,
+    invested: f64,
+    probability: f64,
+    resolved: bool,
+}
+
+#[query]
+fn my_positions() -> Vec<PositionOut> {
+    let user = caller();
+    let mut rows = Vec::new();
+    MARKETS.with(|map| {
+        for (slug, market) in map.borrow().iter() {
+            let tail = load_tail(&slug);
+            if tail.books.is_empty() {
+                for share in market.shares_yes.iter().filter(|share| share.user == user) {
+                    rows.push(PositionOut { slug: slug.clone(), question: market.question.clone(), topic: market.topic.clone(), kind: "BINARY".into(), side: "YES".into(), shares: share.amount, invested: 0.0, probability: market.probability, resolved: market.resolution.is_some() });
+                }
+                for share in market.shares_no.iter().filter(|share| share.user == user) {
+                    rows.push(PositionOut { slug: slug.clone(), question: market.question.clone(), topic: market.topic.clone(), kind: "BINARY".into(), side: "NO".into(), shares: share.amount, invested: 0.0, probability: market.probability, resolved: market.resolution.is_some() });
+                }
+            }
+            for book in tail.books.iter().filter(|book| book.user == user && book.shares > 1e-8) {
+                rows.push(PositionOut { slug: slug.clone(), question: market.question.clone(), topic: market.topic.clone(), kind: tail.kind.clone(), side: book.side.clone(), shares: book.shares, invested: book.invested, probability: market.probability, resolved: market.resolution.is_some() });
+            }
+        }
+    });
+    rows
+}
+
+#[update]
+fn rename_mine(name: String) -> Result<u32, String> {
+    if !tpg_engine::name::valid_display_name(&name) {
+        return Err("name must be 2-20 letters, numbers, or underscore".into());
+    }
+    let user = caller();
+    let mut count = 0u32;
+    let slugs: Vec<String> = MARKETS.with(|map| map.borrow().iter().filter(|(_, market)| market.creator == user).map(|(slug, _)| slug).collect());
+    for slug in slugs {
+        edit_market(&slug, |market| market.creator_name = name.clone());
+        count += 1;
+    }
+    Ok(count)
+}
+
+#[allow(dead_code)]
+fn _use_limit(pools: &[f64]) -> f64 {
+    stake_within_answer_limit(pools, 0, 0.5, 10.0)
+}

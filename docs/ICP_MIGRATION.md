@@ -97,18 +97,19 @@ The next step, when the summary map or the subnet is the bottleneck, is a dedica
 | --- | --- |
 | dfx project, one `dfx deploy` via `scripts/dfx-deploy.sh` | done |
 | Router registry, search summaries, cycle alert | done |
-| Market shard: create binary, list, get, buy, sell | done on the local replica. A repeated idempotency key returns the stored receipt and does not move the pool again |
-| Resolve | records YES, NO, or CANCEL. It does not pay shareholders from the pot |
-| Create | records the ante on the pool. It does not debit the creator |
+| Market shard: create binary, multiple, and numeric, list, get, buy, sell, limit | done. A repeated idempotency key returns the stored receipt |
+| Resolve | YES, NO, MKT, ANSWER, and CANCEL pay or refund through `pay_from_pot`. A split (`MKT_MULTI`) is not implemented |
+| Create | debits the creator's ante with reserve then commit |
 | Ledger shard: accounts, reserve, commit, release, refund, expire, bonus, mint into a pot | done |
 | Two-phase tests, including a missed commit and a release after commit | done in `canisters/engine` (8 tests). There is no pocket-ic test that drops the inter-canister reply |
 | CPMM parity with `src/lib` | done. One parity test, vectors in `canisters/engine/tests/vectors.json`, tolerance 1e-9 |
-| Auto-shard | done. `scripts/force-shard.sh` set the market cap to 1. `maintain` spawned a new shard. The registry then listed three market shards because the timer and the update both decided to spawn before either one finished. A later call is refused while `SPAWNING` is set. Existing markets stay on their shard |
-| Search | the engine matches topic, status, kind, probability, volume, and creator, and pages at 20. The home page only filters the question by the `q` substring. The command bar's other filters are not applied on the replica |
-| Positions | stored on the market record (`shares_yes` / `shares_no`). The portfolio page shows cash only |
+| Auto-shard | `SpawnLock` refuses a second begin while the lease is open, covered by `a_second_spawn_cannot_start_while_the_first_lease_is_open`. The router writes that lease to stable memory before the management-canister call. A trapped spawn expires after 60 seconds |
+| Search | `search_feed` applies topic, status, type, probability, volume, liquidity, closing window, and creator. The home page calls it |
+| Positions, trades, price points | stored beside the market and shown on the portfolio and the market page. The series keeps the latest 40 points |
 | Social canister present, methods empty | deferred |
 | Internet Identity button and local demo identity | done in `icp/` |
-| Limit orders as canister methods, numeric and multiple markets, polls, comments, flags, notifications, follows, on-chain API keys, saved and recent searches, disputes, bookmarks, price alerts, trade history, price points, rebalancing a market onto another shard | not migrated |
+| Display name | `set_name` on the ledger. Cards and the profile use it. An unset name is a short principal |
+| Polls, comments, flags, notifications, follows, on-chain API keys, saved and recent searches, disputes, bookmarks, price alerts, split resolutions, rebalancing a market onto another shard | not migrated |
 | Mainnet deploy | documented only. This environment cannot buy cycles |
 
 ## Local replica
@@ -130,7 +131,7 @@ The owner creates the canisters and holds the deploy key. This repo never sees t
 
 Owner steps, from a machine that can buy cycles:
 
-1. `dfx identity new ops` and `dfx identity use ops`. This identity is the controller. Export its `identity.pem` and store that text as the GitHub Actions secret `DFX_IDENTITY_PEM`. Do not commit the pem.
+1. Add the agent identity as a controller of every canister you create. Its principal is `vywlc-zkw44-hli6j-u6zv7-ldbcc-zlxpk-edyue-xay2e-gmtq7-ykzbq-oqe`. The key stays on the agent machine at `~/.config/dfx/identity/tpg-agent/` and is not in this repo. If that key is lost, remove the principal and add a replacement. Optional second path: `dfx identity new ops`, export that pem into the GitHub secret `DFX_IDENTITY_PEM`, and run the **Deploy IC** workflow. Do not commit a pem.
 2. Convert ICP to cycles (`dfx cycles convert --network ic`) and create five canisters with that identity as controller: `router`, `market_shard`, `ledger_shard`, `social`, `frontend`. Give each enough cycles to stay above the deploy floor (default 1 trillion). The router needs extra cycles later to spawn shards.
 3. Internet Identity is the mainnet canister `rdmx6-jaaaa-aaaaa-aaadq-cai`. Do not create another one.
 4. Write the five ids into `canister_ids.json` under the `ic` key. Empty strings mean "not created yet". Commit that file.
@@ -141,7 +142,7 @@ dfx canister update-settings <market_shard_id> --network ic --add-controller <ro
 dfx canister update-settings <ledger_shard_id> --network ic --add-controller <router_id>
 ```
 
-6. Run the GitHub Action **Deploy IC** (`workflow_dispatch`). It imports `DFX_IDENTITY_PEM`, reads each canister's cycles balance, and stops before install if any balance is under the floor. The install mode is `upgrade`. Set the `wipe` input only when you intend to erase stable state. A push to `deploy/ic` runs the same job. If the secret or an id is missing, the job prints the reason and exits 0.
+6. After the ids are in `canister_ids.json`, `./scripts/deploy-ic.sh` uses `tpg-agent` (or `DFX_IDENTITY_PEM` when that secret is set). It reads each cycles balance, refuses the deploy when any canister is under the floor (default 1 trillion), builds, and installs with `--mode upgrade` only. It never reinstalls. The GitHub Action is the same script. If the identity or an id is missing, the job prints the reason and exits 0. Do not run it until the ids are filled in.
 7. The log ends with `https://<frontend-id>.icp0.io`. A custom domain is optional (`ic-domains` plus the boundary node). The asset canister stays one canister.
 
 After the first install, call the same wiring as `scripts/dfx-deploy.sh` with `--network ic`: `set_router`, `authorize_market`, `set_ledger`, `register_genesis`, and `append_market_wasm` so the router can spawn later shards. `fabricate-cycles` works only on a local replica.

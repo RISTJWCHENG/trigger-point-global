@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CreateForm } from "@/components/create-form";
+import { SettingsForm } from "@/components/settings-form";
 import { EmptyResults } from "@/components/command-bar";
 import { FeedHeader, type FeedQuery } from "@/components/feed-header";
 import { FeedRail } from "@/components/feed-rail";
@@ -36,7 +37,7 @@ function toCard(row: Record<string, unknown>, shard = ids.market): Card {
   return {
     slug: text(row.slug),
     question: text(row.question),
-    type: "BINARY",
+    type: (text(row.kind) || "BINARY").toUpperCase() as Card["type"],
     topic: text(row.topic),
     probability: Number(row.probability ?? 0),
     volume: Number(row.volume ?? 0),
@@ -45,7 +46,7 @@ function toCard(row: Record<string, unknown>, shard = ids.market): Card {
     createdAt: new Date(num(row.created_at_ms) || Date.now()).toISOString(),
     resolution: typeof resolution === "string" ? resolution : null,
     resolutionProb: null,
-    creator: { username: text(row.creator_name) || "desk", name: text(row.creator_name) || "Desk", avatarColor: "#3d4f63" },
+    creator: { username: text(row.creator_name) || text(row.creator) || "desk", name: text(row.creator_name) || text(row.creator) || "Desk", avatarColor: "#3d4f63" },
     answers: [],
     change24h: null,
     spark: [],
@@ -93,7 +94,15 @@ async function handleApi(url: string, init?: RequestInit) {
     await signOut();
     return Response.json({ ok: true });
   }
-  if (url === "/api/settings" || url === "/api/settings/api-key") return Response.json({ ok: true, apiKey: null });
+  if (url === "/api/settings" || url === "/api/settings/api-key") {
+    if (method === "POST" && text(body.name) && currentIdentity()) {
+      const { ledger, market } = await actors();
+      const named = (await ledger.set_name(text(body.name))) as { Err?: string };
+      if (named?.Err) return Response.json({ error: named.Err }, { status: 400 });
+      await market.rename_mine(text(body.name));
+    }
+    return Response.json({ ok: true, apiKey: null });
+  }
   if (!currentIdentity()) return Response.json({ error: "Sign in first" }, { status: 401 });
   const { market, ledger } = await actors();
   if (url === "/api/bonus") {
@@ -103,30 +112,55 @@ async function handleApi(url: string, init?: RequestInit) {
   if (url === "/api/markets" && method === "POST") {
     const slug = text(body.question).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
     const close = Date.parse(text(body.closeAt));
-    const result = ok(
-      (await market.create_binary(slug, text(body.question), text(body.description), "Tech", Number(body.ante) || 100, Number(body.probability) || 0.5, BigInt(Number.isNaN(close) ? Date.now() + 86_400_000 * 30 : close))) as {
-        Ok?: string;
-        Err?: string;
-      },
-    );
-    return Response.json({ slug: result });
+    const closeAt = BigInt(Number.isNaN(close) ? Date.now() + 86_400_000 * 30 : close);
+    const topic = text(body.topic) || "Tech";
+    const ante = Number(body.ante) || 100;
+    const kind = text(body.type) || "BINARY";
+    const created = kind === "BINARY"
+      ? await market.create_binary(slug, text(body.question), text(body.description), topic, ante, Number(body.probability) || 0.5, closeAt)
+      : await market.create_choice(
+          slug,
+          text(body.question),
+          text(body.description),
+          topic,
+          kind,
+          ((body.answers as { text?: string }[]) || []).map((answer) => text(answer.text) || "Answer"),
+          ((body.answers as { probability?: number }[]) || []).map((answer) => Number(answer.probability) || 0),
+          ante,
+          closeAt,
+        );
+    return Response.json({ slug: ok(created as { Ok?: string; Err?: string }) });
+  }
+  const resolve = url.match(/^\/api\/markets\/([^/]+)\/resolve$/);
+  if (resolve && method === "POST") {
+    let flag = text(body.resolution);
+    if (flag === "MKT") flag = `MKT:${Number(body.probability)}`;
+    if (flag === "ANSWER") flag = `ANSWER:${text(body.answerId)}`;
+    if (flag === "MKT_MULTI") return Response.json({ error: "Split resolutions are not on the replica yet" }, { status: 400 });
+    ok((await market.resolve_market(resolve[1], flag)) as { Ok?: string; Err?: string });
+    return Response.json({ ok: true });
   }
   const bet = url.match(/^\/api\/markets\/([^/]+)\/(bet|sell|limit)$/);
   if (bet && method === "POST") {
     const [, slug, kind] = bet;
     const idem = `${Date.now()}`;
     if (kind === "bet") {
-      const raw = ok((await market.buy(slug, text(body.outcome) || "YES", Number(body.amount), idem)) as { Ok?: string; Err?: string }) as string;
+      const side = text(body.outcome) || text(body.answerId) || "YES";
+      const raw = ok((await market.buy(slug, side, Number(body.amount), idem)) as { Ok?: string; Err?: string }) as string;
       const [shares, after] = raw.split("|").map(Number);
       const balance = Number(await ledger.my_balance());
-      return Response.json({ shares, probAfter: after, outcome: body.outcome, balance });
+      return Response.json({ shares, probAfter: after, outcome: side, balance });
     }
     if (kind === "sell") {
-      const raw = ok((await market.sell(slug, text(body.outcome) || "YES", Number(body.shares), idem)) as { Ok?: string; Err?: string }) as string;
+      const side = text(body.outcome) || text(body.answerId) || "YES";
+      const raw = ok((await market.sell(slug, side, Number(body.shares), idem)) as { Ok?: string; Err?: string }) as string;
       const [amount, after] = raw.split("|").map(Number);
       return Response.json({ amount, probAfter: after, realizedPnl: 0 });
     }
-    return Response.json({ error: "Limit orders on the replica are not in this slice" }, { status: 400 });
+    const outcome = text(body.outcome) || text(body.answerId) || "YES";
+    const raw = ok((await market.place_limit(slug, outcome, Number(body.amount), Number(body.limitProb), idem)) as { Ok?: string; Err?: string }) as string;
+    const [status, remaining, probability] = raw.split("|");
+    return Response.json({ status, remaining: Number(remaining), probability: Number(probability) });
   }
   return Response.json({ error: "This call is not on the replica yet" }, { status: 400 });
 }
@@ -200,14 +234,30 @@ function Home({ user }: { user: ShellUser | null }) {
       if (stop) return;
       setShards(reg.market_shards.length);
       setAlert(reg.alert || "");
-      const rows = (await market.list_markets(0, 20)) as Record<string, unknown>[];
-      const needle = query.q.toLowerCase();
-      setCards(rows.map((row) => toCard(row)).filter((card) => !needle || card.question.toLowerCase().includes(needle)));
+      const numOr = (value: string) => (value ? Number(value) : -1);
+      const closing = query.closing === "24h" ? 86_400_000 : query.closing === "7d" ? 7 * 86_400_000 : query.closing === "30d" ? 30 * 86_400_000 : 0;
+      const hits = (await router.search_feed(
+        query.q,
+        [query.topic, query.topics].filter(Boolean).join(","),
+        query.status,
+        [query.type, query.types].filter(Boolean).join(","),
+        query.creator,
+        numOr(query.pmin) / (query.pmin ? 100 : 1),
+        numOr(query.pmax) / (query.pmax ? 100 : 1),
+        numOr(query.vmin),
+        numOr(query.lmin),
+        BigInt(closing),
+        BigInt(0),
+        0,
+        20,
+      )) as Record<string, unknown>[];
+      const rows = hits.length ? hits : ((await market.list_markets(0, 20)) as Record<string, unknown>[]);
+      setCards(rows.map((row) => toCard({ ...row, creator_name: row.creator_name || row.creator, kind: row.kind })));
     })().catch(() => undefined);
     return () => {
       stop = true;
     };
-  }, [query.q]);
+  }, [query.q, query.topic, query.topics, query.status, query.type, query.types, query.creator, query.pmin, query.pmax, query.vmin, query.lmin, query.closing]);
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
       <p className="mb-3 text-xs text-muted" data-testid="shard-count">
@@ -235,7 +285,32 @@ function MarketPage({ slug }: { slug: string }) {
   useEffect(() => {
     void anonymousActors().then(async ({ market: actor }) => {
       const row = (await actor.get_market(slug)) as [] | [Record<string, unknown>];
-      if (row[0]) setMarket(toDetail(row[0]));
+      if (row[0]) {
+        const tail = (await actor.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[]; orders?: Record<string, unknown>[] };
+        const detail = toDetail({ ...row[0], kind: tail.kind });
+        detail.answers = (tail.answers || []).map((answer) => ({ id: text(answer.id), text: text(answer.text), probability: Number(answer.probability), pool: Number(answer.pool), votes: 0 }));
+        detail.points = (tail.points || []).map((point) => ({ t: Number(point.t), p: point.p, snapshot: {} }));
+        detail.trades = (tail.trades || []).map((trade) => ({
+          id: text(trade.id),
+          user: { username: text(trade.name) || "trader", name: text(trade.name) || "Trader", avatarColor: "#3d4f63" },
+          outcome: text(trade.outcome),
+          side: text(trade.side),
+          amount: Number(trade.amount),
+          shares: Number(trade.shares),
+          probBefore: Number(trade.before),
+          probAfter: Number(trade.after),
+          createdAt: new Date(Number(trade.at)).toISOString(),
+        }));
+        detail.limitOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN").map((order) => ({
+          id: text(order.id),
+          user: { username: "trader", name: "Trader", avatarColor: "#3d4f63" },
+          outcome: text(order.outcome),
+          limitProb: Number(order.limit_prob),
+          remaining: Number(order.remaining),
+          mine: false,
+        }));
+        setMarket(detail);
+      }
     });
     if (currentIdentity()) {
       void actors().then(async ({ ledger }) => setBalance(Number(await ledger.my_balance())));
@@ -249,6 +324,29 @@ function MarketPage({ slug }: { slug: string }) {
 }
 
 function Portfolio({ user }: { user: ShellUser }) {
+  const [positions, setPositions] = useState<PortfolioData["positions"]>([]);
+  useEffect(() => {
+    void actors().then(async ({ market }) => {
+      const rows = (await market.my_positions()) as Record<string, unknown>[];
+      setPositions(rows.map((row) => ({
+        slug: text(row.slug),
+        question: text(row.question),
+        topic: text(row.topic),
+        type: (text(row.kind) || "BINARY").toUpperCase() as "BINARY" | "MULTIPLE" | "NUMERIC" | "POLL",
+        side: text(row.side),
+        outcome: text(row.side) === "YES" || text(row.side) === "NO" ? (text(row.side) as "YES" | "NO") : null,
+        answerId: text(row.side),
+        shares: Number(row.shares),
+        mark: Number(row.probability),
+        cost: Number(row.invested),
+        pnl: Number(row.shares) * Number(row.probability) - Number(row.invested),
+        resolved: Boolean(row.resolved),
+      })));
+    });
+  }, []);
+  const open = positions.filter((row) => !row.resolved);
+  const settled = positions.filter((row) => row.resolved);
+  const positionValue = open.reduce((sum, row) => sum + row.shares * row.mark, 0);
   const data: PortfolioData = {
     user: { ...user, username: user.username, bio: "Internet Identity principal.", createdAt: new Date().toISOString(), balance: user.balance, startingBalance: 1000 },
     isOwn: true,
@@ -256,13 +354,13 @@ function Portfolio({ user }: { user: ShellUser }) {
     following: 0,
     viewerFollows: false,
     calibration: { score: null, points: [] },
-    netWorth: user.balance,
+    netWorth: user.balance + positionValue,
     cash: user.balance,
-    positionValue: 0,
-    profit: user.balance - 1000,
+    positionValue,
+    profit: user.balance + positionValue - 1000,
     volume: 0,
-    positions: [],
-    settled: [],
+    positions: open,
+    settled,
     trades: [],
     created: [],
     saved: [],
@@ -286,7 +384,8 @@ function App() {
       const { ledger } = await actors();
       const balance = Number(await ledger.open_account());
       const principal = who.getPrincipal().toText();
-      setUser({ id: principal, username: principal.slice(0, 8), name: sessionStorage.getItem("tpg-demo") ? "Local demo" : "Internet Identity", balance, avatarColor: "#3d4f63", unread: 0 });
+      const name = String(await ledger.name_of(who.getPrincipal()));
+      setUser({ id: principal, username: name, name, balance, avatarColor: "#3d4f63", unread: 0 });
       setReady(true);
     });
   }, [path]);
@@ -303,8 +402,10 @@ function App() {
         user ? <Portfolio user={user} /> : <SignIn />
       ) : path === "/create" ? (
         <div className="mx-auto max-w-3xl px-4 py-6">{user ? <CreateForm balance={user.balance} /> : <SignIn />}</div>
-      ) : path === "/settings" || path === "/signin" ? (
+      ) : path === "/signin" || (path === "/settings" && !user) ? (
         <SignIn />
+      ) : path === "/settings" && user ? (
+        <div className="mx-auto max-w-xl px-4 py-6"><SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} /></div>
       ) : (
         <Home user={user} />
       )}

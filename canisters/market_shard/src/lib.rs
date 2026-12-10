@@ -6,40 +6,40 @@ use ic_stable_structures::{DefaultMemoryImpl, StableBTreeMap, StableCell, Storab
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::cell::RefCell;
-use tpg_engine::cpmm::{buy_binary, initial_binary_pool, payout_rates, sell_binary, Pool};
+use tpg_engine::cpmm::{buy_binary, initial_binary_pool, sell_binary, Pool};
 use tpg_engine::gate::MarketGate;
 use tpg_engine::SCHEMA_VERSION;
 
-type Memory = VirtualMemory<DefaultMemoryImpl>;
+pub(crate) type Memory = VirtualMemory<DefaultMemoryImpl>;
 
 #[derive(CandidType, Deserialize, Clone)]
-struct Market {
-    slug: String,
-    question: String,
-    description: String,
-    topic: String,
-    yes: f64,
-    no: f64,
-    p: f64,
-    probability: f64,
-    volume: f64,
-    pot: f64,
-    ante: f64,
-    traders: u32,
-    close_at_ms: u64,
-    created_at_ms: u64,
-    resolution: Option<String>,
-    creator: Principal,
-    creator_name: String,
-    version: u64,
-    shares_yes: Vec<Share>,
-    shares_no: Vec<Share>,
+pub(crate) struct Market {
+    pub(crate) slug: String,
+    pub(crate) question: String,
+    pub(crate) description: String,
+    pub(crate) topic: String,
+    pub(crate) yes: f64,
+    pub(crate) no: f64,
+    pub(crate) p: f64,
+    pub(crate) probability: f64,
+    pub(crate) volume: f64,
+    pub(crate) pot: f64,
+    pub(crate) ante: f64,
+    pub(crate) traders: u32,
+    pub(crate) close_at_ms: u64,
+    pub(crate) created_at_ms: u64,
+    pub(crate) resolution: Option<String>,
+    pub(crate) creator: Principal,
+    pub(crate) creator_name: String,
+    pub(crate) version: u64,
+    pub(crate) shares_yes: Vec<Share>,
+    pub(crate) shares_no: Vec<Share>,
 }
 
 #[derive(CandidType, Deserialize, Clone)]
-struct Share {
-    user: Principal,
-    amount: f64,
+pub(crate) struct Share {
+    pub(crate) user: Principal,
+    pub(crate) amount: f64,
 }
 
 impl Storable for Market {
@@ -53,26 +53,28 @@ impl Storable for Market {
 }
 
 thread_local! {
-    static MEMORY: RefCell<MemoryManager<DefaultMemoryImpl>> =
+    pub(crate) static MEMORY: RefCell<MemoryManager<DefaultMemoryImpl>> =
         RefCell::new(MemoryManager::init(DefaultMemoryImpl::default()));
-    static MARKETS: RefCell<StableBTreeMap<String, Market, Memory>> = RefCell::new(StableBTreeMap::init(
+    pub(crate) static MARKETS: RefCell<StableBTreeMap<String, Market, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(0))),
     ));
-    static LEDGER: RefCell<StableCell<String, Memory>> = RefCell::new(StableCell::init(
+    pub(crate) static LEDGER: RefCell<StableCell<String, Memory>> = RefCell::new(StableCell::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(1))),
         String::new(),
     ).expect("ledger"));
-    static ROUTER: RefCell<StableCell<String, Memory>> = RefCell::new(StableCell::init(
+    pub(crate) static ROUTER: RefCell<StableCell<String, Memory>> = RefCell::new(StableCell::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(2))),
         String::new(),
     ).expect("router"));
-    static APPLIED: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
+    pub(crate) static APPLIED: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(3))),
     ));
-    static GATE: RefCell<MarketGate> = RefCell::new(MarketGate::default());
+    pub(crate) static GATE: RefCell<MarketGate> = RefCell::new(MarketGate::default());
 }
 
-fn pool_of(market: &Market) -> Pool {
+mod extra;
+
+pub(crate) fn pool_of(market: &Market) -> Pool {
     Pool { yes: market.yes, no: market.no, p: market.p }
 }
 
@@ -85,7 +87,7 @@ fn ledger_id() -> Result<Principal, String> {
     }
 }
 
-async fn ledger_call<T: for<'a> serde::Deserialize<'a> + CandidType>(method: &str, args: impl candid::utils::ArgumentEncoder) -> Result<T, String> {
+pub(crate) async fn ledger_call<T: for<'a> serde::Deserialize<'a> + CandidType>(method: &str, args: impl candid::utils::ArgumentEncoder) -> Result<T, String> {
     let ledger = ledger_id()?;
     let (value,): (T,) = ic_cdk::call(ledger, method, args).await.map_err(|error| format!("{error:?}"))?;
     Ok(value)
@@ -139,41 +141,8 @@ fn list_markets(cursor: u32, limit: u32) -> Vec<Market> {
 }
 
 #[update]
-fn create_binary(slug: String, question: String, description: String, topic: String, ante: f64, probability: f64, close_at_ms: u64) -> Result<String, String> {
-    if question.len() < 10 || description.len() < 20 {
-        return Err("question or criteria are too short".into());
-    }
-    if ante < 50.0 || ante > tpg_engine::MAX_STAKE {
-        return Err("ante is out of range".into());
-    }
-    if MARKETS.with(|map| map.borrow().contains_key(&slug)) {
-        return Err("slug already exists".into());
-    }
-    let pool = initial_binary_pool(ante, probability)?;
-    let market = Market {
-        slug: slug.clone(),
-        question,
-        description,
-        topic,
-        yes: pool.yes,
-        no: pool.no,
-        p: pool.p,
-        probability: tpg_engine::cpmm::binary_probability(pool),
-        volume: 0.0,
-        pot: ante,
-        ante,
-        traders: 0,
-        close_at_ms,
-        created_at_ms: ic_cdk::api::time() / 1_000_000,
-        resolution: None,
-        creator: caller(),
-        creator_name: caller().to_text(),
-        version: 1,
-        shares_yes: vec![],
-        shares_no: vec![],
-    };
-    MARKETS.with(|map| map.borrow_mut().insert(slug.clone(), market));
-    Ok(slug)
+async fn create_binary(slug: String, question: String, description: String, topic: String, ante: f64, probability: f64, close_at_ms: u64) -> Result<String, String> {
+    extra::open_market(slug, question, description, topic, "BINARY".into(), vec![], vec![probability], ante, close_at_ms).await
 }
 
 fn holder_count(market: &Market) -> u32 {
@@ -198,6 +167,9 @@ fn bump_shares(rows: &mut Vec<Share>, user: Principal, delta: f64) {
 async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result<String, String> {
     if !(amount >= 1.0) || amount > tpg_engine::MAX_STAKE {
         return Err("amount is out of range".into());
+    }
+    if extra::is_choice(&slug) {
+        return extra::buy_choice(slug, outcome, amount, idem).await;
     }
     let yes = outcome == "YES";
     if outcome != "YES" && outcome != "NO" {
@@ -255,6 +227,8 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     match applied {
         Ok(text) => {
             APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
+            extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
+            let _ = extra::fill_one(&slug).await;
             Ok(text)
         }
         Err(error) => {
@@ -266,6 +240,9 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
 
 #[update]
 async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Result<String, String> {
+    if extra::is_choice(&slug) {
+        return extra::sell_choice(slug, outcome, shares, idem).await;
+    }
     let yes = outcome == "YES";
     if outcome != "YES" && outcome != "NO" {
         return Err("Choose YES or NO".into());
@@ -328,32 +305,15 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     if let Ok(text) = &applied {
         APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
+        let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
+        extra::remember_binary(&slug, &user, &outcome, proceeds, text, false, shares);
     }
     applied
 }
 
 #[update]
-fn resolve_market(slug: String, resolution: String) -> Result<String, String> {
-    let user = caller();
-    MARKETS.with(|map| {
-        let mut map = map.borrow_mut();
-        let mut market = map.get(&slug).ok_or("market not found")?;
-        if market.creator != user {
-            return Err("only the creator can resolve".into());
-        }
-        if market.resolution.is_some() {
-            return Err("already resolved".into());
-        }
-        if resolution != "YES" && resolution != "NO" && resolution != "CANCEL" {
-            return Err("resolution must be YES, NO, or CANCEL".into());
-        }
-        let (yes_rate, no_rate) = if resolution == "CANCEL" { (0.0, 0.0) } else { payout_rates(&resolution, market.probability) };
-        let _ = (yes_rate, no_rate);
-        market.resolution = Some(resolution.clone());
-        market.probability = if resolution == "YES" { 1.0 } else if resolution == "NO" { 0.0 } else { market.probability };
-        map.insert(slug, market);
-        Ok(resolution)
-    })
+async fn resolve_market(slug: String, resolution: String) -> Result<String, String> {
+    extra::resolve_market(slug, resolution).await
 }
 
 #[update]
@@ -424,4 +384,5 @@ fn version() -> u32 {
     SCHEMA_VERSION
 }
 
+use extra::{PositionOut, Tail};
 ic_cdk::export_candid!();

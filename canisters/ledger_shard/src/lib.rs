@@ -57,6 +57,9 @@ thread_local! {
     static BONUS: RefCell<StableBTreeMap<String, u64, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(3))),
     ));
+    static NAMES: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(4))),
+    ));
 }
 
 fn load() -> LedgerBook {
@@ -167,6 +170,35 @@ fn open_account() -> f64 {
 #[query]
 fn my_balance() -> f64 {
     load().balance(&caller().to_text())
+}
+
+#[update]
+fn set_name(name: String) -> Result<(), String> {
+    if !tpg_engine::name::valid_display_name(&name) {
+        return Err("name must be 2-20 letters, numbers, or underscore".into());
+    }
+    let user = caller().to_text();
+    let taken = NAMES.with(|map| map.borrow().iter().any(|(owner, stored)| stored == name && owner != user));
+    if taken {
+        return Err("that name is taken".into());
+    }
+    NAMES.with(|map| map.borrow_mut().insert(user, name));
+    Ok(())
+}
+
+#[query]
+fn name_of(user: Principal) -> String {
+    let stored = NAMES.with(|map| map.borrow().get(&user.to_text()));
+    tpg_engine::name::display_name(stored.as_deref(), &user.to_text())
+}
+
+#[update]
+fn peel(parent: String, child: String, amount: f64) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    book.peel(&parent, &child, amount)?;
+    save(&book);
+    Ok(())
 }
 
 #[query]

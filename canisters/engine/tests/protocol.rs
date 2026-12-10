@@ -100,6 +100,7 @@ fn search_index_pages_without_returning_the_whole_set() {
             kind: "BINARY".into(),
             probability: 0.4,
             volume: 10.0,
+            liquidity: 200.0,
             close_at_ms: 1_000_000,
             resolution: None,
             creator: "ada".into(),
@@ -112,4 +113,116 @@ fn search_index_pages_without_returning_the_whole_set() {
     let (last, done) = page(&rows, &Query::default(), 4, 2);
     assert_eq!(last.len(), 1);
     assert!(done.is_none());
+}
+
+#[test]
+fn a_second_spawn_cannot_start_while_the_first_lease_is_open() {
+    use tpg_engine::route::SpawnLock;
+    let mut lock = SpawnLock::default();
+    lock.try_begin(1_000, 5_000).unwrap();
+    let err = lock.try_begin(1_500, 5_000).unwrap_err();
+    assert!(err.contains("already in progress"));
+    assert!(lock.try_begin(5_999, 5_000).unwrap_err().contains("already in progress"));
+    lock.end();
+    lock.try_begin(6_000, 5_000).unwrap();
+    // A trap that never calls end still expires, so the router is not stuck.
+    assert!(lock.try_begin(10_999, 100).is_err());
+    lock.try_begin(11_000, 100).unwrap();
+}
+
+#[test]
+fn creating_a_market_debits_the_ante_and_resolution_pays_the_pot() {
+    use tpg_engine::cpmm::{buy_binary, initial_binary_pool};
+    use tpg_engine::settle::{settle, Holding};
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 1000.0);
+    let before = book.supply();
+    book.reserve("ante:m", "ada", "m", 200.0, 0, 60_000).unwrap();
+    book.commit("ante:m").unwrap();
+    assert!((book.balance("ada") - 800.0).abs() < 1e-9);
+    assert!((book.pot("m") - 200.0).abs() < 1e-9);
+    book.reserve("buy:1", "ada", "m", 50.0, 0, 60_000).unwrap();
+    book.commit("buy:1").unwrap();
+    let pool = initial_binary_pool(200.0, 0.46).unwrap();
+    let trade = buy_binary(pool, true, 50.0).unwrap();
+    let credits = settle(
+        book.pot("m"),
+        "ada",
+        &[Holding { user: "ada".into(), side: "YES".into(), shares: trade.shares, invested: 50.0 }],
+        "YES",
+        1.0,
+        "",
+    )
+    .unwrap();
+    let paid: f64 = credits.iter().map(|credit| credit.amount).sum();
+    assert!((paid - book.pot("m")).abs() < 1e-6);
+    let trader = credits.iter().find(|credit| credit.role == "trader").unwrap();
+    assert!((trader.amount - trade.shares).abs() < 1e-6);
+    for credit in &credits {
+        book.credit_from_pot("m", &credit.user, credit.amount).unwrap();
+    }
+    assert!(book.pot("m").abs() < 1e-6);
+    assert!((book.supply() - before).abs() < 1e-4);
+}
+
+#[test]
+fn cancel_refunds_invested_cash_and_a_partial_limit_does_not_mint() {
+    use tpg_engine::settle::{settle, Holding};
+    let credits = settle(
+        250.0,
+        "ada",
+        &[Holding { user: "bea".into(), side: "NO".into(), shares: 20.0, invested: 40.0 }],
+        "CANCEL",
+        0.5,
+        "",
+    )
+    .unwrap();
+    assert!((credits.iter().map(|credit| credit.amount).sum::<f64>() - 250.0).abs() < 1e-6);
+    assert!((credits.iter().find(|credit| credit.user == "bea").unwrap().amount - 40.0).abs() < 1e-9);
+
+    let mut book = LedgerBook::default();
+    book.open_account("bea", 100.0);
+    let before = book.supply();
+    book.reserve("limit:1", "bea", "m", 80.0, 0, 9_000).unwrap();
+    book.peel("limit:1", "fill:1", 30.0).unwrap();
+    book.peel("limit:1", "fill:1", 30.0).unwrap();
+    book.commit("fill:1").unwrap();
+    assert!((book.pot("m") - 30.0).abs() < 1e-9);
+    book.release("limit:1").unwrap();
+    assert!((book.balance("bea") - 70.0).abs() < 1e-6);
+    assert!((book.supply() - before).abs() < 1e-6);
+}
+
+#[test]
+fn display_names_replace_the_raw_principal() {
+    use tpg_engine::name::{display_name, short_principal, valid_display_name};
+    assert!(!valid_display_name("a"));
+    assert!(!valid_display_name("has space"));
+    assert!(valid_display_name("desk_1"));
+    let principal = "vywlc-zkw44-hli6j-u6zv7-ldbcc-zlxpk-edyue-xay2e-gmtq7-ykzbq-oqe";
+    assert_eq!(display_name(None, principal), short_principal(principal));
+    assert!(!display_name(None, principal).contains(principal));
+    assert_eq!(display_name(Some("desk_1"), principal), "desk_1");
+}
+
+#[test]
+fn command_bar_filters_narrow_the_index() {
+    let row = Summary {
+        slug: "gta".into(),
+        question: "Will the film open in October?".into(),
+        topic: "Culture".into(),
+        kind: "NUMERIC".into(),
+        probability: 0.39,
+        volume: 120.0,
+        liquidity: 180.0,
+        close_at_ms: 5_000,
+        resolution: None,
+        creator: "desk".into(),
+        shard: "s".into(),
+    };
+    let rows = vec![row];
+    let mut query = Query { now_ms: 1_000, topics: "culture".into(), kinds: "numeric".into(), prob_min: Some(0.3), prob_max: Some(0.5), volume_min: Some(100.0), liquidity_min: Some(100.0), closing_ms: Some(10_000), creator: "desk".into(), text: "october".into(), ..Query::default() };
+    assert_eq!(page(&rows, &query, 0, 20).0.len(), 1);
+    query.statuses = "resolved".into();
+    assert!(page(&rows, &query, 0, 20).0.is_empty());
 }

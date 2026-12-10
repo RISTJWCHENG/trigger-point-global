@@ -7,7 +7,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::cell::RefCell;
-use tpg_engine::route::{check_cycles, principal_bucket, route_market, Route, ShardLoad};
+use tpg_engine::route::{check_cycles, principal_bucket, route_market, Route, ShardLoad, SpawnLock};
 use tpg_engine::search::{page, Query, Summary};
 
 type Memory = VirtualMemory<DefaultMemoryImpl>;
@@ -85,8 +85,6 @@ impl Storable for WasmBlob {
 }
 
 thread_local! {
-    static SPAWNING: RefCell<bool> = const { RefCell::new(false) };
-
     static MEMORY: RefCell<MemoryManager<DefaultMemoryImpl>> =
         RefCell::new(MemoryManager::init(DefaultMemoryImpl::default()));
     static MARKETS: RefCell<StableBTreeMap<String, SummaryRow, Memory>> = RefCell::new(StableBTreeMap::init(
@@ -113,6 +111,29 @@ thread_local! {
     static COUNTS: RefCell<StableBTreeMap<String, u32, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(6))),
     ));
+    static SPAWN_UNTIL: RefCell<StableCell<u64, Memory>> = RefCell::new(StableCell::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(7))),
+        0,
+    ).expect("spawn lease"));
+    static META: RefCell<StableBTreeMap<String, Meta, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(8))),
+    ));
+}
+
+#[derive(CandidType, Deserialize, Clone)]
+struct Meta {
+    kind: String,
+    liquidity: f64,
+}
+
+impl Storable for Meta {
+    fn to_bytes(&self) -> Cow<[u8]> {
+        Cow::Owned(candid::encode_one(self).expect("meta"))
+    }
+    fn from_bytes(bytes: Cow<[u8]>) -> Self {
+        candid::decode_one(&bytes).unwrap_or(Meta { kind: "BINARY".into(), liquidity: 0.0 })
+    }
+    const BOUND: Bound = Bound::Unbounded;
 }
 
 fn controller() -> bool {
@@ -229,18 +250,21 @@ fn search(text: String, topic: String, status: String, cursor: u32, limit: u32) 
     let rows: Vec<Summary> = MARKETS.with(|map| {
         map.borrow()
             .iter()
-            .map(|(_, row)| Summary {
+            .map(|(_, row)| {
+                let meta = META.with(|map| map.borrow().get(&row.slug).unwrap_or(Meta { kind: "BINARY".into(), liquidity: 0.0 }));
+                Summary {
                 slug: row.slug,
                 question: row.question,
                 topic: row.topic,
-                kind: "BINARY".into(),
+                kind: meta.kind,
                 probability: row.probability,
                 volume: row.volume,
+                liquidity: meta.liquidity,
                 close_at_ms: row.close_at_ms,
                 resolution: if row.resolution.is_empty() { None } else { Some(row.resolution) },
                 creator: row.creator,
                 shard: row.shard,
-            })
+            }})
             .collect()
     });
     let query = Query {
@@ -264,6 +288,110 @@ fn search(text: String, topic: String, status: String, cursor: u32, limit: u32) 
             })
         })
         .collect()
+}
+
+fn opt_bound(value: f64) -> Option<f64> {
+    if value < 0.0 { None } else { Some(value) }
+}
+
+#[derive(CandidType, Clone)]
+struct FeedHit {
+    slug: String,
+    question: String,
+    topic: String,
+    kind: String,
+    probability: f64,
+    volume: f64,
+    liquidity: f64,
+    close_at_ms: u64,
+    resolution: String,
+    creator: String,
+    shard: Principal,
+}
+
+#[query]
+fn search_feed(
+    text: String,
+    topics: String,
+    statuses: String,
+    kinds: String,
+    creator: String,
+    prob_min: f64,
+    prob_max: f64,
+    volume_min: f64,
+    liquidity_min: f64,
+    closing_ms: u64,
+    close_before_ms: u64,
+    cursor: u32,
+    limit: u32,
+) -> Vec<FeedHit> {
+    let rows = indexed_rows();
+    let query = Query {
+        text,
+        topics,
+        statuses,
+        kinds,
+        creator,
+        prob_min: opt_bound(prob_min),
+        prob_max: opt_bound(prob_max),
+        volume_min: opt_bound(volume_min),
+        liquidity_min: opt_bound(liquidity_min),
+        closing_ms: if closing_ms == 0 { None } else { Some(closing_ms) },
+        close_before_ms: if close_before_ms == 0 { None } else { Some(close_before_ms) },
+        now_ms: ic_cdk::api::time() / 1_000_000,
+        ..Query::default()
+    };
+    let (hits, _) = page(&rows, &query, cursor as usize, limit as usize);
+    hits.into_iter()
+        .filter_map(|row| {
+            Some(FeedHit {
+                slug: row.slug.clone(),
+                question: row.question.clone(),
+                topic: row.topic.clone(),
+                kind: row.kind.clone(),
+                probability: row.probability,
+                volume: row.volume,
+                liquidity: row.liquidity,
+                close_at_ms: row.close_at_ms,
+                resolution: row.resolution.clone().unwrap_or_default(),
+                creator: row.creator.clone(),
+                shard: Principal::from_text(&row.shard).ok()?,
+            })
+        })
+        .collect()
+}
+
+fn indexed_rows() -> Vec<Summary> {
+    MARKETS.with(|map| {
+        map.borrow()
+            .iter()
+            .map(|(_, row)| {
+                let meta = META.with(|meta| meta.borrow().get(&row.slug).unwrap_or(Meta { kind: "BINARY".into(), liquidity: 0.0 }));
+                Summary {
+                    slug: row.slug,
+                    question: row.question,
+                    topic: row.topic,
+                    kind: meta.kind,
+                    probability: row.probability,
+                    volume: row.volume,
+                    liquidity: meta.liquidity,
+                    close_at_ms: row.close_at_ms,
+                    resolution: if row.resolution.is_empty() { None } else { Some(row.resolution) },
+                    creator: row.creator,
+                    shard: row.shard,
+                }
+            })
+            .collect()
+    })
+}
+
+#[update]
+fn note_meta(slug: String, kind: String, liquidity: f64) -> Result<(), String> {
+    if !MARKET_SHARDS.with(|map| map.borrow().contains_key(&caller().to_text())) {
+        return Err("only a market shard can update the index".into());
+    }
+    META.with(|map| map.borrow_mut().insert(slug, Meta { kind, liquidity }));
+    Ok(())
 }
 
 #[update]
@@ -307,12 +435,12 @@ async fn route_new_market() -> Result<Principal, String> {
 }
 
 async fn spawn_market_shard() -> Result<Principal, String> {
-    if SPAWNING.with(|flag| *flag.borrow()) {
-        return Err("a shard spawn is already in progress".into());
-    }
-    SPAWNING.with(|flag| *flag.borrow_mut() = true);
+    let now = ic_cdk::api::time();
+    let mut lock = SpawnLock { busy_until_ns: SPAWN_UNTIL.with(|cell| *cell.borrow().get()) };
+    lock.try_begin(now, 60_000_000_000)?;
+    SPAWN_UNTIL.with(|cell| cell.borrow_mut().set(lock.busy_until_ns).expect("lease"));
     let result = spawn_market_shard_locked().await;
-    SPAWNING.with(|flag| *flag.borrow_mut() = false);
+    SPAWN_UNTIL.with(|cell| cell.borrow_mut().set(0).expect("clear lease"));
     result
 }
 

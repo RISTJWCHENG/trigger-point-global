@@ -22,6 +22,23 @@ export const routerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
   return IDL.Service({
     registry: IDL.Func([], [Registry], ["query"]),
     search: IDL.Func([IDL.Text, IDL.Text, IDL.Text, IDL.Nat32, IDL.Nat32], [IDL.Vec(SearchHit)], ["query"]),
+    search_feed: IDL.Func(
+      [IDL.Text, IDL.Text, IDL.Text, IDL.Text, IDL.Text, IDL.Float64, IDL.Float64, IDL.Float64, IDL.Float64, IDL.Nat64, IDL.Nat64, IDL.Nat32, IDL.Nat32],
+      [IDL.Vec(IDL.Record({
+        slug: IDL.Text,
+        question: IDL.Text,
+        topic: IDL.Text,
+        kind: IDL.Text,
+        probability: IDL.Float64,
+        volume: IDL.Float64,
+        liquidity: IDL.Float64,
+        close_at_ms: IDL.Nat64,
+        resolution: IDL.Text,
+        creator: IDL.Text,
+        shard: IDL.Principal,
+      }))],
+      ["query"],
+    ),
     ledger_for: IDL.Func([IDL.Principal], [result(IDL.Principal)], ["query"]),
     route_new_market: IDL.Func([], [result(IDL.Principal)], []),
   });
@@ -62,6 +79,29 @@ export const marketIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     ),
     buy: IDL.Func([IDL.Text, IDL.Text, IDL.Float64, IDL.Text], [result(IDL.Text)], []),
     sell: IDL.Func([IDL.Text, IDL.Text, IDL.Float64, IDL.Text], [result(IDL.Text)], []),
+    create_choice: IDL.Func(
+      [IDL.Text, IDL.Text, IDL.Text, IDL.Text, IDL.Text, IDL.Vec(IDL.Text), IDL.Vec(IDL.Float64), IDL.Float64, IDL.Nat64],
+      [result(IDL.Text)],
+      [],
+    ),
+    place_limit: IDL.Func([IDL.Text, IDL.Text, IDL.Float64, IDL.Float64, IDL.Text], [result(IDL.Text)], []),
+    resolve_market: IDL.Func([IDL.Text, IDL.Text], [result(IDL.Text)], []),
+    activity: IDL.Func([IDL.Text], [IDL.Record({
+      kind: IDL.Text,
+      answers: IDL.Vec(IDL.Record({ id: IDL.Text, text: IDL.Text, pool: IDL.Float64, probability: IDL.Float64 })),
+      points: IDL.Vec(IDL.Record({ t: IDL.Nat64, p: IDL.Float64 })),
+      trades: IDL.Vec(IDL.Record({
+        id: IDL.Text, user: IDL.Principal, name: IDL.Text, outcome: IDL.Text, side: IDL.Text,
+        amount: IDL.Float64, shares: IDL.Float64, before: IDL.Float64, after: IDL.Float64, at: IDL.Nat64,
+      })),
+      orders: IDL.Vec(IDL.Record({ id: IDL.Text, user: IDL.Principal, outcome: IDL.Text, limit_prob: IDL.Float64, remaining: IDL.Float64, status: IDL.Text })),
+      books: IDL.Vec(IDL.Record({ user: IDL.Principal, side: IDL.Text, shares: IDL.Float64, invested: IDL.Float64 })),
+    })], ["query"]),
+    my_positions: IDL.Func([], [IDL.Vec(IDL.Record({
+      slug: IDL.Text, question: IDL.Text, topic: IDL.Text, kind: IDL.Text, side: IDL.Text,
+      shares: IDL.Float64, invested: IDL.Float64, probability: IDL.Float64, resolved: IDL.Bool,
+    }))], ["query"]),
+    rename_mine: IDL.Func([IDL.Text], [result(IDL.Nat32)], []),
     usage: IDL.Func([], [IDL.Record({ markets: IDL.Nat32, stable_bytes: IDL.Nat64, cycles: IDL.Nat, schema: IDL.Nat32 })], ["query"]),
   });
 
@@ -69,5 +109,7 @@ export const ledgerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
   IDL.Service({
     open_account: IDL.Func([], [IDL.Float64], []),
     my_balance: IDL.Func([], [IDL.Float64], ["query"]),
+    set_name: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    name_of: IDL.Func([IDL.Principal], [IDL.Text], ["query"]),
     claim_bonus: IDL.Func([], [result(IDL.Float64)], []),
   });

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Upgrade the mainnet canisters. Never reinstalls unless WIPE=true.
+# Upgrade the mainnet canisters. Always --mode upgrade. This script never reinstalls.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="${HOME}/.local/bin:${PATH}"
 
 NETWORK="${NETWORK:-ic}"
-WIPE="${WIPE:-false}"
 FLOOR="${CYCLES_FLOOR:-1000000000000}"
 IDS_FILE="${IDS_FILE:-canister_ids.json}"
 
@@ -44,25 +43,30 @@ if [ "$status" != "0" ]; then
   exit 1
 fi
 
-if [ -z "${DFX_IDENTITY_PEM:-}" ]; then
-  echo "DFX_IDENTITY_PEM is not set. Add the deploy identity as a GitHub Actions secret. Nothing was deployed."
-  exit 0
+if [ "${WIPE:-false}" = "true" ]; then
+  echo "Refusing to deploy. This script only installs with --mode upgrade and never reinstalls."
+  exit 1
 fi
 
-umask 077
-pem="$(mktemp)"
-printf '%s\n' "$DFX_IDENTITY_PEM" > "$pem"
-dfx identity import deploy "$pem" --storage-mode plaintext --force >/dev/null
-rm -f "$pem"
-dfx identity use deploy
+if [ -n "${DFX_IDENTITY_PEM:-}" ]; then
+  umask 077
+  pem="$(mktemp)"
+  printf '%s\n' "$DFX_IDENTITY_PEM" > "$pem"
+  dfx identity import deploy "$pem" --storage-mode plaintext --force -qqqq >/dev/null
+  rm -f "$pem"
+  dfx identity use deploy
+  echo "Using the identity imported from DFX_IDENTITY_PEM."
+else
+  if ! dfx identity list | sed 's/^[* ]*//' | grep -qx 'tpg-agent'; then
+    echo "Identity tpg-agent is not on this machine, and DFX_IDENTITY_PEM is unset. Nothing was deployed."
+    exit 0
+  fi
+  dfx identity use tpg-agent
+  echo "Using dfx identity tpg-agent."
+fi
 
 mode="upgrade"
-if [ "$WIPE" = "true" ]; then
-  mode="reinstall"
-  echo "WIPE=true: install mode is reinstall. Stable state will be erased."
-else
-  echo "Install mode is upgrade. State is kept."
-fi
+echo "Install mode is upgrade. State is kept."
 
 id_of() {
   python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]['ic'])" "$IDS_FILE" "$1"

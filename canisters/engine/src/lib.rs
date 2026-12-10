@@ -5,8 +5,10 @@ pub mod cpmm;
 pub mod gate;
 pub mod ledger;
 pub mod migrate;
+pub mod name;
 pub mod route;
 pub mod search;
+pub mod settle;
 
 pub const SCHEMA_VERSION: u32 = 2;
 pub const STARTING_TP: f64 = 1000.0;
