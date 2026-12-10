@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "name": "open-0.05",
+      "after": "9a9999999999a93f"
+    },
+    {
+      "name": "open-0.2",
+      "after": "9a9999999999c93f"
+    },
+    {
+      "name": "open-0.5",
+      "after": "000000000000e03f"
+    },
+    {
+      "name": "open-0.73",
+      "after": "5c8fc2f5285ce73f"
+    },
+    {
+      "name": "open-0.91",
+      "after": "1f85eb51b81eed3f"
+    },
+    {
+      "name": "buy-yes-50",
+      "shares": "ae16d0c810b95a40",
+      "after": "dd3058f47f37e13f",
+      "yes": "a9f4979b77e36140",
+      "no": "0000000000406f40"
+    },
+    {
+      "name": "buy-no-40",
+      "shares": "f673085f86dd5640",
+      "after": "2c6b3935fa13e03f"
+    },
+    {
+      "name": "sell-roundtrip",
+      "proceeds": "fdffffffffff4440"
+    },
+    {
+      "name": "limit-stake",
+      "spend": "4077e3da7f864540"
+    }
+  ],
+  "yes": {
+    "y": "000000000000f03f",
+    "n": "0000000000000000"
+  },
+  "no": {
+    "y": "0000000000000000",
+    "n": "000000000000f03f"
+  },
+  "mkt": {
+    "y": "000000000000d03f",
+    "n": "000000000000e83f"
+  }
+}

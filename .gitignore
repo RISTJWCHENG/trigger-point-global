@@ -12,3 +12,8 @@ tsconfig.tsbuildinfo
 playwright-report
 test-results
 /tmp
+target
+.dfx
+icp/dist
+canisters/**/*.wasm
+*.wasm
