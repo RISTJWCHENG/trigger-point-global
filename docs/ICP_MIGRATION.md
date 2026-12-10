@@ -134,7 +134,17 @@ Owner steps, from a machine that can buy cycles:
 1. Add the agent identity as a controller of every canister you create. Its principal is `vywlc-zkw44-hli6j-u6zv7-ldbcc-zlxpk-edyue-xay2e-gmtq7-ykzbq-oqe`. The key stays on the agent machine at `~/.config/dfx/identity/tpg-agent/` and is not in this repo. If that key is lost, remove the principal and add a replacement. Optional second path: `dfx identity new ops`, export that pem into the GitHub secret `DFX_IDENTITY_PEM`, and run the **Deploy IC** workflow. Do not commit a pem.
 2. Convert ICP to cycles (`dfx cycles convert --network ic`) and create five canisters with that identity as controller: `router`, `market_shard`, `ledger_shard`, `social`, `frontend`. Give each enough cycles to stay above the deploy floor (default 1 trillion). The router needs extra cycles later to spawn shards.
 3. Internet Identity is the mainnet canister `rdmx6-jaaaa-aaaaa-aaadq-cai`. Do not create another one.
-4. Write the five ids into `canister_ids.json` under the `ic` key. Empty strings mean "not created yet". Commit that file.
+4. The five ids are in `canister_ids.json` under `ic`:
+
+| Name | Id |
+| --- | --- |
+| `frontend` | `bhxfb-wqaaa-aaaap-qvdjq-cai` |
+| `ledger_shard` | `vinus-oqaaa-aaaai-ayiwq-cai` |
+| `market_shard` | `uaeik-eaaaa-aaaad-aheqq-cai` |
+| `router` | `bsqum-xyaaa-aaaap-qvdka-cai` |
+| `social` | `x4pwd-niaaa-aaaaj-a7bhq-cai` |
+
+Internet Identity stays `rdmx6-jaaaa-aaaaa-aaadq-cai`. An empty `ic` string would mean the canister is not created yet.
 5. Make the router a controller of `market_shard` and `ledger_shard` so it can install spawned shards and authorize them:
 
 ```bash
@@ -142,7 +152,7 @@ dfx canister update-settings <market_shard_id> --network ic --add-controller <ro
 dfx canister update-settings <ledger_shard_id> --network ic --add-controller <router_id>
 ```
 
-6. After the ids are in `canister_ids.json`, `./scripts/deploy-ic.sh` uses `tpg-agent` (or `DFX_IDENTITY_PEM` when that secret is set). It reads each cycles balance, refuses the deploy when any canister is under the floor (default 1 trillion), builds, and installs with `--mode upgrade` only. It never reinstalls. The GitHub Action is the same script. If the identity or an id is missing, the job prints the reason and exits 0. Do not run it until the ids are filled in.
+6. `./scripts/deploy-ic.sh` uses `tpg-agent` (or `DFX_IDENTITY_PEM` when that secret is set). It reads each cycles balance, refuses the deploy when any canister is under the floor (default 1 trillion), builds, and installs with `--mode upgrade` only. It never reinstalls. The GitHub Action is the same script. If the identity or an id is missing, the job prints the reason and exits 0. Do not run it until the owner says go.
 7. The log ends with `https://<frontend-id>.icp0.io`. A custom domain is optional (`ic-domains` plus the boundary node). The asset canister stays one canister.
 
 After the first install, call the same wiring as `scripts/dfx-deploy.sh` with `--network ic`: `set_router`, `authorize_market`, `set_ledger`, `register_genesis`, and `append_market_wasm` so the router can spawn later shards. `fabricate-cycles` works only on a local replica.
