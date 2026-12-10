@@ -124,6 +124,9 @@ export const socialIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     unread: IDL.Func([], [IDL.Nat32], ["query"]),
     file_flag: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
     file_dispute: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    set_alert: IDL.Func([IDL.Text, IDL.Text, IDL.Float64], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    alerts_for: IDL.Func([IDL.Text], [IDL.Vec(IDL.Record({ slug: IDL.Text, direction: IDL.Text, threshold: IDL.Float64, active: IDL.Bool }))], ["query"]),
+    note_price: IDL.Func([IDL.Text, IDL.Float64, IDL.Float64, IDL.Text], [IDL.Nat32], []),
     status: IDL.Func([], [IDL.Text], ["query"]),
   });
 };

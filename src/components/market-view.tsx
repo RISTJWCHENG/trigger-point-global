@@ -63,13 +63,13 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-secondary">
-          <span className="num">{formatTp(market.volume, "compact")} TP volume</span>
-          <span className="num" data-testid="market-liquidity">{formatTp(market.liquidity, "compact")} TP liquidity</span>
+          <span className="num">{formatTp(market.volume, "compact")} {t("tpVolume")}</span>
+          <span className="num" data-testid="market-liquidity">{formatTp(market.liquidity, "compact")} {t("tpLiquidity")}</span>
           <span className="num">{market.traders} {market.traders === 1 ? t("trader") : t("traders")}</span>
           <span>{formatClose(market.closeAt, new Date(), { closes: t("closes"), closed: t("closed"), locale: lang })}</span>
           {market.type !== "POLL" && !market.resolution && user && (
             <button type="button" className="text-ink underline decoration-line underline-offset-2" data-testid="add-liquidity" onClick={() => setSubsidyOpen(true)}>
-              Add liquidity
+              {t("addLiquidity")}
             </button>
           )}
           {resolved && <span className="rounded-full bg-pill px-2.5 py-0.5 text-xs font-medium text-ink">{resolved}</span>}
@@ -300,7 +300,7 @@ function AlertForm({ slug, signedIn }: { slug: string; signedIn: boolean }) {
     }
     try {
       await postJson(`/api/markets/${slug}/alert`, { threshold: Number(threshold) / 100, direction });
-      toast(t("alert"));
+      toast(t("alertSaved"));
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not set the alert");
     }
@@ -345,6 +345,7 @@ function Description({ text }: { text: string }) {
 function SubsidyModal({ slug, balance, onClose }: { slug: string; balance: number; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
+  const { t } = useI18n();
   const [amount, setAmount] = useState("50");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -365,14 +366,14 @@ function SubsidyModal({ slug, balance, onClose }: { slug: string; balance: numbe
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-4 sm:items-center">
       <button type="button" aria-label="Close add liquidity" className="absolute inset-0 scrim" onClick={onClose} />
       <div className="surface relative z-10 w-full max-w-sm p-4" data-testid="liquidity-modal">
-        <h2 className="text-sm font-medium text-ink">Add liquidity</h2>
+        <h2 className="text-sm font-medium text-ink">{t("addLiquidity")}</h2>
         <p className="mt-1 text-sm text-secondary">This deepens the pool and leaves the probability where it is. You have {formatTp(balance)} TP.</p>
         <input data-testid="liquidity-amount" value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className="field num mt-3" />
         {error && <p className="mt-2 text-sm text-no">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
           <button type="button" className="btn-primary" data-testid="liquidity-submit" disabled={pending} onClick={() => void submit()}>
-            {pending ? "Adding" : "Add liquidity"}
+            {pending ? t("adding") : t("addLiquidity")}
           </button>
         </div>
       </div>
@@ -381,13 +382,14 @@ function SubsidyModal({ slug, balance, onClose }: { slug: string; balance: numbe
 }
 
 function OrderBook({ book }: { book: MarketDetail["orderBook"] }) {
+  const { t } = useI18n();
   return (
     <section className="surface mt-4 p-4" data-testid="order-book">
-      <h2 className="text-sm font-medium text-ink">Order book</h2>
-      <p className="mt-0.5 text-xs text-muted">Resting limit orders from every trader, best price first.</p>
+      <h2 className="text-sm font-medium text-ink">{t("orderBook")}</h2>
+      <p className="mt-0.5 text-xs text-muted">{t("orderBookBody")}</p>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
-        <BookSide title="YES bids" rows={book.yes} tone="yes" />
-        <BookSide title="NO bids" rows={book.no} tone="no" />
+        <BookSide title={t("yesBids")} rows={book.yes} tone="yes" empty={t("noOrders")} />
+        <BookSide title={t("noBids")} rows={book.no} tone="no" empty={t("noOrders")} />
       </div>
     </section>
   );
@@ -397,16 +399,18 @@ function BookSide({
   title,
   rows,
   tone,
+  empty,
 }: {
   title: string;
   rows: MarketDetail["orderBook"]["yes"];
   tone: "yes" | "no";
+  empty: string;
 }) {
   return (
     <div>
       <h3 className={cn("text-xs font-medium uppercase tracking-wide", tone === "yes" ? "text-yes" : "text-no")}>{title}</h3>
       <ul className="mt-2 divide-y divide-line">
-        {rows.length === 0 && <li className="py-2 text-sm text-muted">No resting orders</li>}
+        {rows.length === 0 && <li className="py-2 text-sm text-muted">{empty}</li>}
         {rows.map((row) => (
           <li key={`${tone}-${row.limitProb}`} className="flex items-center justify-between py-1.5 text-sm">
             <span className="num">{formatPercent(row.limitProb, 1)}</span>
@@ -516,6 +520,7 @@ function OutcomeBoard({
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const ranked = [...market.answers].sort((a, b) => b.probability - a.probability);
   return (
     <section className="surface mt-4 divide-y divide-line" data-testid="outcome-board">
@@ -536,7 +541,7 @@ function OutcomeBoard({
             onClick={() => onSelect(answer.id)}
             className={cn("btn-yes h-8 shrink-0 px-3 text-xs", selected === answer.id && "ring-1 ring-yes")}
           >
-            Yes
+            {t("yesWord")}
           </button>
         </div>
       ))}
@@ -547,6 +552,7 @@ function OutcomeBoard({
 function Actions({ market, user, canResolve }: { market: MarketDetail; user: Session | null; canResolve: boolean }) {
   const router = useRouter();
   const toast = useToast();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [manage, setManage] = useState<"note" | "close" | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
@@ -562,7 +568,7 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
     }
     const result = await postJson<{ saved: boolean }>(`/api/markets/${market.slug}/bookmark`);
     setSaved(result.saved);
-    toast(result.saved ? "Saved to your portfolio" : "Removed from saved");
+    toast(result.saved ? t("savedToPortfolio") : t("removedSaved"));
   }
 
   async function copy(text: string, message: string) {
@@ -607,33 +613,33 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
           }}
         >
           <label className="text-sm text-secondary">
-            Reason
-            <select value={reason} onChange={(event) => setReason(event.target.value)} className="field mt-1 h-9" aria-label="Report reason">
-              <option value="criteria">Unclear criteria</option>
-              <option value="duplicate">Duplicate</option>
-              <option value="abuse">Abuse</option>
-              <option value="other">Other</option>
+            {t("reason")}
+            <select value={reason} onChange={(event) => setReason(event.target.value)} className="field mt-1 h-9" aria-label={t("reason")}>
+              <option value="criteria">{t("unclear")}</option>
+              <option value="duplicate">{t("duplicateMarket")}</option>
+              <option value="abuse">{t("abuse")}</option>
+              <option value="other">{t("otherReason")}</option>
             </select>
           </label>
           <label className="min-w-[180px] flex-1 text-sm text-secondary">
-            Note
+            {t("noteLabel")}
             <input value={reportNote} onChange={(event) => setReportNote(event.target.value)} className="field mt-1 h-9" aria-label="Report note" />
           </label>
           <button type="submit" className="btn h-9 border border-line bg-card px-3 text-sm text-ink hover:bg-pill" data-testid="report-submit">
-            Flag
+            {t("flag")}
           </button>
         </form>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => void bookmark()} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
-          {saved ? "Saved" : "Save"}
+          {saved ? t("saved") : t("saveName")}
         </button>
         <button type="button" data-testid="report-open" onClick={() => setReportOpen((value) => !value)} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
-          Report
+          {t("report")}
         </button>
         <div className="relative">
           <button type="button" data-testid="share-open" onClick={() => setShareOpen((value) => !value)} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
-            Share
+            {t("share")}
           </button>
           {shareOpen && (
             <div className="absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="share-menu">
@@ -642,8 +648,8 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
                 <p className="mt-1 text-sm font-medium leading-snug text-ink">{market.question}</p>
                 <p className="num mt-1 text-sm text-ink">{formatPercent(market.probability)}</p>
               </div>
-              <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill" data-testid="share-link" onClick={() => void copy(window.location.href, "Link copied")}>
-                Copy link
+              <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill" data-testid="share-link" onClick={() => void copy(window.location.href, t("linkCopied"))}>
+                {t("copyLink")}
               </button>
               <button
                 type="button"
@@ -651,7 +657,7 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
                 data-testid="share-embed"
                 onClick={() => void copy(embedSnippet(window.location.origin, market.slug), "Embed code copied")}
               >
-                Copy embed code
+                {t("copyEmbed")}
               </button>
             </div>
           )}
@@ -797,12 +803,13 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
 }
 
 function Tabs({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState<"comments" | "activity" | "holders" | "about">("comments");
   const tabs = [
-    ["comments", "Comments"],
-    ["activity", "Activity"],
-    ["holders", "Holders"],
-    ["about", "About"],
+    ["comments", t("commentsTab")],
+    ["activity", t("activityTab")],
+    ["holders", t("holdersTab")],
+    ["about", t("aboutTab")],
   ] as const;
   return (
     <section className="mt-5">

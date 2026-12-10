@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 18
+
+The market page, trade panel, order book, portfolio, notifications, topics, and create form follow 中文. Price charts replay the opening pool and each stored trade, so a market that moved no longer draws a flat line at the last price. Price alerts live in a new social stable map (memory id 1). The comment book on memory id 0 is not rewritten.
+
 ## Round 17
 
 Choice and numeric markets count distinct holders the same way binary markets do. An upgrade fills that count from the books already stored with each market. It does not rewrite pools or the ledger. The home draws cards as soon as the market list arrives, then fills answer bars in the background. Card Trade buttons, topic names, and the rail topic list follow 中文. A saved search stays in this browser.

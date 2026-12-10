@@ -1,6 +1,7 @@
 //! Pure desk rules shared by the market and ledger shards.
 //! Floats are IEEE-754 `f64`, the same width as JavaScript numbers.
 
+pub mod alerts;
 pub mod cpmm;
 pub mod gate;
 pub mod holders;

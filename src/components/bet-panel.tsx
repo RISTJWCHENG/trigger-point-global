@@ -131,7 +131,7 @@ export function BetPanel({
   }, [answerId, heldBasis, heldShares, market, orderType, outcome, selling, side, stake]);
 
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
-  const payoutLabel = market.type === "BINARY" ? `Payout if ${outcome}` : "Payout if chosen";
+  const payoutLabel = market.type === "BINARY" ? `${t("payoutIf")} ${outcome === "YES" ? t("yes") : t("no")}` : t("payoutChosen");
 
   async function submit() {
     setError(null);
@@ -161,7 +161,7 @@ export function BetPanel({
       } else if (side === "BUY") {
         const result = await postJson<{ shares: number; probAfter: number; outcome: string; balance: number }>(
           `/api/markets/${market.slug}/bet`,
-          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId },
+          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId, before: preview?.before ?? market.probability },
         );
         setNote(`Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`);
         if (comment.trim()) {
@@ -280,7 +280,7 @@ export function BetPanel({
               onClick={() => setOrderType(item)}
               className={cn("rounded-md py-1.5", orderType === item ? "bg-card font-medium text-ink shadow-card" : "text-secondary")}
             >
-              {item === "MARKET" ? "Market" : "Limit"}
+              {item === "MARKET" ? t("marketOrder") : t("limitOrder")}
             </button>
           ))}
         </div>
@@ -339,18 +339,18 @@ export function BetPanel({
             ))}
             {balance !== null && (
               <button type="button" onClick={() => setAmount(String(Math.floor(balance)))} className="rounded-full bg-pill px-2.5 py-1 text-xs text-secondary">
-                Max
+                {t("max")}
               </button>
             )}
           </div>
         </>
       ) : heldShares <= 0.01 ? (
-        <p className="mt-4 text-sm text-secondary">You don&apos;t have shares on this side yet.</p>
+        <p className="mt-4 text-sm text-secondary">{t("noSharesYet")}</p>
       ) : (
         <>
           <label className="mt-4 block text-xs text-secondary">
-            Shares to sell
-            <span className="mt-0.5 block text-[11px] text-muted">You hold {formatShares(heldShares)}</span>
+            {t("sharesToSell")}
+            <span className="mt-0.5 block text-[11px] text-muted">{t("youHold")} {formatShares(heldShares)}</span>
             <input
               data-testid="sell-amount"
               value={shareText}
@@ -367,7 +367,7 @@ export function BetPanel({
                 onClick={() => setShareText(String(Math.floor(heldShares * part * 1000) / 1000))}
                 className="rounded-full bg-pill px-2.5 py-1 text-xs text-secondary hover:text-ink"
               >
-                {part === 1 ? "Max" : `${part * 100}%`}
+                {part === 1 ? t("max") : `${part * 100}%`}
               </button>
             ))}
           </div>
@@ -376,27 +376,27 @@ export function BetPanel({
 
       {preview && (
         <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
-          <Line label={side === "BUY" ? "Avg price" : "Proceeds"} value={side === "BUY" ? formatCents(preview.cost / preview.shares) : `${formatTp(preview.proceeds ?? 0)} TP`} />
-          <Line label="Shares" value={formatShares(preview.shares)} />
+          <Line label={side === "BUY" ? t("avgPrice") : t("proceeds")} value={side === "BUY" ? formatCents(preview.cost / preview.shares) : `${formatTp(preview.proceeds ?? 0)} TP`} />
+          <Line label={t("shares")} value={formatShares(preview.shares)} />
           <Line
-            label="Probability"
+            label={t("probability")}
             value={`${formatPercent(preview.before, 1)} → ${formatPercent(preview.after, 1)}`}
           />
-          <Line label="Price impact" value={`${priceImpactPoints(preview.before, preview.after) > 0 ? "+" : ""}${priceImpactPoints(preview.before, preview.after)} pts`} />
+          <Line label={t("priceImpact")} value={`${priceImpactPoints(preview.before, preview.after) > 0 ? "+" : ""}${priceImpactPoints(preview.before, preview.after)} ${t("pts")}`} />
           {side === "BUY" ? (
             <>
               <Line label={payoutLabel} value={`${formatTp(preview.payout)} TP`} />
-              <Line label="Profit if right" value={`${formatSignedTp(preview.payout - preview.cost)} TP`} tone={preview.payout - preview.cost} />
-              <Line label="ROI" value={`${preview.payout - preview.cost >= 0 ? "+" : ""}${(((preview.payout - preview.cost) / preview.cost) * 100).toFixed(0)}%`} tone={preview.payout - preview.cost} />
+              <Line label={t("profitIfRight")} value={`${formatSignedTp(preview.payout - preview.cost)} TP`} tone={preview.payout - preview.cost} />
+              <Line label={t("roi")} value={`${preview.payout - preview.cost >= 0 ? "+" : ""}${(((preview.payout - preview.cost) / preview.cost) * 100).toFixed(0)}%`} tone={preview.payout - preview.cost} />
             </>
           ) : (
-            <Line label="Realized P&L" value={`${formatSignedTp(preview.pnl ?? 0)} TP`} tone={preview.pnl ?? 0} />
+            <Line label={t("realizedPnl")} value={`${formatSignedTp(preview.pnl ?? 0)} TP`} tone={preview.pnl ?? 0} />
           )}
         </dl>
       )}
 
       {balance !== null && side === "BUY" && stake > balance + 1e-6 && (
-        <p className="mt-3 text-sm text-no">Not enough TP in your balance.</p>
+        <p className="mt-3 text-sm text-no">{t("notEnough")}</p>
       )}
       {error && <p className="mt-3 text-sm text-no">{error}</p>}
       {note && <p className="mt-3 text-sm text-yes" data-testid="trade-note">{note}</p>}
@@ -440,7 +440,7 @@ export function BetPanel({
       )}
       {balance !== null && (
         <p className="mt-2 text-center text-xs text-muted">
-          Balance <span className="num text-secondary">{formatTp(balance)} TP</span>
+          {t("balanceWord")} <span className="num text-secondary">{formatTp(balance)} TP</span>
         </p>
       )}
       <OpenOrders market={market} />
@@ -449,11 +449,12 @@ export function BetPanel({
 }
 
 function SelectedOutcome({ market, answerId }: { market: MarketDetail; answerId: string }) {
+  const { t } = useI18n();
   const answer = market.answers.find((item) => item.id === answerId) ?? market.answers[0];
   if (!answer) return null;
   return (
     <div className="mt-3 rounded-lg bg-pill px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-muted">Selected outcome</div>
+      <div className="text-[11px] uppercase tracking-wide text-muted">{t("selectedOutcome")}</div>
       <div className="mt-1 flex items-center justify-between gap-3 text-sm">
         <span className="font-medium">{answer.text}</span>
         <span className="num">{formatPercent(answer.probability, 1)}</span>
@@ -463,12 +464,13 @@ function SelectedOutcome({ market, answerId }: { market: MarketDetail; answerId:
 }
 
 function OpenOrders({ market }: { market: MarketDetail }) {
+  const { t } = useI18n();
   const router = useRouter();
   const mine = market.limitOrders.filter((order) => order.mine);
   if (!mine.length && market.limitOrders.length === 0) return null;
   return (
     <div className="mt-4 border-t border-line pt-3">
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted [word-spacing:0.28em]">Open limits</h3>
+      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted [word-spacing:0.28em]">{t("openLimits")}</h3>
       <ul className="mt-2 space-y-2">
         {market.limitOrders.map((order) => (
           <li key={order.id} className="flex items-center justify-between gap-2 text-xs">
@@ -486,7 +488,7 @@ function OpenOrders({ market }: { market: MarketDetail }) {
                   router.refresh();
                 }}
               >
-                Cancel
+                {t("cancel")}
               </button>
             )}
           </li>

@@ -7,14 +7,17 @@ import { Avatar } from "./avatar";
 import { MarketCard } from "./market-card";
 import { useToast } from "./shell";
 import { postJson } from "@/lib/client";
+import { useI18n } from "./lang";
 import { cn, formatDay, formatDateTime, formatPercent, formatShares, formatSignedTp, formatTp } from "@/lib/format";
 import type { PortfolioData } from "@/lib/types";
 
-const tabs = ["Positions", "Trades", "Created", "Saved"] as const;
+const tabs = ["positions", "trades", "created", "saved"] as const;
 
 export function PortfolioView({ data }: { data: PortfolioData }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Positions");
-  const visible = data.isOwn ? tabs : tabs.filter((item) => item !== "Saved");
+  const { t } = useI18n();
+  const labels = { positions: t("positionsTab"), trades: t("tradesTab"), created: t("createdTab"), saved: t("saved") };
+  const [tab, setTab] = useState<(typeof tabs)[number]>("positions");
+  const visible = data.isOwn ? tabs : tabs.filter((item) => item !== "saved");
   const profitTone = data.profit > 0.5 ? "text-yes" : data.profit < -0.5 ? "text-no" : "text-ink";
 
   return (
@@ -26,7 +29,7 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
           <p className="text-sm text-secondary">
             @{data.user.username}
             <span className="text-muted"> · </span>
-            Joined {formatDay(data.user.createdAt)}
+            {t("joined")} {formatDay(data.user.createdAt)}
           </p>
         </div>
       </div>
@@ -40,11 +43,11 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
       {data.positions.length > 0 && <Allocation positions={data.positions} />}
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {data.isOwn && <Stat label="Net worth" value={`${formatTp(data.netWorth)} TP`} />}
-        {data.isOwn && <Stat label="Cash" value={`${formatTp(data.cash)} TP`} testId="portfolio-cash" />}
-        <Stat label="Position value" value={`${formatTp(data.positionValue)} TP`} />
-        <Stat label="Profit" value={`${formatSignedTp(data.profit)} TP`} className={profitTone} testId="portfolio-profit" />
-        {!data.isOwn && <Stat label="Volume" value={`${formatTp(data.volume, "compact")} TP`} />}
+        {data.isOwn && <Stat label={t("netWorth")} value={`${formatTp(data.netWorth)} TP`} />}
+        {data.isOwn && <Stat label={t("cash")} value={`${formatTp(data.cash)} TP`} testId="portfolio-cash" />}
+        <Stat label={t("positionValue")} value={`${formatTp(data.positionValue)} TP`} />
+        <Stat label={t("profit")} value={`${formatSignedTp(data.profit)} TP`} className={profitTone} testId="portfolio-profit" />
+        {!data.isOwn && <Stat label={t("volume")} value={`${formatTp(data.volume, "compact")} TP`} />}
       </div>
 
       <div className="mt-6 flex gap-4 border-b border-line">
@@ -55,16 +58,16 @@ export function PortfolioView({ data }: { data: PortfolioData }) {
             onClick={() => setTab(item)}
             className={cn("border-b-2 pb-2 text-sm", tab === item ? "border-action text-ink" : "border-transparent text-secondary")}
           >
-            {item}
+            {labels[item]}
           </button>
         ))}
       </div>
 
       <div className="mt-4">
-        {tab === "Positions" && <Positions data={data} />}
-        {tab === "Trades" && <Trades data={data} />}
-        {tab === "Created" && <CardList markets={data.created} empty="No markets created yet." signedIn={data.isOwn} />}
-        {tab === "Saved" && <CardList markets={data.saved} empty="Save a market from its page to watch it here." signedIn />}
+        {tab === "positions" && <Positions data={data} />}
+        {tab === "trades" && <Trades data={data} />}
+        {tab === "created" && <CardList markets={data.created} empty={t("noCreated")} signedIn={data.isOwn} />}
+        {tab === "saved" && <CardList markets={data.saved} empty={t("noSavedMarkets")} signedIn />}
       </div>
     </div>
   );
