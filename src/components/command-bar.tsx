@@ -331,7 +331,7 @@ export function CommandBar({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span data-testid="result-count">{resultCount} {t("results")}</span>
+        <span data-testid="result-count">{resultCount} {resultCount === 1 ? t("result") : t("results")}</span>
         {chips.length > 0 && (
           <button type="button" className="text-secondary underline decoration-line underline-offset-2" onClick={() => go(emptyish(filters))} data-testid="clear-filters">
             {t("clear")}

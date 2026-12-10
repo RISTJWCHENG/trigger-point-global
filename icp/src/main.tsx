@@ -114,11 +114,17 @@ async function handleApi(url: string, init?: RequestInit) {
     return Response.json({ ok: true });
   }
   if (url === "/api/settings" || url === "/api/settings/api-key") {
-    if (method === "POST" && text(body.name) && currentIdentity()) {
+      if (method === "POST" && currentIdentity()) {
       const { ledger, market } = await actors();
-      const named = (await ledger.set_name(text(body.name))) as { Err?: string };
-      if (named?.Err) return Response.json({ error: named.Err }, { status: 400 });
-      await market.rename_mine(text(body.name));
+      if (text(body.name)) {
+        const named = (await ledger.set_name(text(body.name))) as { Err?: string };
+        if (named?.Err) return Response.json({ error: named.Err }, { status: 400 });
+        await market.rename_mine(text(body.name));
+      }
+      if (text(body.handle) && ledger.set_handle) {
+        const handled = (await ledger.set_handle(text(body.handle))) as { Err?: string };
+        if (handled?.Err) return Response.json({ error: handled.Err }, { status: 400 });
+      }
     }
     return Response.json({ ok: true, apiKey: null });
   }
@@ -284,23 +290,31 @@ function SignIn() {
   );
 }
 
+function whoText(value: unknown) {
+  if (typeof value === "string") return value;
+  if (value && typeof (value as { toText?: () => string }).toText === "function") return (value as { toText: () => string }).toText();
+  return "";
+}
+
 function Home({ user }: { user: ShellUser | null }) {
   const [params] = useSearchParams();
   const query = queryFrom(params);
   const [cards, setCards] = useState<Card[]>([]);
+  const [leaders, setLeaders] = useState<{ name: string; amount: number }[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [shards, setShards] = useState(0);
   const [alert, setAlert] = useState("");
   useEffect(() => {
     let stop = false;
     void (async () => {
-      const { router, market } = await anonymousActors();
+      const { router, market, ledger } = await anonymousActors();
       const reg = (await router.registry()) as { market_shards: unknown[]; alert: string };
       if (stop) return;
       setShards(reg.market_shards.length);
       setAlert(reg.alert || "");
       const numOr = (value: string) => (value ? Number(value) : -1);
       const closing = query.closing === "24h" ? 86_400_000 : query.closing === "7d" ? 7 * 86_400_000 : query.closing === "30d" ? 30 * 86_400_000 : 0;
+      const listed = (await market.list_markets(0, 20)) as Record<string, unknown>[];
       const hits = (await router.search_feed(
         query.q,
         [query.topic, query.topics].filter(Boolean).join(","),
@@ -316,29 +330,101 @@ function Home({ user }: { user: ShellUser | null }) {
         0,
         20,
       )) as Record<string, unknown>[];
-      const rows = hits.length ? hits : ((await market.list_markets(0, 20)) as Record<string, unknown>[]);
-      setCards(rows.map((row) => toCard({ ...row, creator_name: row.creator_name || row.creator, kind: row.kind })));
+      const full = new Map(listed.map((row) => [text(row.slug), row]));
+      const source = hits.length ? hits : listed;
+      const next = [];
+      for (const row of source) {
+        const extra = full.get(text(row.slug));
+        const kind = text(row.kind) || "BINARY";
+        let answers: Record<string, unknown>[] = [];
+        if (kind !== "BINARY") {
+          try {
+            const act = (await market.activity(text(row.slug))) as { answers?: Record<string, unknown>[] };
+            answers = act.answers || [];
+          } catch {
+            answers = [];
+          }
+        }
+        const card = toCard({
+          ...row,
+          ...(extra || {}),
+          traders: extra?.traders ?? row.traders,
+          volume: extra?.volume ?? row.volume,
+          probability: extra?.probability ?? row.probability,
+          creator_name: extra?.creator_name || row.creator_name || row.creator,
+          kind,
+          close_at_ms: extra?.close_at_ms ?? row.close_at_ms,
+          created_at_ms: extra?.created_at_ms ?? row.created_at_ms,
+        });
+        if (answers.length) {
+          card.answers = answers.map((answer) => ({
+            id: text(answer.id),
+            text: text(answer.text),
+            probability: Number(answer.probability),
+            pool: Number(answer.pool),
+            votes: 0,
+          }));
+          const leader = [...card.answers].sort((a, b) => b.probability - a.probability)[0];
+          if (leader) card.probability = leader.probability;
+        }
+        next.push(card);
+      }
+      if (stop) return;
+      setCards(next);
+      const totals = new Map<string, number>();
+      for (const row of listed) {
+        if (Number(row.volume) <= 0) continue;
+        try {
+          const act = (await market.activity(text(row.slug))) as { trades?: Record<string, unknown>[] };
+          for (const trade of act.trades || []) {
+            if (text(trade.side) !== "BUY") continue;
+            const who = whoText(trade.user);
+            if (!who) continue;
+            totals.set(who, (totals.get(who) || 0) + Number(trade.amount));
+          }
+        } catch {
+          /* an older shard may not expose activity */
+        }
+      }
+      const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const named = [];
+      for (const [principal, amount] of ranked) {
+        let name = principal.slice(0, 11);
+        try {
+          const { Principal } = await import("@dfinity/principal");
+          name = String(await ledger.name_of(Principal.fromText(principal)));
+        } catch {
+          /* keep the short id */
+        }
+        named.push({ name, amount });
+      }
+      if (!stop) setLeaders(named);
     })().catch(() => undefined).finally(() => { if (!stop) setLoaded(true); });
     return () => {
       stop = true;
     };
   }, [query.q, query.topic, query.topics, query.status, query.type, query.types, query.creator, query.pmin, query.pmax, query.vmin, query.lmin, query.closing]);
+  const topics = [...cards.reduce((map, card) => {
+    const id = TOPICS.find((topic) => topic.label === card.topic)?.id || card.topic.toLowerCase();
+    const row = map.get(id) || { id, label: card.topic, count: 0 };
+    row.count += 1;
+    map.set(id, row);
+    return map;
+  }, new Map<string, { id: string; label: string; count: number }>()).values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  const open = cards.filter((card) => !card.resolution);
+  const closingSoon = [...open].sort((a, b) => +new Date(a.closeAt) - +new Date(b.closeAt)).slice(0, 5);
+  const fresh = [...cards].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5);
+  const rail = <FeedRail movers={[]} trades={[]} signedIn={Boolean(user)} bonusAvailable topics={topics} closing={closingSoon} fresh={fresh} leaders={leaders} />;
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
+    <div className="px-3 py-6 lg:pl-4 lg:pr-[316px]">
       <p className={alert ? "mb-3 text-xs text-muted" : "sr-only"} data-testid="shard-count">
         {alert || `Market shards ${shards}`}
       </p>
-      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-8">
-        <div>
-          <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={[]} recentSearches={[]} />
-          <div className="mt-4 space-y-3">
-            {!loaded ? <p className="px-1 py-8 text-sm text-secondary">Loading the replica…</p> : cards.length === 0 ? <EmptyResults tips={[]} /> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
-          </div>
-        </div>
-        <aside className="mt-6 hidden xl:block">
-          <FeedRail movers={[]} trades={[]} signedIn={Boolean(user)} bonusAvailable />
-        </aside>
+      <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={[]} recentSearches={[]} />
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {!loaded ? <p className="px-1 py-8 text-sm text-secondary lg:col-span-2">Loading the replica…</p> : cards.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={[]} /></div> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
       </div>
+      <aside className="mt-6 border-line bg-canvas p-0 lg:fixed lg:inset-y-0 lg:right-0 lg:z-20 lg:mt-0 lg:w-[300px] lg:overflow-y-auto lg:border-l lg:p-4">{rail}</aside>
     </div>
   );
 }
@@ -526,10 +612,93 @@ function Board() {
   );
 }
 
+function HandleEditor({ user, onSaved }: { user: ShellUser; onSaved: (next: ShellUser) => void }) {
+  const { t } = useI18n();
+  const [handle, setHandle] = useState(user.username);
+  const [error, setError] = useState("");
+  return (
+    <form className="surface mt-4 p-4" onSubmit={(event) => {
+      event.preventDefault();
+      void (async () => {
+        setError("");
+        try {
+          const result = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle }) });
+          const body = await result.json() as { error?: string };
+          if (!result.ok) throw new Error(body.error || "Could not save");
+          onSaved({ ...user, username: handle });
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Could not save");
+        }
+      })();
+    }}>
+      <label className="block text-sm text-secondary">
+        {t("handle")}
+        <input value={handle} onChange={(event) => setHandle(event.target.value)} className="field mt-1" maxLength={20} />
+      </label>
+      {error && <p className="mt-2 text-sm text-no">{error}</p>}
+      <button type="submit" className="btn-primary mt-3 h-9 px-4 text-sm">{t("saveName")}</button>
+    </form>
+  );
+}
+
+function needsName(name: string, principal: string) {
+  return name.includes("…") || name === principal || name === principal.slice(0, 8);
+}
+
+function NamePrompt({ user, onSaved, onSkip }: { user: ShellUser; onSaved: (next: ShellUser) => void; onSkip: () => void }) {
+  const { t } = useI18n();
+  const [display, setDisplay] = useState("");
+  const [handle, setHandle] = useState("");
+  const [error, setError] = useState("");
+  async function save() {
+    setError("");
+    try {
+      const { ledger, market } = await actors();
+      if (display.trim()) {
+        const named = (await ledger.set_name(display.trim())) as { Err?: string };
+        if (named?.Err) throw new Error(named.Err);
+        await market.rename_mine(display.trim());
+      }
+      const chosen = handle.trim() || display.trim().replace(/\s+/g, "");
+      if (chosen && ledger.set_handle) {
+        const handled = (await ledger.set_handle(chosen)) as { Err?: string };
+        if (handled?.Err) throw new Error(handled.Err);
+      }
+      const name = display.trim() || user.name;
+      onSaved({ ...user, name, username: chosen || user.username });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save");
+    }
+  }
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
+      <button type="button" className="absolute inset-0 scrim" aria-label={t("skip")} onClick={onSkip} />
+      <div className="surface relative w-full max-w-md p-5">
+        <h2 className="text-xl font-medium">{t("chooseName")}</h2>
+        <p className="mt-2 text-sm text-secondary">{t("chooseNameBody")}</p>
+        <label className="mt-4 block text-sm text-secondary">
+          {t("displayName")}
+          <input value={display} onChange={(event) => setDisplay(event.target.value)} className="field mt-1" maxLength={32} />
+        </label>
+        <label className="mt-3 block text-sm text-secondary">
+          {t("handle")}
+          <input value={handle} onChange={(event) => setHandle(event.target.value)} className="field mt-1" maxLength={20} />
+        </label>
+        {error && <p className="mt-3 text-sm text-no">{error}</p>}
+        <div className="mt-4 flex gap-2">
+          <button type="button" className="btn-primary h-10 flex-1" onClick={() => void save()}>{t("saveName")}</button>
+          <button type="button" className="btn h-10 border border-line bg-card px-4" onClick={onSkip}>{t("skip")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const path = usePathname();
   const [user, setUser] = useState<ShellUser | null>(null);
   const [ready, setReady] = useState(false);
+  const [askName, setAskName] = useState(false);
   useEffect(() => {
     void restoreIdentity().then(async () => {
       const who = currentIdentity();
@@ -542,7 +711,15 @@ function App() {
       const balance = Number(await ledger.open_account());
       const principal = who.getPrincipal().toText();
       const name = String(await ledger.name_of(who.getPrincipal()));
-      setUser({ id: principal, username: name, name, balance, avatarColor: "#3d4f63", unread: 0 });
+      let handle = name;
+      try {
+        handle = String(await ledger.handle_of(who.getPrincipal()));
+      } catch {
+        handle = name;
+      }
+      setUser({ id: principal, username: handle, name, balance, avatarColor: "#3d4f63", unread: 0 });
+      const skipped = localStorage.getItem("tpg-name-skipped") === principal;
+      setAskName(needsName(name, principal) && !skipped);
       setReady(true);
     });
   }, [path]);
@@ -551,6 +728,7 @@ function App() {
   }
   return (
     <Shell user={user}>
+      {askName && user && <NamePrompt user={user} onSaved={(next) => { setUser(next); setAskName(false); }} onSkip={() => { localStorage.setItem("tpg-name-skipped", user.id); setAskName(false); }} />}
       {!ready ? (
         <p className="px-8 py-10 text-sm text-secondary">Loading the replica…</p>
       ) : path.startsWith("/market/") ? (
@@ -568,7 +746,10 @@ function App() {
       ) : path === "/signin" || path === "/signup" || (path === "/settings" && !user) ? (
         <SignIn />
       ) : path === "/settings" && user ? (
-        <div className="mx-auto max-w-xl px-4 py-6"><SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} /></div>
+        <div className="mx-auto max-w-xl px-4 py-6">
+          <SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} />
+          <HandleEditor user={user} onSaved={setUser} />
+        </div>
       ) : (
         <Home user={user} />
       )}

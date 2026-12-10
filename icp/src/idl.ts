@@ -134,5 +134,7 @@ export const ledgerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     my_balance: IDL.Func([], [IDL.Float64], ["query"]),
     set_name: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
     name_of: IDL.Func([IDL.Principal], [IDL.Text], ["query"]),
+    set_handle: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
+    handle_of: IDL.Func([IDL.Principal], [IDL.Text], ["query"]),
     claim_bonus: IDL.Func([], [result(IDL.Float64)], []),
   });

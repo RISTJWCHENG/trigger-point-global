@@ -49,7 +49,7 @@ export function formatShares(shares: number): string {
   return shares.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-export function formatClose(iso: string | Date, now = new Date()): string {
+export function formatClose(iso: string | Date, now = new Date(), words?: { closes?: string; closed?: string; locale?: string }): string {
   const date = typeof iso === "string" ? new Date(iso) : iso;
   const diff = date.getTime() - now.getTime();
   const past = diff < 0;
@@ -63,8 +63,10 @@ export function formatClose(iso: string | Date, now = new Date()): string {
   }
   const days = Math.round(abs / day);
   if (days < 45) return past ? `Closed ${days}d ago` : `Closes in ${days}d`;
-  const label = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  return past ? `Closed ${label}` : `Closes ${label}`;
+  const label = new Intl.DateTimeFormat(words?.locale === "zh" ? "zh-Hans" : "en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
+  const closes = words?.closes ?? "Closes";
+  const closed = words?.closed ?? "Closed";
+  return past ? `${closed} ${label} UTC` : `${closes} ${label} UTC`;
 }
 
 export function formatDateTime(iso: string | Date | number): string {

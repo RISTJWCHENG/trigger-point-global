@@ -91,6 +91,7 @@ export async function anonymousActors() {
   return {
     router: Actor.createActor(routerIdl, { agent: http, canisterId: ids.router }),
     market: Actor.createActor(marketIdl, { agent: http, canisterId: ids.market }),
+    ledger: Actor.createActor(ledgerIdl, { agent: http, canisterId: ids.ledger }),
     social: ids.social ? Actor.createActor(socialIdl, { agent: http, canisterId: ids.social }) : null,
   };
 }

@@ -57,36 +57,50 @@ export default async function HomePage({
   const bonusAvailable = !user?.lastBonusAt || user.lastBonusAt < new Date(new Date().setUTCHours(0, 0, 0, 0));
   const compact = query.view === "compact" || (query.view === "list" && user?.feedDensity === "compact");
 
+  const topicCounts = new Map<string, { id: string; label: string; count: number }>();
+  for (const market of feed.items) {
+    const row = topicCounts.get(market.topic) || { id: market.topic.toLowerCase(), label: market.topic, count: 0 };
+    row.count += 1;
+    topicCounts.set(market.topic, row);
+  }
+  const topics = [...topicCounts.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  const closing = [...feed.items].filter((market) => !market.resolution).sort((a, b) => +new Date(a.closeAt) - +new Date(b.closeAt)).slice(0, 5);
+  const fresh = [...feed.items].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5);
+  const leaderTotals = new Map<string, { name: string; amount: number }>();
+  for (const trade of rail.trades) {
+    const row = leaderTotals.get(trade.username) || { name: trade.name, amount: 0 };
+    row.amount += trade.amount;
+    leaderTotals.set(trade.username, row);
+  }
+  const leaders = [...leaderTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-6 lg:px-8">
-      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-8">
-        <div>
-          <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} recentSearches={recent} />
-          <div className={cn("mt-4", query.view === "grid" ? "grid gap-3 sm:grid-cols-2" : "space-y-3")} data-density={compact ? "compact" : "comfortable"}>
-            {shown.length === 0 ? <EmptyResults tips={feed.loosened} /> : shown.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)}
-          </div>
-          {feed.total > shown.length && (
-            <div className="mt-4 text-center">
-              <Link href={`/?${next.toString()}`} className="btn border border-line bg-card text-ink hover:bg-pill" data-testid="load-more">
-                Load more
-              </Link>
-            </div>
-          )}
-        </div>
-        <aside className="mt-6 hidden xl:block">
-          <div className="sticky top-6">
-            <FeedRail
-              movers={rail.movers}
-              trades={rail.trades}
-              signedIn={Boolean(user)}
-              bonusAvailable={bonusAvailable}
-              streak={user?.streak ?? 0}
-              tradedToday={user?.lastStreakOn === new Date().toISOString().slice(0, 10)}
-              claimedToday={user?.questClaimedOn === new Date().toISOString().slice(0, 10)}
-            />
-          </div>
-        </aside>
+    <div className="px-3 py-6 lg:pl-4 lg:pr-[316px]">
+      <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} recentSearches={recent} />
+      <div className={cn("mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2", compact && "lg:grid-cols-1")} data-density={compact ? "compact" : "comfortable"}>
+        {shown.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={feed.loosened} /></div> : shown.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)}
       </div>
+      {feed.total > shown.length && (
+        <div className="mt-4 text-center lg:col-span-2">
+          <Link href={`/?${next.toString()}`} className="btn border border-line bg-card text-ink hover:bg-pill" data-testid="load-more">
+            Load more
+          </Link>
+        </div>
+      )}
+      <aside className="mt-6 border-line bg-canvas lg:fixed lg:inset-y-0 lg:right-0 lg:z-20 lg:mt-0 lg:w-[300px] lg:overflow-y-auto lg:border-l lg:p-4">
+        <FeedRail
+          movers={rail.movers}
+          trades={rail.trades}
+          signedIn={Boolean(user)}
+          bonusAvailable={bonusAvailable}
+          streak={user?.streak ?? 0}
+          tradedToday={user?.lastStreakOn === new Date().toISOString().slice(0, 10)}
+          claimedToday={user?.questClaimedOn === new Date().toISOString().slice(0, 10)}
+          topics={topics}
+          closing={closing}
+          fresh={fresh}
+          leaders={leaders}
+        />
+      </aside>
     </div>
   );
 }

@@ -56,4 +56,4 @@ Signed-in language and theme go through `updateSettings`, not a new route. The b
 
 ## Canisters
 
-Rust lives under `canisters/`. The frontend that talks to them is `icp/`, built with Vite, and it reuses the components in `src/components`. Do not put `icp/` into the Next.js `tsconfig` include. `npm run test:engine` runs the engine tests. A local replica needs WSL or Linux and `./scripts/dfx-deploy.sh`. The Next.js app stays the default for `npm run dev`.
+Rust lives under `canisters/`. The frontend that talks to them is `icp/`, built with Vite, and it reuses the components in `src/components`. Do not put `icp/` into the Next.js `tsconfig` include. `npm run test:engine` runs the engine tests. A local replica needs WSL or Linux and `./scripts/dfx-deploy.sh`. The Next.js app stays the default for `npm run dev`. The owner approved a wider home on this branch: do not put the feed back inside a centered max-width column, and keep close dates in UTC.

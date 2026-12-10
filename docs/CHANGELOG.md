@@ -101,7 +101,7 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 16
 
-Comments, poll votes, follows, notifications, bookmarks, flags, and disputes have a social canister and engine tests. A reply notifies the parent author. A second poll vote replaces the first. A user can flag or dispute a market once. The replica desk now sends topic labels, answers search from the index, opens Create account on the Internet Identity screen, and gives Topics and Leaderboard their own pages instead of the feed. Fraunces and Outfit are served by the asset canister. This round is not deployed to mainnet.
+Comments, poll votes, follows, notifications, bookmarks, flags, and disputes have a social canister and engine tests. The home page uses the full width: the feed sits against the sidebar, two cards per row on desktop, and the rail is pinned to the right edge with trending topics, closing markets, new markets, and top traders. Close dates are labeled in UTC. A one-result count is singular. A new Internet Identity account can set a display name and handle, or skip. Trader counts on cards come from the market record, not a search row that omitted them. Fraunces and Outfit are served by the asset canister.
 
 ## Known gaps
 
