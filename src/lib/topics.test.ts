@@ -11,13 +11,13 @@ describe("culture topic", () => {
       label: "Culture",
       blurb: "Film, music, games, and the stories everyone talks about.",
     });
-    expect(copy.zh[topicCopyKey("culture")]).toBe("文娱");
-    expect(copy.zh.blurbCulture).toBe("电影、音乐、游戏，以及大家都在谈的故事。");
     expect(copy.en[topicCopyKey("culture")]).toBe("Culture");
-    expect(copy.zh[topicCopyKey("tech")]).toBe("科技");
-    expect(copy.zh[topicCopyKey("crypto")]).toBe("加密");
-    expect(copy.zh.trade).toBe("交易");
-    expect(copy.zh.recent).toBe("最近");
+    expect(copy.en.blurbCulture).toBe("Film, music, games, and the stories everyone talks about.");
+    expect(copy.en[topicCopyKey("tech")]).toBe("Tech");
+    expect(copy.en[topicCopyKey("crypto")]).toBe("Crypto");
+    expect(copy.en.trade).toBe("Trade");
+    expect(copy.en.recent).toBe("Recent");
+    expect("zh" in copy).toBe(false);
   });
 
   it("seeds several Culture markets that close in 2027", () => {

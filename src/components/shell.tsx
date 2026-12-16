@@ -7,7 +7,7 @@ import { Avatar } from "./avatar";
 import { CommandPalette } from "./command-palette";
 import { KeyboardLayer } from "./keys";
 import { WelcomeSheet } from "./welcome";
-import { LangProvider, LangSwitch, useI18n } from "./lang";
+import { LangProvider, useI18n } from "./lang";
 import { saveAccountPref } from "@/lib/client";
 import { cn, formatTp } from "@/lib/format";
 
@@ -150,7 +150,6 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
             <Link href="/developers" className="mt-1 block px-1 text-[11px] text-muted hover:text-ink">
               {t("apiReference")}
             </Link>
-            <LangSwitch />
             <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
           </div>
         </aside>
@@ -182,12 +181,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
             )}
           </div>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <LangSwitch />
-            <div>
-              <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
-            </div>
-          </div>
+          <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
         </header>
 
         <main className="min-w-0 flex-1 pb-20 lg:pb-10">{children}</main>

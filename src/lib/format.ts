@@ -63,7 +63,7 @@ export function formatClose(iso: string | Date, now = new Date(), words?: { clos
   }
   const days = Math.round(abs / day);
   if (days < 45) return past ? `Closed ${days}d ago` : `Closes in ${days}d`;
-  const label = new Intl.DateTimeFormat(words?.locale === "zh" ? "zh-Hans" : "en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
+  const label = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
   const closes = words?.closes ?? "Closes";
   const closed = words?.closed ?? "Closed";
   return past ? `${closed} ${label} UTC` : `${closes} ${label} UTC`;

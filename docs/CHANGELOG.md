@@ -101,7 +101,9 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 21
 
-The create form, including placeholders and the template questions, follows 中文. A deploy skips a backend whose module hash already matches, and it no longer installs those backends a second time while publishing the frontend. Wiring calls and the market-wasm upload are skipped when they are already done. The router’s idle check is six hours, and it does not rewrite its alert when the alert is already clear. An upgrade still clears timers and does not start a new one.
+The owner decided the site is English only. The EN/中文 switch is gone from the sidebar, the phone header, and Settings. A saved `zh` preference in the browser or on the account is cleared, and the Chinese copy is not in the UI. The centered shell and the three themes are unchanged.
+
+The cancelled create-form translation and the router idle-timer change were reverted and are not deployed. A deploy still skips a backend whose module hash already matches, so unchanged canisters are not reinstalled.
 
 ## Round 20
 

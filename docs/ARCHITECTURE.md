@@ -16,7 +16,7 @@ TriggerPointGlobal is a Next.js 15 App Router app. The server renders pages, the
 
 `src/components` holds client and server UI. `shell.tsx` is the sidebar, the mobile bar, toasts, and the theme switch. Market, feed, portfolio, create, and settings screens live next to it.
 
-`src/lib` holds the domain. `db.ts` is the only Prisma client. `queries.ts` reads. `market-service.ts` writes. `auth.ts` owns the session cookie. `cpmm.ts`, `ledger.ts`, `limits.ts`, `liquidity.ts`, `polls.ts`, and `lifecycle.ts` are pure. `seed.ts` fills an empty database. `i18n.ts` is the English and Simplified Chinese copy. `scripts/check-integrity.ts` reads through that same client.
+`src/lib` holds the domain. `db.ts` is the only Prisma client. `queries.ts` reads. `market-service.ts` writes. `auth.ts` owns the session cookie. `cpmm.ts`, `ledger.ts`, `limits.ts`, `liquidity.ts`, `polls.ts`, and `lifecycle.ts` are pure. `seed.ts` fills an empty database. `i18n.ts` is the English copy. `scripts/check-integrity.ts` reads through that same client.
 
 The Internet Computer layout is a second deployment, not a replacement of this app. `canisters/router` is the index and shard factory. `market_shard` holds one market's pool. `ledger_shard` holds TP, bucketed by principal. `social` is reserved and empty. `icp/` is the static UI. The map, the two-phase transfer, and the cycle floor are in `docs/ICP_MIGRATION.md`.
 
@@ -43,7 +43,7 @@ There are no third-party accounts. `signSession` builds an HMAC token (`tpg_sess
 
 ## Language
 
-`localStorage["tpg-lang"]` is `en` or `zh`. The same layout script sets `documentElement.dataset.lang` and the `lang` attribute. `LangProvider` in `src/components/lang.tsx` exposes `t(key)` from `src/lib/i18n.ts`. A signed-in choice is stored on `User.lang` and applied after sign-in, so a new browser matches the account. The same is true of `User.theme`: a capture script has to click the theme control, or set the account, and then wait for `documentElement.dataset.theme`. Writing only `localStorage` is overwritten on the next paint. Topic names go through `topicCopyKey`. Culture is `topicCulture`, which is 文娱 in Chinese. The database still stores the English topic label (`Culture`), because feeds filter on that string.
+The layout script removes `localStorage["tpg-lang"]` and sets the document language to English. `LangProvider` in `src/components/lang.tsx` exposes `t(key)` from `src/lib/i18n.ts` and always returns the English copy. A saved `zh` value on the account is written back as `en`. Theme still follows `User.theme`: a capture script has to click the theme control, or set the account, and then wait for `documentElement.dataset.theme`. Writing only `localStorage` is overwritten on the next paint. Topic names go through `topicCopyKey`. The database still stores the English topic label (`Culture`), because feeds filter on that string.
 
 ## How the pieces connect
 

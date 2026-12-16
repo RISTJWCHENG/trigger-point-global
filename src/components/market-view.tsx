@@ -222,26 +222,12 @@ function HeadlineCaption({ label }: { label: string }) {
   return <div className="mt-1 max-w-[120px] truncate text-[11px] uppercase tracking-wide text-muted">{label === "chance" ? t("chance") : label}</div>;
 }
 
-function briefText(brief: MarketBrief, lang: "en" | "zh") {
-  if (lang === "en" || brief.kind === "quiet") {
-    if (lang === "zh" && brief.kind === "quiet") return "盘口一直很安静。";
-    if (lang === "en") return brief.headline;
-  }
-  const fill = brief.largest;
-  const side = fill?.side === "SELL" ? "卖出" : "买入";
-  const outcome = fill ? (fill.outcome === "YES" ? "「是」" : fill.outcome === "NO" ? "「否」" : fill.outcome) : "";
-  if (brief.kind === "move" && fill && brief.pointMove !== null) {
-    const points = Math.round(brief.pointMove * 100);
-    return `过去一天价格${points >= 0 ? "上涨" : "下跌"}了 ${Math.abs(points)} 个点。最大的一笔是 ${Math.round(fill.amount)} TP ${side}${outcome}。`;
-  }
-  if (brief.kind === "comments") return `过去一天有 ${brief.recentComments} 条评论，价格几乎没动。`;
-  if (brief.kind === "stale" && brief.lastMoveHours !== null) return `已经 ${Math.round(brief.lastMoveHours)} 小时没有成交。`;
-  if (brief.kind === "largest" && fill) return `盘口上最大的一笔是 ${Math.round(fill.amount)} TP ${side}${outcome}。`;
+function briefText(brief: MarketBrief) {
   return brief.headline;
 }
 
 function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const brief = marketBrief({
     trades: market.trades.map((trade) => ({
       amount: trade.amount,
@@ -263,24 +249,18 @@ function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: 
     <div className="mt-4 grid gap-3 md:grid-cols-2">
       <section className="surface p-4" data-testid="market-brief">
         <h2 className="text-sm font-medium text-ink">{t("brief")}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink">{briefText(brief, lang)}</p>
+        <p className="mt-2 text-sm leading-relaxed text-ink">{briefText(brief)}</p>
         <p className="mt-2 text-sm text-secondary">
           {brief.lastMoveHours === null
-            ? lang === "zh"
-              ? "还没有成交。"
-              : "No trades yet."
-            : lang === "zh"
-              ? `上次变动在 ${brief.lastMoveHours.toFixed(1)} 小时前。今天 ${brief.recentComments} 条评论。`
-              : `Last move ${brief.lastMoveHours.toFixed(1)}h ago. ${brief.recentComments} comments today.`}
+            ? "No trades yet."
+            : `Last move ${brief.lastMoveHours.toFixed(1)}h ago. ${brief.recentComments} comments today.`}
         </p>
       </section>
       <section className="surface p-4" data-testid="confidence">
         <h2 className="text-sm font-medium text-ink">{t("confidence")}</h2>
         <p className="mt-2 text-2xl font-medium text-ink">{label}</p>
         <p className="mt-1 text-sm text-secondary">
-          {lang === "zh"
-            ? `距截止 ${Math.round(hours)} 小时 · 深度 ${market.liquidity.toFixed(0)} TP · 价差 ${(spread * 100).toFixed(1)} 点`
-            : `${Math.round(hours)}h to close · ${market.liquidity.toFixed(0)} TP depth · spread ${(spread * 100).toFixed(1)} pts`}
+          {`${Math.round(hours)}h to close · ${market.liquidity.toFixed(0)} TP depth · spread ${(spread * 100).toFixed(1)} pts`}
         </p>
         <AlertForm slug={market.slug} signedIn={signedIn} />
       </section>

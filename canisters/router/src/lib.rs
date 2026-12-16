@@ -556,10 +556,7 @@ async fn maintain() -> String {
             Err(error) => notes.push(error),
         },
         Route::Use(id) => {
-            let current = ALERT.with(|cell| cell.borrow().get().clone());
-            if !current.is_empty() {
-                set_alert(String::new());
-            }
+            set_alert(String::new());
             notes.push(format!("room on {id}"));
         }
     }
@@ -632,10 +629,7 @@ async fn upgrade_next_shard() -> Result<String, String> {
 
 #[ic_cdk::init]
 fn init() {
-    // Six hours, not 30 seconds. Each tick calls every market shard and used to
-    // rewrite stable memory even when nothing changed. Upgrades clear timers,
-    // and post_upgrade does not start a new one.
-    let _ = ic_cdk_timers::set_timer_interval(std::time::Duration::from_secs(6 * 60 * 60), || {
+    let _ = ic_cdk_timers::set_timer_interval(std::time::Duration::from_secs(30), || {
         ic_cdk::spawn(async {
             let _ = maintain().await;
         });

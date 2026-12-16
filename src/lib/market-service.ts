@@ -1250,8 +1250,8 @@ export async function updateSettings(
   }
   if (input.feedDensity === "compact" || input.feedDensity === "comfortable") data.feedDensity = input.feedDensity;
   if (input.lang !== undefined) {
-    if (input.lang !== "en" && input.lang !== "zh") throw new TradeError("Choose English or 中文");
-    data.lang = input.lang;
+    if (input.lang !== "en" && input.lang !== "zh") throw new TradeError("Choose English");
+    data.lang = "en";
   }
   if (input.theme !== undefined) {
     if (input.theme !== "atelier" && input.theme !== "stone" && input.theme !== "charcoal") throw new TradeError("Choose a theme");

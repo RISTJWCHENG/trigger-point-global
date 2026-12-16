@@ -49,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem("tpg-theme");if(t==="dark")t="charcoal";if(t==="light")t="stone";if(t!=="stone"&&t!=="charcoal")t="atelier";document.documentElement.dataset.theme=t;var l=localStorage.getItem("tpg-lang");if(l!=="zh")l="en";document.documentElement.dataset.lang=l;document.documentElement.lang=l==="zh"?"zh-Hans":"en";var d=localStorage.getItem("tpg-density");if(d==="compact")document.documentElement.dataset.density=d}catch(e){document.documentElement.dataset.theme="atelier"}`,
+            __html: `try{var t=localStorage.getItem("tpg-theme");if(t==="dark")t="charcoal";if(t==="light")t="stone";if(t!=="stone"&&t!=="charcoal")t="atelier";document.documentElement.dataset.theme=t;localStorage.removeItem("tpg-lang");document.documentElement.dataset.lang="en";document.documentElement.lang="en";var d=localStorage.getItem("tpg-density");if(d==="compact")document.documentElement.dataset.density=d}catch(e){document.documentElement.dataset.theme="atelier";document.documentElement.lang="en"}`,
           }}
         />
       </head>

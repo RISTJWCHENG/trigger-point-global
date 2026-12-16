@@ -334,11 +334,11 @@ it("stores language and theme on the user and rejects unknown values", async () 
   const user = await registerUser({ username: "pref", name: "Pref Lane", email: "pref@example.com", password: "secret12" });
   await updateSettings(user.id, { lang: "zh", theme: "charcoal" });
   const saved = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-  expect(saved.lang).toBe("zh");
+  expect(saved.lang).toBe("en");
   expect(saved.theme).toBe("charcoal");
   await expect(updateSettings(user.id, { lang: "fr" })).rejects.toThrow(/English/);
   await expect(updateSettings(user.id, { theme: "neon" })).rejects.toThrow(/theme/);
-  expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lang).toBe("zh");
+  expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lang).toBe("en");
 });
 
 it("lets only a resolver dismiss a flag, and not one they filed", async () => {
