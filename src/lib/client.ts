@@ -9,7 +9,7 @@ export async function postJson<T>(url: string, body?: unknown, method: "POST" | 
   return data as T;
 }
 
-export function saveAccountPref(patch: { lang?: "en" | "zh"; theme?: "atelier" | "stone" | "charcoal" }) {
+export function saveAccountPref(patch: { lang?: "en"; theme?: "atelier" | "stone" | "charcoal" }) {
   void fetch("/api/settings", {
     method: "POST",
     headers: { "content-type": "application/json" },

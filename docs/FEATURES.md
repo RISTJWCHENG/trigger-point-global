@@ -38,17 +38,17 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 
 `src/components/notifications-view.tsx` groups by type and marks all read through `/api/notifications/read` (`markNotificationsRead`). Preferences are on `/settings` (`updateSettings`). `wantsNotification` in `src/lib/errors.ts` decides whether `pushNote` writes the row. Test: `errors.test.ts`.
 
-Settings also edits display name, bio, and avatar color, and exposes the same language and theme controls as the sidebar. Those two choices are saved on the user (`updateSettings`). The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
+Settings also edits display name, bio, and avatar color, and exposes the same theme control as the sidebar. The theme is saved on the user (`updateSettings`). The site is English only. A saved 中文 preference is cleared. The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
 
 The command bar keeps recent searches in `localStorage` and, when someone is signed in, on `RecentSearch` (`rememberSearch`, `listRecentSearches`).
 
-## Keyboard and language
+## Keyboard
 
-`src/components/keys.tsx`: `j` and `k` move through `[data-testid=market-card]`, `b` bookmarks, `t` opens the market, `?` shows the shortcut sheet. `LangProvider` covers the sidebar, feed, market chrome, and trade panel.
+`src/components/keys.tsx`: `j` and `k` move through `[data-testid=market-card]`, `b` bookmarks, `t` opens the market, `?` shows the shortcut sheet. `LangProvider` covers the sidebar, feed, market chrome, and trade panel, and it always uses English.
 
 ## Internet Computer
 
-`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The owner approved a centered shell: sidebar, feed, and rail sit in one max-width container, with empty margins on a wide screen. Desktop still shows two cards per row. The rail adds trending topics, markets closing soon, new markets, and top traders. Close dates are UTC. A new account can set a display name and a handle. Choice and numeric cards count the people who still hold shares. Topic names, the trade panel, and the market page follow the selected language. Saved searches stay in the browser. Price alerts are stored on the social canister. The price chart replays each trade from the opening pool. A read API key can be created, rotated, and revoked from Settings. The canister stores only a hash. Operators see a cycles warning under 2 trillion. Topic blurbs and the create form follow the selected language. A deploy does not upgrade a canister whose code is already current.
+`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The owner approved a centered shell: sidebar, feed, and rail sit in one max-width container, with empty margins on a wide screen. Desktop still shows two cards per row. The rail adds trending topics, markets closing soon, new markets, and top traders. Close dates are UTC. A new account can set a display name and a handle. Choice and numeric cards count the people who still hold shares. Topic names, the trade panel, and the market page are English. Saved searches stay in the browser. Price alerts are stored on the social canister. The price chart replays each trade from the opening pool. A read API key can be created, rotated, and revoked from Settings. The canister stores only a hash. Operators see a cycles warning under 2 trillion. Topic blurbs and the create form are English. A deploy does not upgrade a canister whose code is already current.
 
 ## Reliability
 

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LangSwitch, useI18n } from "./lang";
+import { useI18n } from "./lang";
 import { ThemeSwitch, useToast } from "./shell";
 import { postJson } from "@/lib/client";
 
@@ -84,7 +84,6 @@ export function SettingsForm({
         <h2 className="text-sm font-medium text-ink">{t("languageTheme")}</h2>
         <p className="mt-1 text-sm text-secondary">{t("themeNote")}</p>
         <div className="mt-3 max-w-xs">
-          <LangSwitch />
           <ThemeSwitch signedIn />
         </div>
       </section>
