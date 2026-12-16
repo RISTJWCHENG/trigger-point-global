@@ -17,6 +17,10 @@ service : {
   name_of : (principal) -> (text) query;
   set_handle : (text) -> (variant { Ok; Err : text });
   handle_of : (principal) -> (text) query;
+  rotate_api_key : () -> (variant { Ok : text; Err : text });
+  revoke_api_key : () -> ();
+  api_key_tail : () -> (text) query;
+  principal_for_key : (text) -> (opt principal) query;
   peel : (text, text, float64) -> (variant { Ok; Err : text });
   version : () -> (nat32) query;
 }

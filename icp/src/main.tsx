@@ -122,8 +122,22 @@ async function handleApi(url: string, init?: RequestInit) {
     await signOut();
     return Response.json({ ok: true });
   }
-  if (url === "/api/settings" || url === "/api/settings/api-key") {
-      if (method === "POST" && currentIdentity()) {
+  if (url === "/api/settings/api-key") {
+    if (!currentIdentity()) return Response.json({ error: "Sign in first" }, { status: 401 });
+    const { ledger } = await actors();
+    if (method === "GET") {
+      const tail = String(await ledger.api_key_tail());
+      return Response.json({ apiKey: tail || null });
+    }
+    if (text(body.action) === "revoke") {
+      await ledger.revoke_api_key();
+      return Response.json({ apiKey: null });
+    }
+    const minted = ok((await ledger.rotate_api_key()) as { Ok?: string; Err?: string }) as string;
+    return Response.json({ apiKey: minted });
+  }
+  if (url === "/api/settings") {
+    if (method === "POST" && currentIdentity()) {
       const { ledger, market } = await actors();
       if (text(body.name)) {
         const named = (await ledger.set_name(text(body.name))) as { Err?: string };

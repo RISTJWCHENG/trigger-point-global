@@ -5,6 +5,7 @@ pub mod alerts;
 pub mod cpmm;
 pub mod gate;
 pub mod holders;
+pub mod keys;
 pub mod ledger;
 pub mod migrate;
 pub mod name;

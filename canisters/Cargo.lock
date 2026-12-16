@@ -392,6 +392,7 @@ dependencies = [
  "ic-cdk",
  "ic-stable-structures",
  "serde",
+ "sha2",
  "tpg_engine",
 ]
 

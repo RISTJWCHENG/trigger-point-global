@@ -131,7 +131,7 @@ export function BetPanel({
   }, [answerId, heldBasis, heldShares, market, orderType, outcome, selling, side, stake]);
 
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
-  const payoutLabel = market.type === "BINARY" ? `${t("payoutIf")} ${outcome === "YES" ? t("yes") : t("no")}` : t("payoutChosen");
+  const payoutLabel = market.type === "BINARY" ? (outcome === "YES" ? t("payoutYes") : t("payoutNo")) : t("payoutChosen");
 
   async function submit() {
     setError(null);

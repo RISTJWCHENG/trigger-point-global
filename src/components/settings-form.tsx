@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { LangSwitch } from "./lang";
+import { useEffect, useState } from "react";
+import { LangSwitch, useI18n } from "./lang";
 import { ThemeSwitch, useToast } from "./shell";
 import { postJson } from "@/lib/client";
 
@@ -25,6 +25,7 @@ export function SettingsForm({
 }) {
   const router = useRouter();
   const toast = useToast();
+  const { t } = useI18n();
   const [name, setName] = useState(prefs.name);
   const [bio, setBio] = useState(prefs.bio);
   const [avatarColor, setAvatarColor] = useState(prefs.avatarColor);
@@ -39,7 +40,7 @@ export function SettingsForm({
     setPending(true);
     try {
       await postJson("/api/settings", { name, bio, avatarColor, notifyTrades, notifyMoves, notifyResolutions, notifySocial });
-      toast("Settings saved");
+      toast(t("settingsSaved"));
       router.refresh();
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not save settings");
@@ -52,17 +53,17 @@ export function SettingsForm({
     <>
     <form onSubmit={(event) => void save(event)} className="mt-5 space-y-5">
       <section className="surface p-4">
-        <h2 className="text-sm font-medium text-ink">Profile</h2>
+        <h2 className="text-sm font-medium text-ink">{t("profile")}</h2>
         <label className="mt-3 block text-sm text-secondary">
-          Display name
+          {t("displayName")}
           <input value={name} onChange={(event) => setName(event.target.value)} className="field mt-1" data-testid="settings-name" />
         </label>
         <label className="mt-3 block text-sm text-secondary">
-          Bio
+          {t("bio")}
           <textarea value={bio} onChange={(event) => setBio(event.target.value)} className="field mt-1 min-h-24" data-testid="settings-bio" />
         </label>
         <div className="mt-3">
-          <p className="text-sm text-secondary">Avatar color</p>
+          <p className="text-sm text-secondary">{t("avatarColor")}</p>
           <div className="mt-2 flex gap-2" role="radiogroup" aria-label="Avatar color">
             {COLORS.map((color) => (
               <button
@@ -80,24 +81,24 @@ export function SettingsForm({
         </div>
       </section>
       <section className="surface p-4">
-        <h2 className="text-sm font-medium text-ink">Language and theme</h2>
-        <p className="mt-1 text-sm text-secondary">Saved on your account, and on this browser until you sign in elsewhere.</p>
+        <h2 className="text-sm font-medium text-ink">{t("languageTheme")}</h2>
+        <p className="mt-1 text-sm text-secondary">{t("themeNote")}</p>
         <div className="mt-3 max-w-xs">
           <LangSwitch />
           <ThemeSwitch signedIn />
         </div>
       </section>
       <section className="surface p-4">
-        <h2 className="text-sm font-medium text-ink">Notifications</h2>
+        <h2 className="text-sm font-medium text-ink">{t("notifications")}</h2>
         <div className="mt-3 space-y-2 text-sm text-secondary">
-          <Toggle label="Trades" checked={notifyTrades} onChange={setNotifyTrades} testId="pref-trades" />
-          <Toggle label="Moves and probability alerts" checked={notifyMoves} onChange={setNotifyMoves} testId="pref-moves" />
-          <Toggle label="Resolutions" checked={notifyResolutions} onChange={setNotifyResolutions} testId="pref-resolutions" />
-          <Toggle label="Replies, tips, and bonuses" checked={notifySocial} onChange={setNotifySocial} testId="pref-social" />
+          <Toggle label={t("notifyTrades")} checked={notifyTrades} onChange={setNotifyTrades} testId="pref-trades" />
+          <Toggle label={t("notifyMoves")} checked={notifyMoves} onChange={setNotifyMoves} testId="pref-moves" />
+          <Toggle label={t("notifyResolutions")} checked={notifyResolutions} onChange={setNotifyResolutions} testId="pref-resolutions" />
+          <Toggle label={t("notifyOther")} checked={notifySocial} onChange={setNotifySocial} testId="pref-social" />
         </div>
       </section>
       <button type="submit" disabled={pending} className="btn-primary h-11 px-6" data-testid="settings-save">
-        {pending ? "Saving" : "Save"}
+        {pending ? t("adding") : t("saveName")}
       </button>
     </form>
     <ApiKeyPanel initial={apiKey} />
@@ -107,7 +108,17 @@ export function SettingsForm({
 
 function ApiKeyPanel({ initial }: { initial: string | null }) {
   const toast = useToast();
+  const { t } = useI18n();
   const [key, setKey] = useState<string | null>(initial);
+  useEffect(() => {
+    if (initial) return;
+    void fetch("/api/settings/api-key")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { apiKey?: string | null } | null) => {
+        if (body?.apiKey) setKey(body.apiKey);
+      })
+      .catch(() => undefined);
+  }, [initial]);
   const [revealed, setRevealed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   async function run(action: "rotate" | "revoke") {
@@ -116,26 +127,26 @@ function ApiKeyPanel({ initial }: { initial: string | null }) {
       const result = await postJson<{ apiKey: string | null }>("/api/settings/api-key", { action });
       setKey(result.apiKey);
       setRevealed(action === "rotate" ? result.apiKey : null);
-      toast(action === "rotate" ? "New API key" : "API key revoked");
+      toast(action === "rotate" ? t("newApiKey") : t("keyRevoked"));
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not update the key");
     } finally {
       setPending(false);
     }
   }
-  const tail = key ? `${key.slice(0, 4)}…${key.slice(-4)}` : "No key yet";
+  const tail = !key ? t("noKeyYet") : key.includes("…") ? key : `${key.slice(0, 8)}…${key.slice(-4)}`;
   return (
     <section className="surface mt-5 p-4" data-testid="api-key-panel">
-      <h2 className="text-sm font-medium text-ink">Read API key</h2>
-      <p className="mt-1 text-sm text-secondary">Send it as Authorization: Bearer on /api/v0. The full key is shown once, when you create or rotate it.</p>
+      <h2 className="text-sm font-medium text-ink">{t("readApiKey")}</h2>
+      <p className="mt-1 text-sm text-secondary">{t("apiKeyHelp")}</p>
       <p className="num mt-3 text-sm text-ink" data-testid="api-key-tail">{revealed ?? tail}</p>
       <div className="mt-3 flex gap-2">
         <button type="button" className="btn h-9 border border-line bg-card px-3 text-sm text-ink" data-testid="api-key-rotate" disabled={pending} onClick={() => void run("rotate")}>
-          {key ? "Rotate" : "Create key"}
+          {key ? t("rotateKey") : t("createKey")}
         </button>
         {key && (
           <button type="button" className="btn h-9 border border-line bg-card px-3 text-sm text-ink" data-testid="api-key-revoke" disabled={pending} onClick={() => void run("revoke")}>
-            Revoke
+            {t("revoke")}
           </button>
         )}
       </div>
