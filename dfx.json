@@ -26,8 +26,7 @@
     },
     "frontend": {
       "type": "assets",
-      "source": ["icp/dist"],
-      "dependencies": ["router", "market_shard", "ledger_shard", "social"]
+      "source": ["icp/dist"]
     },
     "internet_identity": {
       "type": "custom",

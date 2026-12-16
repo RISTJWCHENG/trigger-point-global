@@ -61,19 +61,19 @@ export function CreateForm({ balance }: { balance: number }) {
     setPreview(false);
     if (id === "binary") {
       setType("BINARY");
-      setQuestion("Will this event happen before the close?");
-      setDescription("Resolves YES if the named source reports the event before the close. Otherwise it resolves NO.");
+      setQuestion(t("tplBinaryQ"));
+      setDescription(t("tplBinaryD"));
       setProbability(50);
     } else if (id === "choice") {
       setType("MULTIPLE");
-      setQuestion("Which of these outcomes happens?");
-      setDescription("Resolves to the answer that matches the named source. The weights are a starting price, not a promise.");
-      setAnswers(["First outcome", "Second outcome", "Neither"]);
+      setQuestion(t("tplChoiceQ"));
+      setDescription(t("tplChoiceD"));
+      setAnswers([t("firstOutcome"), t("secondOutcome"), t("neither")]);
       setOdds(["34", "33", "33"]);
     } else {
       setType("NUMERIC");
-      setQuestion("Where will this number land?");
-      setDescription("Resolves to the bucket that contains the official print. The right edge of each bucket is inclusive.");
+      setQuestion(t("tplNumQ"));
+      setDescription(t("tplNumD"));
       setEdges("2, 2.5, 3");
       setDates(false);
     }
@@ -110,7 +110,7 @@ export function CreateForm({ balance }: { balance: number }) {
       router.push(`/market/${result.slug}`);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the market");
+      setError(caught instanceof Error ? caught.message : t("couldNotCreate"));
     } finally {
       busy.current = false;
       setPending(false);
@@ -153,39 +153,39 @@ export function CreateForm({ balance }: { balance: number }) {
       </div>
 
       <label className="mt-5 block text-sm text-secondary">
-        Question
+        {t("question")}
         <input
           required
           data-testid="create-question"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Will … ?"
+          placeholder={t("questionPh")}
           className="field mt-1"
         />
       </label>
       {duplicate && (
         <p className="mt-2 text-sm text-no" data-testid="duplicate-warning">
-          A market already asks “{duplicate}”.
+          {t("duplicateAsks").replace("{q}", duplicate)}
           <label className="mt-1 flex items-center gap-2 text-secondary">
             <input type="checkbox" checked={allowDuplicate} onChange={(event) => setAllowDuplicate(event.target.checked)} />
-            Publish a duplicate anyway
+            {t("publishDuplicate")}
           </label>
         </p>
       )}
       <label className="mt-4 block text-sm text-secondary">
-        Resolution criteria
+        {t("criteria")}
         <textarea
           required
           data-testid="create-description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          placeholder="What exactly has to happen, and which source settles it?"
+          placeholder={t("criteriaPh")}
           className="field mt-1 min-h-32"
         />
       </label>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="block text-sm text-secondary">
-          Topic
+          {t("topics")}
           <select value={topic} onChange={(event) => setTopic(event.target.value)} className="field mt-1" data-testid="create-topic">
             {TOPICS.filter((item) => item.id !== "all").map((item) => (
               <option key={item.id} value={item.id}>
@@ -195,7 +195,7 @@ export function CreateForm({ balance }: { balance: number }) {
           </select>
         </label>
         <label className="block text-sm text-secondary">
-          Close date
+          {t("closeDate")}
           <input
             required
             type="datetime-local"
@@ -210,20 +210,20 @@ export function CreateForm({ balance }: { balance: number }) {
       {type === "NUMERIC" ? (
         <div className="mt-4">
           <label className="block text-sm text-secondary">
-            {dates ? "Date edges" : "Value edges"}
+            {dates ? t("dateEdges") : t("valueEdges")}
             <input data-testid="create-edges" value={edges} onChange={(event) => setEdges(event.target.value)} className="field mt-1" placeholder={dates ? "2027-03-01, 2027-06-01" : "2, 2.5, 3"} />
           </label>
           <label className="mt-3 flex items-center gap-2 text-sm text-secondary">
             <input type="checkbox" checked={dates} onChange={(event) => { setDates(event.target.checked); setEdges(event.target.checked ? "2027-03-01, 2027-06-01" : "2, 2.5, 3"); }} />
-            These edges are dates
+            {t("edgesAreDates")}
           </label>
-          <p className="mt-2 text-xs text-muted">Each edge splits the line into buckets, including below the first and above the last.</p>
+          <p className="mt-2 text-xs text-muted">{t("edgeHelp")}</p>
         </div>
       ) : type === "POLL" ? (
-        <p className="mt-4 text-sm text-secondary">Polls are free. People can cast one vote and change it until the close.</p>
+        <p className="mt-4 text-sm text-secondary">{t("pollsFree")}</p>
       ) : type === "BINARY" ? (
         <label className="mt-4 block text-sm text-secondary">
-          Opening probability · <span className="num text-ink">{probability}%</span>
+          {t("openingProb")} · <span className="num text-ink">{probability}%</span>
           <input
             type="range"
             min={1}
@@ -237,7 +237,7 @@ export function CreateForm({ balance }: { balance: number }) {
       ) : (
         <div className="mt-4">
           <div className="flex items-center justify-between text-sm text-secondary">
-            Answers
+            {t("answers")}
             <button
               type="button"
               className="text-ink"
@@ -246,7 +246,7 @@ export function CreateForm({ balance }: { balance: number }) {
                 setOdds((current) => [...current, ""]);
               }}
             >
-              Add answer
+              {t("addAnswer")}
             </button>
           </div>
           <div className="mt-2 space-y-2">
@@ -255,7 +255,7 @@ export function CreateForm({ balance }: { balance: number }) {
                 <input
                   value={answer}
                   onChange={(event) => setAnswers((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
-                  placeholder={`Answer ${index + 1}`}
+                  placeholder={t("answerN").replace("{n}", String(index + 1))}
                   className="field"
                   data-testid={`create-answer-${index}`}
                 />
@@ -277,7 +277,7 @@ export function CreateForm({ balance }: { balance: number }) {
                       setOdds((current) => current.filter((_, itemIndex) => itemIndex !== index));
                     }}
                   >
-                    Remove
+                    {t("remove")}
                   </button>
                 )}
               </div>
@@ -286,18 +286,18 @@ export function CreateForm({ balance }: { balance: number }) {
           {type === "MULTIPLE" && (
           <label className="mt-3 flex items-center gap-2 text-sm text-secondary">
             <input type="checkbox" checked={customOdds} onChange={(event) => setCustomOdds(event.target.checked)} />
-            Set starting odds
+            {t("setOdds")}
           </label>
           )}
-          {customOdds && <p className="mt-1 text-xs text-muted">Weights currently sum to {oddsSum || 0}. They are normalized to 100%.</p>}
+          {customOdds && <p className="mt-1 text-xs text-muted">{t("oddsSum").replace("{n}", String(oddsSum || 0))}</p>}
         </div>
       )}
 
       {type !== "POLL" && (
       <label className="mt-4 block text-sm text-secondary">
-        Liquidity ante
+        {t("anteLabel")}
         <span className="mt-0.5 block text-xs text-muted">
-          Minimum {MIN_ANTE} TP. You have {formatTp(balance)} TP. This subsidy stays in the pool until resolution.
+          {t("anteMin").replace("{n}", String(MIN_ANTE)).replace("{bal}", formatTp(balance))}
         </span>
         <input
           data-testid="create-ante"
@@ -313,20 +313,20 @@ export function CreateForm({ balance }: { balance: number }) {
         <label className="mt-4 flex items-start gap-2 text-sm text-secondary">
           <input type="checkbox" className="mt-1" checked={creatorBlocked} onChange={(event) => setCreatorBlocked(event.target.checked)} data-testid="create-block" />
           <span>
-            Block myself from betting on this market
-            <span className="mt-0.5 block text-xs text-muted">Useful when you want to resolve it without a position.</span>
+            {t("blockSelf")}
+            <span className="mt-0.5 block text-xs text-muted">{t("blockHelp")}</span>
           </span>
         </label>
       )}
 
       {preview && (
         <div className="surface mt-5 p-4" data-testid="create-preview">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Preview · {type}</p>
-          <h2 className="mt-2 text-lg font-medium text-ink">{question || "Untitled question"}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-secondary">{description || "Resolution criteria will appear here."}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{t("preview")} · {type}</p>
+          <h2 className="mt-2 text-lg font-medium text-ink">{question || t("untitled")}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-secondary">{description || t("criteriaHere")}</p>
           <p className="mt-2 text-xs text-muted">
-            {topic} · closes {closeAt.replace("T", " ")}
-            {type !== "POLL" ? ` · ${ante || "0"} TP ante` : ""}
+            {t(topicCopyKey(topic))} · {t("closes")} {closeAt.replace("T", " ")}
+            {type !== "POLL" ? ` · ${ante || "0"} TP` : ""}
           </p>
         </div>
       )}

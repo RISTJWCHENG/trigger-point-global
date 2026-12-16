@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 21
+
+The create form, including placeholders and the template questions, follows 中文. A deploy skips a backend whose module hash already matches, and it no longer installs those backends a second time while publishing the frontend. Wiring calls and the market-wasm upload are skipped when they are already done. The router’s idle check is six hours, and it does not rewrite its alert when the alert is already clear. An upgrade still clears timers and does not start a new one.
+
 ## Round 20
 
 An operator who is a controller, or on the router allowlist, sees a cycles warning when any watched canister is under 2 trillion. Other visitors do not. The deploy script prints the same warning and still refuses the deploy under 1 trillion. Topic blurbs and the comment box follow 中文. The operator list is a new router map on memory id 9. The registry maps are not rewritten.

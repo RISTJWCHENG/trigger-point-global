@@ -121,37 +121,49 @@ export VITE_HOST="https://icp-api.io"
 cargo build --release --target wasm32-unknown-unknown --manifest-path canisters/Cargo.toml
 npx vite build --config icp/vite.config.ts
 
+wasm_sha() {
+  sha256sum "$1" | awk '{print $1}'
+}
+remote_sha() {
+  dfx canister status "$1" --network "$NETWORK" 2>/dev/null | sed -n 's/^Module hash: 0x//p' | tr -d '[:space:]'
+}
+
 for name in router market_shard ledger_shard social; do
   cid="$(id_of "$name")"
-  mode="$(mode_for "$cid")"
   wasm="canisters/target/wasm32-unknown-unknown/release/${name}.wasm"
+  local_sha="$(wasm_sha "$wasm")"
+  have="$(remote_sha "$cid")"
+  if [ -n "$have" ] && [ "$have" = "$local_sha" ]; then
+    echo "Skipping ${name} (${cid}). Module hash already matches."
+    continue
+  fi
+  mode="$(mode_for "$cid")"
   echo "Installing ${name} (${cid}) with --mode ${mode}"
   dfx canister install "$cid" --network "$NETWORK" --mode "$mode" --wasm "$wasm" --yes
 done
 front="$(id_of frontend)"
-front_mode="$(mode_for "$front")"
-echo "Installing frontend (${front}) with --mode ${front_mode}"
-set +e
-dfx deploy frontend --network "$NETWORK" --mode "$front_mode" --yes
-deploy_status=$?
-set -e
-front_hash="$(dfx canister status "$front" --network "$NETWORK" | sed -n 's/^Module hash: //p')"
-if [ "$deploy_status" != "0" ]; then
-  if printf '%s\n' "$front_hash" | grep -q '0x'; then
-    echo "Frontend is installed. A later install of a canister that already has code was refused. Continuing without reinstall."
-  else
-    exit "$deploy_status"
-  fi
-fi
+echo "Installing frontend assets only (${front}). Backends are not deployed again."
+dfx deploy frontend --network "$NETWORK" --yes
 
 ROUTER="$(id_of router)"
 MARKET="$(id_of market_shard)"
 LEDGER="$(id_of ledger_shard)"
-dfx canister call "$LEDGER" set_router "(principal \"$ROUTER\")" --network "$NETWORK"
-dfx canister call "$LEDGER" authorize_market "(principal \"$MARKET\")" --network "$NETWORK"
-dfx canister call "$MARKET" set_ledger "(principal \"$LEDGER\")" --network "$NETWORK"
-dfx canister call "$MARKET" set_router "(principal \"$ROUTER\")" --network "$NETWORK"
-dfx canister call "$ROUTER" register_genesis "(principal \"$MARKET\", principal \"$LEDGER\")" --network "$NETWORK"
-DFX_NETWORK="$NETWORK" python3 scripts/upload-wasm.py
+registry="$(dfx canister call "$ROUTER" registry --network "$NETWORK" --query 2>/dev/null || true)"
+if printf '%s\n' "$registry" | grep -q "$MARKET"; then
+  echo "Registry already lists the market shard. Skipping wiring calls."
+else
+  dfx canister call "$LEDGER" set_router "(principal \"$ROUTER\")" --network "$NETWORK"
+  dfx canister call "$LEDGER" authorize_market "(principal \"$MARKET\")" --network "$NETWORK"
+  dfx canister call "$MARKET" set_ledger "(principal \"$LEDGER\")" --network "$NETWORK"
+  dfx canister call "$MARKET" set_router "(principal \"$ROUTER\")" --network "$NETWORK"
+  dfx canister call "$ROUTER" register_genesis "(principal \"$MARKET\", principal \"$LEDGER\")" --network "$NETWORK"
+fi
+local_market="$(wasm_sha "canisters/target/wasm32-unknown-unknown/release/market_shard.wasm")"
+stored="$(dfx canister call "$ROUTER" market_wasm_hash --network "$NETWORK" --query 2>/dev/null || true)"
+if printf '%s\n' "$stored" | grep -q "$local_market"; then
+  echo "Market wasm is already on the router. Skipping the upload."
+else
+  DFX_NETWORK="$NETWORK" python3 scripts/upload-wasm.py
+fi
 
 echo "Live frontend: https://${front}.icp0.io"
