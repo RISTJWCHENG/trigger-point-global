@@ -115,6 +115,11 @@ thread_local! {
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(7))),
         0,
     ).expect("spawn lease"));
+    // Operators who may see the cycles warning. Controllers already can.
+    // A new map, so the registry on memory 0-8 is not rewritten.
+    static OPERATORS: RefCell<StableBTreeMap<String, u8, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(9))),
+    ));
     static META: RefCell<StableBTreeMap<String, Meta, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(8))),
     ));
@@ -171,6 +176,20 @@ fn registry() -> Registry {
 #[query]
 fn cycles_alert() -> String {
     ALERT.with(|cell| cell.borrow().get().clone())
+}
+
+#[query]
+fn am_operator() -> bool {
+    controller() || OPERATORS.with(|map| map.borrow().contains_key(&caller().to_text()))
+}
+
+#[update]
+fn allow_operator(user: Principal) -> Result<(), String> {
+    if !controller() {
+        return Err("only a controller can allow an operator".into());
+    }
+    OPERATORS.with(|map| map.borrow_mut().insert(user.to_text(), 1));
+    Ok(())
 }
 
 #[query]

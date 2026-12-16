@@ -7,6 +7,7 @@ import { Avatar } from "./avatar";
 import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
 import { parseMarkdown } from "@/lib/markdown";
+import { useI18n } from "./lang";
 import { cn, formatDateTime } from "@/lib/format";
 import type { CommentView, MarketDetail } from "@/lib/types";
 
@@ -16,6 +17,7 @@ function BotBadge() {
 
 export function CommentThread({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<{ id: string; username: string } | null>(null);
   const [sort, setSort] = useState<"newest" | "oldest" | "liked">("newest");
@@ -58,9 +60,9 @@ export function CommentThread({ market, signedIn }: { market: MarketDetail; sign
       <div className="mb-3 flex flex-wrap gap-1 text-xs" data-testid="comment-sort">
         {(
           [
-            ["newest", "Newest"],
-            ["oldest", "Oldest"],
-            ["liked", "Most liked"],
+            ["newest", t("commentNewest")],
+            ["oldest", t("oldest")],
+            ["liked", t("mostLiked")],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -81,28 +83,28 @@ export function CommentThread({ market, signedIn }: { market: MarketDetail; sign
       >
         {replyTo && (
           <div className="mb-2 flex items-center justify-between text-xs text-secondary">
-            Replying to @{replyTo.username}
+            {t("replyingTo")} @{replyTo.username}
             <button type="button" onClick={() => setReplyTo(null)} className="text-ink">
-              Cancel
+              {t("cancel")}
             </button>
           </div>
         )}
         <textarea
           value={body}
           onChange={(event) => setBody(event.target.value)}
-          placeholder={signedIn ? "Add a comment" : "Sign in to comment"}
+          placeholder={signedIn ? t("addComment") : t("signInComment")}
           className="field min-h-24"
           data-testid="comment-body"
         />
         <div className="mt-2 flex items-center justify-between">
           {error ? <p className="text-sm text-no">{error}</p> : <span />}
           <button type="submit" disabled={pending || body.trim().length === 0} className="btn-primary h-9" data-testid="comment-submit">
-            {pending ? "Posting" : "Post"}
+            {pending ? t("posting") : t("post")}
           </button>
         </div>
       </form>
       <div className="mt-5 space-y-5">
-        {roots.length === 0 && <p className="text-sm text-secondary">No comments yet.</p>}
+        {roots.length === 0 && <p className="text-sm text-secondary">{t("noComments")}</p>}
         {roots.map((comment) => (
           <CommentItem key={comment.id} comment={comment} signedIn={signedIn} slug={market.slug} onReply={startReply} />
         ))}

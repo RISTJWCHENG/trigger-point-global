@@ -242,6 +242,24 @@ export const copy = {
     revoke: "Revoke",
     newApiKey: "New API key",
     keyRevoked: "API key revoked",
+    blurbGeopolitics: "Trade, diplomacy, and statecraft.",
+    blurbEconomics: "Rates, inflation, growth, and indexes.",
+    blurbAi: "Models, labs, and the pace of capability.",
+    blurbTech: "Products, platforms, and hardware ships.",
+    blurbCrypto: "Coins, flows, and market structure.",
+    blurbPolitics: "Elections, institutions, and policy.",
+    blurbScience: "Space, climate, and research milestones.",
+    blurbSports: "Titles, tournaments, and championships.",
+    blurbCulture: "Film, music, games, and the stories everyone talks about.",
+    commentNewest: "Newest",
+    oldest: "Oldest",
+    mostLiked: "Most liked",
+    addComment: "Add a comment",
+    signInComment: "Sign in to comment",
+    posting: "Posting",
+    post: "Post",
+    noComments: "No comments yet.",
+    replyingTo: "Replying to",
   },
   zh: {
     home: "首页",
@@ -484,6 +502,24 @@ export const copy = {
     revoke: "吊销",
     newApiKey: "新的 API 密钥",
     keyRevoked: "API 密钥已吊销",
+    blurbGeopolitics: "贸易、外交和国家治理。",
+    blurbEconomics: "利率、通胀、增长和指数。",
+    blurbAi: "模型、实验室，以及能力前进的速度。",
+    blurbTech: "产品、平台和硬件发布。",
+    blurbCrypto: "币、资金流和市场结构。",
+    blurbPolitics: "选举、制度和政策。",
+    blurbScience: "太空、气候和研究里程碑。",
+    blurbSports: "头衔、赛事和冠军。",
+    blurbCulture: "电影、音乐、游戏，以及大家都在谈的故事。",
+    commentNewest: "最新",
+    oldest: "最早",
+    mostLiked: "最多赞",
+    addComment: "写一条评论",
+    signInComment: "登录后评论",
+    posting: "正在发送",
+    post: "发送",
+    noComments: "还没有评论。",
+    replyingTo: "回复",
   },
 } as const;
 
@@ -502,6 +538,22 @@ const topicKeys = {
 
 export function topicCopyKey(id: string): CopyKey {
   return topicKeys[id as keyof typeof topicKeys] ?? "topics";
+}
+
+const blurbKeys = {
+  geopolitics: "blurbGeopolitics",
+  economics: "blurbEconomics",
+  ai: "blurbAi",
+  tech: "blurbTech",
+  crypto: "blurbCrypto",
+  politics: "blurbPolitics",
+  science: "blurbScience",
+  sports: "blurbSports",
+  culture: "blurbCulture",
+} as const satisfies Record<string, CopyKey>;
+
+export function topicBlurbKey(id: string): CopyKey {
+  return blurbKeys[id as keyof typeof blurbKeys] ?? "topicsLead";
 }
 
 export type CopyKey = keyof (typeof copy)["en"];

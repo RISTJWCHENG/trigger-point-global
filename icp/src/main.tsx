@@ -14,7 +14,7 @@ import { chartHistory } from "@/lib/chart-history";
 import { TOPICS } from "@/lib/constants";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
 import { useI18n } from "@/components/lang";
-import { TopicName } from "@/components/topic-name";
+import { TopicBlurb, TopicName } from "@/components/topic-name";
 import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
 import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
 import "@/app/globals.css";
@@ -654,6 +654,58 @@ function Notes() {
   return <NotificationsView items={items} />;
 }
 
+const CYCLES_WARN = 2_000_000_000_000n;
+
+function asCycles(value: unknown) {
+  if (typeof value === "bigint") return value;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? BigInt(Math.floor(parsed)) : 0n;
+}
+
+function formatCycles(cycles: bigint) {
+  const whole = cycles / 1_000_000_000_000n;
+  const frac = (cycles % 1_000_000_000_000n) / 10_000_000_000n;
+  return `${whole}.${frac.toString().padStart(2, "0")}T`;
+}
+
+function CyclesWatch() {
+  const [line, setLine] = useState("");
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      try {
+        const { router, market, ledger, social } = await actors();
+        const allowed = Boolean(await router.am_operator());
+        if (!allowed || stop) return;
+        const rows: { name: string; cycles: bigint }[] = [];
+        const reg = (await router.registry()) as { cycles?: unknown };
+        rows.push({ name: "router", cycles: asCycles(reg.cycles) });
+        const marketUsage = (await market.usage()) as { cycles?: unknown };
+        rows.push({ name: "market", cycles: asCycles(marketUsage.cycles) });
+        const ledgerUsage = (await ledger.usage()) as { cycles?: unknown };
+        rows.push({ name: "ledger", cycles: asCycles(ledgerUsage.cycles) });
+        if (social?.usage) {
+          const socialUsage = (await social.usage()) as { cycles?: unknown };
+          rows.push({ name: "social", cycles: asCycles(socialUsage.cycles) });
+        }
+        const low = rows.filter((row) => row.cycles < CYCLES_WARN);
+        if (!stop && low.length) setLine(low.map((row) => `${row.name} ${formatCycles(row.cycles)}`).join(" · "));
+      } catch {
+        /* anonymous visitors and non-operators see nothing */
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, []);
+  if (!line) return null;
+  return (
+    <p className="border-b border-line bg-pill px-4 py-2 text-xs text-ink" data-testid="cycles-warn">
+      Operator: top up before 1T. {line}
+    </p>
+  );
+}
+
 function Topics() {
   const { t } = useI18n();
   return (
@@ -664,7 +716,7 @@ function Topics() {
         {TOPICS.filter((topic) => topic.id !== "all").map((topic) => (
           <a key={topic.id} href={`/?topic=${topic.id}&fy=0`} className="surface p-4 transition hover:border-secondary" onClick={(event) => { event.preventDefault(); go(`/?topic=${topic.id}&fy=0`); }}>
             <h2 className="font-medium"><TopicName id={topic.id} /></h2>
-            <p className="mt-1 text-sm text-secondary">{topic.blurb}</p>
+            <p className="mt-1 text-sm text-secondary"><TopicBlurb id={topic.id} /></p>
           </a>
         ))}
       </div>
@@ -798,6 +850,7 @@ function App() {
   }
   return (
     <Shell user={user}>
+      {user && <CyclesWatch />}
       {askName && user && <NamePrompt user={user} onSaved={(next) => { setUser(next); setAskName(false); }} onSkip={() => { localStorage.setItem("tpg-name-skipped", user.id); setAskName(false); }} />}
       {!ready ? (
         <p className="px-8 py-10 text-sm text-secondary">Loading the replica…</p>

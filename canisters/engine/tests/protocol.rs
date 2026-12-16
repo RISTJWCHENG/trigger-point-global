@@ -211,6 +211,14 @@ fn display_names_replace_the_raw_principal() {
 /// Handles are a new ledger map (memory id 5). The balance book stays schema 2
 /// on memory id 0, so an upgrade must not rewrite existing stable balances.
 #[test]
+fn cycles_notice_fires_before_the_floor() {
+    use tpg_engine::route::{cycles_notice, CYCLES_FLOOR, CYCLES_WARN};
+    assert!(cycles_notice("router", CYCLES_WARN).is_none());
+    assert!(cycles_notice("market_shard", CYCLES_WARN - 1).unwrap().contains("under 2T"));
+    assert!(cycles_notice("ledger_shard", CYCLES_FLOOR - 1).unwrap().contains("under 1T"));
+}
+
+#[test]
 fn handle_map_does_not_rewrite_the_balance_book() {
     use tpg_engine::migrate::migrate;
     let (version, steps) = migrate(2);

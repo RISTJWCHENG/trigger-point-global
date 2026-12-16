@@ -28,6 +28,8 @@ type Registry = record {
 service : {
   registry : () -> (Registry) query;
   cycles_alert : () -> (text) query;
+  am_operator : () -> (bool) query;
+  allow_operator : (principal) -> (variant { Ok; Err : text });
   ledger_for : (principal) -> (variant { Ok : principal; Err : text }) query;
   register_genesis : (principal, principal) -> (variant { Ok; Err : text });
   set_limits : (nat32, nat32, nat64, nat, nat, nat) -> (variant { Ok; Err : text });

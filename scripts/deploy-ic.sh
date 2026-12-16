@@ -102,6 +102,8 @@ print(m.group(1) if m else '')
   echo "${name} ${cid} balance ${balance} cycles (floor ${FLOOR})"
   if [ "$balance" -lt "$FLOOR" ]; then
     low="${low} ${name}"
+  elif [ "$balance" -lt 2000000000000 ]; then
+    echo "WARNING: ${name} is under 2T cycles. Top it up before it reaches 1T."
   fi
 done
 if [ -n "$low" ]; then
