@@ -74,19 +74,21 @@ export default async function HomePage({
   }
   const leaders = [...leaderTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
   return (
-    <div className="px-3 py-6 lg:pl-4 lg:pr-[316px]">
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="px-3 py-6 lg:px-4">
       <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} recentSearches={recent} />
       <div className={cn("mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2", compact && "lg:grid-cols-1")} data-density={compact ? "compact" : "comfortable"}>
         {shown.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={feed.loosened} /></div> : shown.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)}
       </div>
       {feed.total > shown.length && (
-        <div className="mt-4 text-center lg:col-span-2">
+        <div className="mt-4 text-center">
           <Link href={`/?${next.toString()}`} className="btn border border-line bg-card text-ink hover:bg-pill" data-testid="load-more">
             Load more
           </Link>
         </div>
       )}
-      <aside className="mt-6 border-line bg-canvas lg:fixed lg:inset-y-0 lg:right-0 lg:z-20 lg:mt-0 lg:w-[300px] lg:overflow-y-auto lg:border-l lg:p-4">
+      </div>
+      <aside className="mt-6 border-line bg-canvas lg:sticky lg:top-0 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:border-l lg:p-4">
         <FeedRail
           movers={rail.movers}
           trades={rail.trades}
