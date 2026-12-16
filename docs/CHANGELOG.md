@@ -99,6 +99,12 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 22
+
+Trade-panel segments (Buy/Sell, Yes/No, Market/Limit, and the amount chips) use a solid tint for the active choice and plain text for the rest. The active segment has no border and no light outline. The tracks are 40px and the chips are 36px. The submit button stays a step taller. Each theme keeps its own fill.
+
+The sidebar and header mark is the owner's fork: a black square, a white dot, five green dots, and five red dots. Files: `public/brand/triggerpoint-logo-mark.svg`, `public/brand/triggerpoint-logo-mark-transparent.svg`, `public/favicon.svg`, `public/favicon-32.png`, and `public/apple-touch-icon.png`. The same files are copied under `icp/public` for the asset canister.
+
 ## Round 21
 
 The owner decided the site is English only. The EN/中文 switch is gone from the sidebar, the phone header, and Settings. A saved `zh` preference in the browser or on the account is cleared, and the Chinese copy is not in the UI. The centered shell and the three themes are unchanged.

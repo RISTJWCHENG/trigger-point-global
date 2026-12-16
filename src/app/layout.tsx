@@ -11,6 +11,13 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", dis
 export const metadata: Metadata = {
   title: { default: "TriggerPointGlobal", template: "%s · TriggerPointGlobal" },
   description: "Play-money prediction markets with a calm trading desk and a constant-product market maker.",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const dynamic = "force-dynamic";

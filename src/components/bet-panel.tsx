@@ -221,12 +221,13 @@ export function BetPanel({
       <p className="kicker mb-3 text-sm font-medium">
         <span className="index">02 / </span>{t("trade")}
       </p>
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm">
+      <div className="seg" role="group" aria-label="Side">
         {(["BUY", "SELL"] as const).map((item) => (
           <button
             key={item}
             type="button"
             data-testid={item === "BUY" ? "side-buy" : "side-sell"}
+            aria-pressed={side === item}
             onClick={() => {
               setSide(item);
               setError(null);
@@ -240,7 +241,7 @@ export function BetPanel({
                 if (holding && holding.sharesNo <= 0.01 && holding.sharesYes > 0.01) setOutcome("YES");
               }
             }}
-            className={cn("rounded-md py-1.5", side === item ? "bg-card font-medium text-ink shadow-card" : "text-secondary")}
+            className="seg-btn"
           >
             {item === "BUY" ? t("buy") : t("sell")}
           </button>
@@ -248,20 +249,22 @@ export function BetPanel({
       </div>
 
       {market.type === "BINARY" ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="seg mt-3" role="group" aria-label="Outcome">
           <button
             type="button"
             data-testid="outcome-yes"
+            aria-pressed={outcome === "YES"}
             onClick={() => setOutcome("YES")}
-            className={cn("btn-yes", outcome === "YES" ? "ring-1 ring-yes" : "opacity-70")}
+            className="seg-btn"
           >
             {t("yes")} {formatCents(market.probability)}
           </button>
           <button
             type="button"
             data-testid="outcome-no"
+            aria-pressed={outcome === "NO"}
             onClick={() => setOutcome("NO")}
-            className={cn("btn-no", outcome === "NO" ? "ring-1 ring-no" : "opacity-70")}
+            className="seg-btn seg-no"
           >
             {t("no")} {formatCents(1 - market.probability)}
           </button>
@@ -271,14 +274,15 @@ export function BetPanel({
       )}
 
       {market.type !== "POLL" && side === "BUY" && (
-        <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-xs">
+        <div className="seg mt-3" role="group" aria-label="Order type">
           {(["MARKET", "LIMIT"] as const).map((item) => (
             <button
               key={item}
               type="button"
               data-testid={item === "MARKET" ? "order-market" : "order-limit"}
+              aria-pressed={orderType === item}
               onClick={() => setOrderType(item)}
-              className={cn("rounded-md py-1.5", orderType === item ? "bg-card font-medium text-ink shadow-card" : "text-secondary")}
+              className="seg-btn"
             >
               {item === "MARKET" ? t("marketOrder") : t("limitOrder")}
             </button>
@@ -328,17 +332,20 @@ export function BetPanel({
               <button
                 key={value}
                 type="button"
+                aria-pressed={Number(amount) === value}
                 onClick={() => setAmount(String(value))}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-xs",
-                  Number(amount) === value ? "bg-actionDeep text-[var(--action-ink)]" : "bg-pill text-secondary hover:text-ink",
-                )}
+                className="seg-chip"
               >
                 {value}
               </button>
             ))}
             {balance !== null && (
-              <button type="button" onClick={() => setAmount(String(Math.floor(balance)))} className="rounded-full bg-pill px-2.5 py-1 text-xs text-secondary">
+              <button
+                type="button"
+                aria-pressed={Number(amount) === Math.floor(balance)}
+                onClick={() => setAmount(String(Math.floor(balance)))}
+                className="seg-chip"
+              >
                 {t("max")}
               </button>
             )}
@@ -360,16 +367,20 @@ export function BetPanel({
             />
           </label>
           <div className="mt-2 flex gap-1.5">
-            {[0.25, 0.5, 1].map((part) => (
-              <button
-                key={part}
-                type="button"
-                onClick={() => setShareText(String(Math.floor(heldShares * part * 1000) / 1000))}
-                className="rounded-full bg-pill px-2.5 py-1 text-xs text-secondary hover:text-ink"
-              >
-                {part === 1 ? t("max") : `${part * 100}%`}
-              </button>
-            ))}
+            {[0.25, 0.5, 1].map((part) => {
+              const shares = String(Math.floor(heldShares * part * 1000) / 1000);
+              return (
+                <button
+                  key={part}
+                  type="button"
+                  aria-pressed={shareText === shares}
+                  onClick={() => setShareText(shares)}
+                  className="seg-chip"
+                >
+                  {part === 1 ? t("max") : `${part * 100}%`}
+                </button>
+              );
+            })}
           </div>
         </>
       )}
