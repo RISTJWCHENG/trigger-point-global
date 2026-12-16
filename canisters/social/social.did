@@ -18,5 +18,6 @@ service : {
   alerts_for : (text) -> (vec record { slug : text; direction : text; threshold : float64; active : bool }) query;
   note_price : (text, float64, float64, text) -> (nat32);
   version : () -> (nat32) query;
+  usage : () -> (record { notes : nat32; stable_bytes : nat64; cycles : nat; schema : nat32 }) query;
   status : () -> (text) query;
 }

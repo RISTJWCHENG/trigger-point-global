@@ -326,6 +326,24 @@ fn version() -> u32 {
     3
 }
 
+#[derive(CandidType)]
+struct Usage {
+    notes: u32,
+    stable_bytes: u64,
+    cycles: u128,
+    schema: u32,
+}
+
+#[query]
+fn usage() -> Usage {
+    Usage {
+        notes: load().notes.len() as u32,
+        stable_bytes: ic_cdk::api::stable::stable_size() as u64 * 65_536,
+        cycles: ic_cdk::api::canister_balance128(),
+        schema: 3,
+    }
+}
+
 #[query]
 fn status() -> String {
     "comments, polls, follows, notifications, bookmarks, flags, and disputes".into()

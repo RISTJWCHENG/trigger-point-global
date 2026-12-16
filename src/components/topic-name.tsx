@@ -1,11 +1,26 @@
 "use client";
 
-import { topicCopyKey } from "@/lib/i18n";
+import { topicBlurbKey, topicCopyKey } from "@/lib/i18n";
 import { useI18n } from "./lang";
 
 export function TopicName({ id }: { id: string }) {
   const { t } = useI18n();
   return <>{t(topicCopyKey(id))}</>;
+}
+
+export function TopicBlurb({ id }: { id: string }) {
+  const { t } = useI18n();
+  return <>{t(topicBlurbKey(id))}</>;
+}
+
+export function TopicsHeading() {
+  const { t } = useI18n();
+  return (
+    <>
+      <h1 className="text-2xl font-medium tracking-tight">{t("topics")}</h1>
+      <p className="mt-1 text-sm text-secondary">{t("topicsLead")}</p>
+    </>
+  );
 }
 
 export function TopicSelect({ value }: { value: string }) {

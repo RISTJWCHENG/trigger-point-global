@@ -12,6 +12,7 @@ describe("culture topic", () => {
       blurb: "Film, music, games, and the stories everyone talks about.",
     });
     expect(copy.zh[topicCopyKey("culture")]).toBe("文娱");
+    expect(copy.zh.blurbCulture).toBe("电影、音乐、游戏，以及大家都在谈的故事。");
     expect(copy.en[topicCopyKey("culture")]).toBe("Culture");
     expect(copy.zh[topicCopyKey("tech")]).toBe("科技");
     expect(copy.zh[topicCopyKey("crypto")]).toBe("加密");

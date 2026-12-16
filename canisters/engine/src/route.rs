@@ -30,6 +30,20 @@ pub fn route_user(shards: &[ShardLoad], max_users: u32, max_bytes: u64) -> Route
 }
 
 /// Spawning spends `spawn_cost` and must leave `floor` cycles in the router.
+pub const CYCLES_FLOOR: u128 = 1_000_000_000_000;
+pub const CYCLES_WARN: u128 = 2_000_000_000_000;
+
+/// Warn while a canister is still above the hard floor, so it can be topped up first.
+pub fn cycles_notice(name: &str, balance: u128) -> Option<String> {
+    if balance < CYCLES_FLOOR {
+        Some(format!("{name} is under 1T ({balance})"))
+    } else if balance < CYCLES_WARN {
+        Some(format!("{name} is under 2T ({balance})"))
+    } else {
+        None
+    }
+}
+
 pub fn check_cycles(balance: u128, floor: u128, spawn_cost: u128) -> Result<(), String> {
     let need = floor.saturating_add(spawn_cost);
     if balance < need {

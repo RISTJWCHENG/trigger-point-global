@@ -21,6 +21,7 @@ export const routerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
   });
   return IDL.Service({
     registry: IDL.Func([], [Registry], ["query"]),
+    am_operator: IDL.Func([], [IDL.Bool], ["query"]),
     search: IDL.Func([IDL.Text, IDL.Text, IDL.Text, IDL.Nat32, IDL.Nat32], [IDL.Vec(SearchHit)], ["query"]),
     search_feed: IDL.Func(
       [IDL.Text, IDL.Text, IDL.Text, IDL.Text, IDL.Text, IDL.Float64, IDL.Float64, IDL.Float64, IDL.Float64, IDL.Nat64, IDL.Nat64, IDL.Nat32, IDL.Nat32],
@@ -128,6 +129,7 @@ export const socialIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     alerts_for: IDL.Func([IDL.Text], [IDL.Vec(IDL.Record({ slug: IDL.Text, direction: IDL.Text, threshold: IDL.Float64, active: IDL.Bool }))], ["query"]),
     note_price: IDL.Func([IDL.Text, IDL.Float64, IDL.Float64, IDL.Text], [IDL.Nat32], []),
     status: IDL.Func([], [IDL.Text], ["query"]),
+    usage: IDL.Func([], [IDL.Record({ notes: IDL.Nat32, stable_bytes: IDL.Nat64, cycles: IDL.Nat, schema: IDL.Nat32 })], ["query"]),
   });
 };
 
@@ -144,4 +146,5 @@ export const ledgerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     api_key_tail: IDL.Func([], [IDL.Text], ["query"]),
     principal_for_key: IDL.Func([IDL.Text], [IDL.Opt(IDL.Principal)], ["query"]),
     claim_bonus: IDL.Func([], [result(IDL.Float64)], []),
+    usage: IDL.Func([], [IDL.Record({ users: IDL.Nat32, stable_bytes: IDL.Nat64, cycles: IDL.Nat, schema: IDL.Nat32 })], ["query"]),
   });
