@@ -103,6 +103,8 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 Show more, Distribution, the bucket caption, and the footer API link follow 中文. The trade panel says “若结果为「是」可得” instead of a glued phrase, and the market brief uses 「是」 and 「否」. Read API keys are hashed in two new ledger maps (memory ids 6 and 7). The balance book on memory id 0 is not rewritten. Rotating a key invalidates the previous one.
 
+The owner approved a centered shell. Sidebar, feed, and rail sit together in one `max-w-[1360px]` container. Wide screens keep empty margins on both sides. Desktop still shows two cards per row. Phones and tablets stay as they were.
+
 ## Round 18
 
 The market page, trade panel, order book, portfolio, notifications, topics, and create form follow 中文. Price charts replay the opening pool and each stored trade, so a market that moved no longer draws a flat line at the last price. Price alerts live in a new social stable map (memory id 1). The comment book on memory id 0 is not rewritten.
