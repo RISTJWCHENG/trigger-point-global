@@ -147,7 +147,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
               {t("play")}
             </p>
             <Link href="/developers" className="mt-1 block px-1 text-[11px] text-muted hover:text-ink">
-              API reference
+              {t("apiReference")}
             </Link>
             <LangSwitch />
             <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />

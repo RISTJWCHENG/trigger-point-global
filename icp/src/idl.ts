@@ -139,5 +139,9 @@ export const ledgerIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
     name_of: IDL.Func([IDL.Principal], [IDL.Text], ["query"]),
     set_handle: IDL.Func([IDL.Text], [IDL.Variant({ Ok: IDL.Null, Err: IDL.Text })], []),
     handle_of: IDL.Func([IDL.Principal], [IDL.Text], ["query"]),
+    rotate_api_key: IDL.Func([], [result(IDL.Text)], []),
+    revoke_api_key: IDL.Func([], [], []),
+    api_key_tail: IDL.Func([], [IDL.Text], ["query"]),
+    principal_for_key: IDL.Func([IDL.Text], [IDL.Opt(IDL.Principal)], ["query"]),
     claim_bonus: IDL.Func([], [result(IDL.Float64)], []),
   });

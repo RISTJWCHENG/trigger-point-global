@@ -229,13 +229,14 @@ function briefText(brief: MarketBrief, lang: "en" | "zh") {
   }
   const fill = brief.largest;
   const side = fill?.side === "SELL" ? "卖出" : "买入";
+  const outcome = fill ? (fill.outcome === "YES" ? "「是」" : fill.outcome === "NO" ? "「否」" : fill.outcome) : "";
   if (brief.kind === "move" && fill && brief.pointMove !== null) {
     const points = Math.round(brief.pointMove * 100);
-    return `过去一天价格${points >= 0 ? "上涨" : "下跌"}了 ${Math.abs(points)} 个点。最大成交是 ${Math.round(fill.amount)} TP ${side} ${fill.outcome}。`;
+    return `过去一天价格${points >= 0 ? "上涨" : "下跌"}了 ${Math.abs(points)} 个点。最大的一笔是 ${Math.round(fill.amount)} TP ${side}${outcome}。`;
   }
   if (brief.kind === "comments") return `过去一天有 ${brief.recentComments} 条评论，价格几乎没动。`;
   if (brief.kind === "stale" && brief.lastMoveHours !== null) return `已经 ${Math.round(brief.lastMoveHours)} 小时没有成交。`;
-  if (brief.kind === "largest" && fill) return `盘口上最大的一笔是 ${Math.round(fill.amount)} TP ${side} ${fill.outcome}。`;
+  if (brief.kind === "largest" && fill) return `盘口上最大的一笔是 ${Math.round(fill.amount)} TP ${side}${outcome}。`;
   return brief.headline;
 }
 
@@ -326,6 +327,7 @@ function AlertForm({ slug, signedIn }: { slug: string; signedIn: boolean }) {
 }
 
 function Description({ text }: { text: string }) {
+  const { t } = useI18n();
   const blocks = parseMarkdown(text);
   const long = text.length > 280;
   const [open, setOpen] = useState(false);
@@ -335,7 +337,7 @@ function Description({ text }: { text: string }) {
       {shown.length ? <RichText blocks={shown} /> : <p className="whitespace-pre-wrap text-sm leading-relaxed text-secondary">{text}</p>}
       {long && (
         <button type="button" className="mt-3 text-sm text-ink underline decoration-line underline-offset-2" data-testid="description-toggle" onClick={() => setOpen((value) => !value)}>
-          {open ? "Show less" : "Show more"}
+          {open ? t("showLess") : t("showMore")}
         </button>
       )}
     </section>
@@ -483,10 +485,11 @@ function Histogram({
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useI18n();
   return (
     <section className="surface mt-4 p-4" data-testid="histogram">
-      <h2 className="text-sm font-medium text-ink">Distribution</h2>
-      <p className="mt-0.5 text-xs text-muted">Each bar is that bucket’s share of the pool. Pick one to trade it.</p>
+      <h2 className="text-sm font-medium text-ink">{t("distribution")}</h2>
+      <p className="mt-0.5 text-xs text-muted">{t("bucketCaption")}</p>
       <ul className="mt-3 space-y-2">
         {market.answers.map((answer) => (
           <li key={answer.id}>

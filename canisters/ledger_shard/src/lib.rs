@@ -6,6 +6,8 @@ use ic_stable_structures::{DefaultMemoryImpl, StableBTreeMap, StableCell, Storab
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::cell::RefCell;
+use sha2::{Digest, Sha256};
+use tpg_engine::keys::{acceptable_key, mask_key, KeyBook};
 use tpg_engine::ledger::{LedgerBook, ReserveState};
 use tpg_engine::migrate::migrate;
 use tpg_engine::{SCHEMA_VERSION, STARTING_TP};
@@ -64,6 +66,66 @@ thread_local! {
     static HANDLES: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(5))),
     ));
+    // Read API keys. Hash -> principal. The token itself is not stored.
+    static KEY_HASH: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(6))),
+    ));
+    // Principal -> hash and masked tail. Memory 0 is not rewritten.
+    static KEY_USER: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(7))),
+    ));
+}
+
+fn load_keys() -> KeyBook {
+    let mut book = KeyBook::default();
+    KEY_HASH.with(|map| {
+        for (hash, user) in map.borrow().iter() {
+            book.by_hash.insert(hash, user);
+        }
+    });
+    KEY_USER.with(|map| {
+        for (user, packed) in map.borrow().iter() {
+            if let Some((hash, tail)) = packed.split_once('\n') {
+                book.by_user.insert(user, (hash.into(), tail.into()));
+            }
+        }
+    });
+    book
+}
+
+fn save_keys(book: &KeyBook) {
+    KEY_HASH.with(|map| {
+        let mut map = map.borrow_mut();
+        let stale: Vec<String> = map.iter().map(|(hash, _)| hash).collect();
+        for hash in stale {
+            map.remove(&hash);
+        }
+        for (hash, user) in &book.by_hash {
+            map.insert(hash.clone(), user.clone());
+        }
+    });
+    KEY_USER.with(|map| {
+        let mut map = map.borrow_mut();
+        let stale: Vec<String> = map.iter().map(|(user, _)| user).collect();
+        for user in stale {
+            map.remove(&user);
+        }
+        for (user, (hash, tail)) in &book.by_user {
+            map.insert(user.clone(), format!("{hash}\n{tail}"));
+        }
+    });
+}
+
+fn digest(token: &str) -> String {
+    Sha256::digest(token.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn token_from_bytes(bytes: &[u8]) -> String {
+    let mut token = String::from("tpg_");
+    for byte in bytes.iter().take(18) {
+        token.push_str(&format!("{byte:02x}"));
+    }
+    token
 }
 
 fn load() -> LedgerBook {
@@ -208,6 +270,44 @@ fn set_handle(handle: String) -> Result<(), String> {
     }
     HANDLES.with(|map| map.borrow_mut().insert(user, handle));
     Ok(())
+}
+
+#[update]
+async fn rotate_api_key() -> Result<String, String> {
+    let (bytes,): (Vec<u8>,) = ic_cdk::api::management_canister::main::raw_rand()
+        .await
+        .map_err(|error| format!("randomness unavailable: {error:?}"))?;
+    let token = token_from_bytes(&bytes);
+    if !acceptable_key(&token) {
+        return Err("could not create a key".into());
+    }
+    let mut book = load_keys();
+    book.rotate(&caller().to_text(), &digest(&token), &mask_key(&token));
+    save_keys(&book);
+    Ok(token)
+}
+
+#[update]
+fn revoke_api_key() {
+    let mut book = load_keys();
+    book.revoke(&caller().to_text());
+    save_keys(&book);
+}
+
+#[query]
+fn api_key_tail() -> String {
+    load_keys().tail(&caller().to_text()).unwrap_or_default().to_string()
+}
+
+/// Anonymous reads stay open. A presented key must match one we issued.
+#[query]
+fn principal_for_key(token: String) -> Option<Principal> {
+    if !acceptable_key(&token) {
+        return None;
+    }
+    let book = load_keys();
+    let user = book.lookup(&digest(&token))?.to_string();
+    Principal::from_text(user).ok()
 }
 
 #[query]
