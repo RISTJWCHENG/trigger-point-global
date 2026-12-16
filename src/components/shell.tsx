@@ -227,11 +227,9 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
 
 function Logo() {
   return (
-    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="var(--action-deep)" />
-      <path d="M16 7v18" stroke="var(--canvas)" strokeWidth="1.7" strokeLinecap="round" />
-      <circle cx="16" cy="12.5" r="2.5" fill="var(--canvas)" />
-    </svg>
+    // The mark is a static SVG shared with the asset canister. next/image is not available there.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/brand/triggerpoint-logo-mark.svg" width={40} height={40} alt="" className="h-10 w-10 shrink-0" />
   );
 }
 

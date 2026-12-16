@@ -235,6 +235,12 @@ input[type="range"] {
   color: #f4f4ef;
   border-color: #2a2f2a;
   box-shadow: none;
+  --seg-track: #252a25;
+  --seg-on: #46532f;
+  --seg-ink: #d7e7a4;
+  --seg-idle: #c5cbc2;
+  --seg-no: #5c3a36;
+  --seg-no-ink: #f0d2cd;
 }
 
 [data-theme="atelier"] .feature .kicker {
@@ -370,6 +376,87 @@ input[type="range"] {
   background-color: #2a3138;
   border-color: #8d98a6;
   color: #f2f1ed;
+  --seg-track: #1c2126;
+  --seg-on: #3e4b30;
+  --seg-ink: #c9e08a;
+  --seg-idle: #c5cbc2;
+  --seg-no: #5a3433;
+  --seg-no-ink: #f0c9c4;
+}
+
+[data-theme="stone"] .feature {
+  --seg-track: #f1efea;
+  --seg-on: #3f6b56;
+  --seg-ink: #f7faf6;
+  --seg-idle: #5b616a;
+  --seg-no: #8d4f4f;
+  --seg-no-ink: #fff7f6;
+}
+
+.seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  height: 40px;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--seg-track, var(--pill));
+}
+
+.seg-btn,
+.seg-chip {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--seg-idle, var(--secondary));
+  font-weight: 500;
+  line-height: 1;
+}
+
+.seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--seg-on, var(--action-deep));
+  color: var(--seg-ink, var(--action-ink));
+  font-weight: 600;
+}
+
+.seg-btn.seg-no[aria-pressed="true"] {
+  background: var(--seg-no, var(--no));
+  color: var(--seg-no-ink, #fff);
+}
+
+.seg-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--seg-track, var(--pill));
+  font-size: 12px;
+}
+
+.seg-chip[aria-pressed="true"] {
+  background: var(--seg-on, var(--action-deep));
+  color: var(--seg-ink, var(--action-ink));
+  font-weight: 600;
+}
+
+.seg-btn:focus,
+.seg-btn:focus-visible,
+.seg-chip:focus,
+.seg-chip:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 [data-theme="charcoal"] .feature .bg-card,
