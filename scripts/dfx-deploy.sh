@@ -30,5 +30,6 @@ dfx canister call market_shard set_router "(principal \"$ROUTER\")"
 dfx canister call router register_genesis "(principal \"$MARKET\", principal \"$LEDGER\")"
 dfx canister call market_shard seed_demo
 dfx canister call ledger_shard mint_pot "(\"gta-vi-october-2027\", 200.0 : float64)" || true
+dfx canister call router reset_market_wasm
 python3 scripts/upload-wasm.py
 echo "frontend: http://${FRONTEND:-$(dfx canister id frontend)}.localhost:4943"

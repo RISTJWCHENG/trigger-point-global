@@ -14,6 +14,7 @@ pub mod route;
 pub mod search;
 pub mod settle;
 pub mod social;
+pub mod wasm_store;
 
 pub const SCHEMA_VERSION: u32 = 2;
 pub const STARTING_TP: f64 = 1000.0;

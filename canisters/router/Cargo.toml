@@ -13,5 +13,4 @@ ic-cdk = "0.16"
 serde = { version = "1", features = ["derive"] }
 ic-cdk-timers = "0.10"
 ic-stable-structures = "0.6"
-sha2 = "0.10"
 tpg_engine = { path = "../engine" }

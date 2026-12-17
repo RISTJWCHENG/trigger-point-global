@@ -57,7 +57,7 @@ Spawning:
 
 - Refuse, with `cycles_alert`, if the router's cycle balance is below `cycles_floor + spawn_cost`. This is an error string, not a silent skip.
 - `create_canister` on the management canister, with the router as controller, paying `spawn_cost`.
-- `install_code` with the market-shard wasm the controller uploaded through `append_market_wasm`.
+- `install_code` with the market-shard wasm the controller uploaded. The template is one candid blob on router stable memory id 5. `reset_market_wasm` clears that cell. `append_market_wasm` only appends, so a second upload must reset first. The registry (memory id 1) and the market index (memory id 0) are not written.
 - `authorize_market` on the ledger shards, then `set_ledger` and `set_router` on the new shard.
 
 Existing markets stay where they are. Rebalancing would copy a market to a new shard, switch the index, and delete the old row. That path is not implemented.
@@ -169,7 +169,7 @@ Cycles after that install:
 
 A custom domain is optional (`ic-domains` plus the boundary node). The asset canister stays one canister.
 
-After the first install, call the same wiring as `scripts/dfx-deploy.sh` with `--network ic`: `set_router`, `authorize_market`, `set_ledger`, `register_genesis`, and `append_market_wasm` so the router can spawn later shards. `fabricate-cycles` works only on a local replica.
+After the first install, call the same wiring as `scripts/dfx-deploy.sh` with `--network ic`: `set_router`, `authorize_market`, `set_ledger`, and `register_genesis`. The spawn template is uploaded only when `market_wasm_hash` differs from the local `market_shard.wasm` sha256. The sequence is `reset_market_wasm`, then `append_market_wasm` in chunks of at most 1MB (the script uses 700_000 bytes), then `market_wasm_hash` must equal that sha256. `scripts/deploy-ic.sh` does this after the router upgrade, and it upgrades the router only. `fabricate-cycles` works only on a local replica.
 
 ## Build
 

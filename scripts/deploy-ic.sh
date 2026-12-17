@@ -163,7 +163,14 @@ stored="$(dfx canister call "$ROUTER" market_wasm_hash --network "$NETWORK" --qu
 if printf '%s\n' "$stored" | grep -q "$local_market"; then
   echo "Market wasm is already on the router. Skipping the upload."
 else
-  DFX_NETWORK="$NETWORK" python3 scripts/upload-wasm.py
+  echo "Market wasm hash differs. Clearing the stored template before upload."
+  dfx canister call "$ROUTER" reset_market_wasm --network "$NETWORK"
+  ROUTER_ID="$ROUTER" DFX_NETWORK="$NETWORK" python3 scripts/upload-wasm.py
+  stored="$(dfx canister call "$ROUTER" market_wasm_hash --network "$NETWORK" --query 2>/dev/null || true)"
+  if ! printf '%s\n' "$stored" | grep -q "$local_market"; then
+    echo "Market wasm hash does not match after upload. The template was cleared. Spawn stays refused until a matching upload."
+    exit 1
+  fi
 fi
 
 echo "Live frontend: https://${front}.icp0.io"

@@ -4,8 +4,8 @@ use ic_stable_structures::memory_manager::{MemoryId, MemoryManager, VirtualMemor
 use ic_stable_structures::storable::Bound;
 use ic_stable_structures::{DefaultMemoryImpl, StableBTreeMap, StableCell, Storable};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::borrow::Cow;
+use tpg_engine::wasm_store::WasmStore;
 use std::cell::RefCell;
 use tpg_engine::route::{check_cycles, principal_bucket, route_market, Route, ShardLoad, SpawnLock};
 use tpg_engine::search::{page, Query, Summary};
@@ -226,31 +226,36 @@ fn set_limits(max_markets: u32, max_users: u32, max_stable_bytes: u64, cycles_fl
     Ok(())
 }
 
+/// Clears the market-shard wasm template on memory id 5. The registry and the market index stay.
+/// `Ok` is the number of bytes that were dropped. The cell is empty afterwards.
+#[update]
+fn reset_market_wasm() -> Result<u32, String> {
+    if !controller() {
+        return Err("only a controller can reset the market wasm".into());
+    }
+    MARKET_WASM.with(|cell| {
+        let cleared = cell.borrow().get().0.len() as u32;
+        cell.borrow_mut().set(WasmBlob(Vec::new())).expect("wasm");
+        Ok(cleared)
+    })
+}
+
 #[update]
 fn append_market_wasm(chunk: Vec<u8>) -> Result<u32, String> {
     if !controller() {
         return Err("only a controller can upload wasm".into());
     }
-    if chunk.len() > 1_000_000 {
-        return Err("chunk exceeds 1MB".into());
-    }
     MARKET_WASM.with(|cell| {
-        let mut blob = cell.borrow().get().0.clone();
-        blob.extend_from_slice(&chunk);
-        cell.borrow_mut().set(WasmBlob(blob)).expect("wasm");
-        Ok(cell.borrow().get().0.len() as u32)
+        let mut store = WasmStore { bytes: cell.borrow().get().0.clone() };
+        let len = store.append(&chunk)?;
+        cell.borrow_mut().set(WasmBlob(store.bytes)).expect("wasm");
+        Ok(len)
     })
 }
 
 #[query]
 fn market_wasm_hash() -> String {
-    let bytes = MARKET_WASM.with(|cell| cell.borrow().get().0.clone());
-    hex_hash(&bytes)
-}
-
-fn hex_hash(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    MARKET_WASM.with(|cell| WasmStore { bytes: cell.borrow().get().0.clone() }.hash())
 }
 
 #[derive(CandidType)]

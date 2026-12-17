@@ -33,6 +33,7 @@ service : {
   ledger_for : (principal) -> (variant { Ok : principal; Err : text }) query;
   register_genesis : (principal, principal) -> (variant { Ok; Err : text });
   set_limits : (nat32, nat32, nat64, nat, nat, nat) -> (variant { Ok; Err : text });
+  reset_market_wasm : () -> (variant { Ok : nat32; Err : text });
   append_market_wasm : (blob) -> (variant { Ok : nat32; Err : text });
   market_wasm_hash : () -> (text) query;
   search : (text, text, text, nat32, nat32) -> (vec SearchHit) query;
