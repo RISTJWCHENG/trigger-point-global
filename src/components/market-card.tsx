@@ -6,6 +6,7 @@ import { TOPICS } from "@/lib/constants";
 import { topicCopyKey } from "@/lib/i18n";
 import { useI18n } from "./lang";
 import { cn, formatClose, formatPercent, formatTp, outcomeLabel, resolutionLabel } from "@/lib/format";
+import { sparkPath } from "@/lib/sparkline";
 import type { MarketCard as Card } from "@/lib/types";
 
 type Row = { id: string; text: string; probability: number };
@@ -177,21 +178,9 @@ function Panel({ label, sub, value }: { label: string; sub: string; value: strin
 }
 
 function Sparkline({ values }: { values: number[] }) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = Math.max(0.02, max - min);
-  const width = 320;
-  const height = 140;
-  const d = values
-    .map((value, index) => {
-      const x = (index / Math.max(1, values.length - 1)) * width;
-      const y = height - 12 - ((value - min) / span) * (height - 24);
-      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="mt-2 h-[140px] w-full" preserveAspectRatio="none" aria-hidden>
-      <path d={d} fill="none" stroke="var(--yes)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    <svg viewBox="0 0 320 140" className="mt-2 h-[140px] w-full" preserveAspectRatio="none" aria-hidden>
+      <path d={sparkPath(values)} fill="none" stroke="var(--yes)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

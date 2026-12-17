@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 32
+
+The binary sparkline is drawn on a 0–1 scale. A constant series used to sit on the bottom pad, because the chart stretched whatever range it was given and a flat price has no range. A market with no points in the last 7 days is now a flat line at the current probability, so 86% sits near the top and 40% sits below the middle. On the replica, each `activity` point is `{ t, p }`: `t` is milliseconds and `p` is a 0–1 probability, the same unit as `Market.probability`. The ICP feed copies those points onto the card. It does not treat them as percents or basis points.
+
 ## Round 31
 
 `docs/MARKET_MECHANICS_REVIEW.md` compares the four-mode note with the canisters. Independent prices stay as given, and a scalar payout is the clamped linear share of the range. The market shard can open both kinds without new stable-memory fields, and it refuses a buy or a sell before any pool write. An unreadable tail panics instead of being replaced with an empty book. A deploy of this Rust change upgrades `market_shard` only, with Rust 1.88.

@@ -11,6 +11,7 @@ import { MarketView } from "@/components/market-view";
 import { PortfolioView } from "@/components/portfolio-view";
 import { Shell, type ShellUser } from "@/components/shell";
 import { chartHistory } from "@/lib/chart-history";
+import { binarySpark } from "@/lib/sparkline";
 import { TOPICS } from "@/lib/constants";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
 import { useI18n } from "@/components/lang";
@@ -417,9 +418,11 @@ function Home({ user }: { user: ShellUser | null }) {
       setCards(next);
       setLoaded(true);
       for (const card of next) {
-        if (stop || card.type === "BINARY" || card.type === "POLL") continue;
+        if (stop || card.type === "POLL") continue;
         try {
-          const act = (await market.activity(card.slug)) as { answers?: Record<string, unknown>[] };
+          const act = (await market.activity(card.slug)) as { answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[] };
+          const points = (act.points || []).map((point) => ({ t: num(point.t), p: Number(point.p) }));
+          const spark = card.type === "BINARY" ? binarySpark(points, card.probability) : card.spark;
           const answers = (act.answers || []).map((answer) => ({
             id: text(answer.id),
             text: text(answer.text),
@@ -427,6 +430,10 @@ function Home({ user }: { user: ShellUser | null }) {
             pool: Number(answer.pool),
             votes: 0,
           }));
+          if (card.type === "BINARY") {
+            if (!stop) setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, spark } : item));
+            continue;
+          }
           if (!answers.length || stop) continue;
           const leader = [...answers].sort((a, b) => b.probability - a.probability)[0];
           setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, answers, probability: leader?.probability ?? item.probability } : item));
