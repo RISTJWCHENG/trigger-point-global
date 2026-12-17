@@ -42,7 +42,7 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
       </div>
 
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <Link href={`/market/${market.slug}`} className="line-clamp-3 text-[15px] font-bold leading-[1.3] text-ink transition-colors duration-150 group-hover:text-[var(--card-hover-title)]">
+        <Link href={`/market/${market.slug}`} className="card-title block h-[4.2em] min-h-[4.2em] line-clamp-3 text-[15px] font-normal leading-[1.4] text-ink transition-colors duration-150 group-hover:text-[var(--card-hover-title)]">
           {market.question}
         </Link>
         {kind === "binary" ? (
