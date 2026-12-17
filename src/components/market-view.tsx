@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar } from "./avatar";
 import { CommentThread } from "./comment-thread";
 import { BetPanel } from "./bet-panel";
@@ -21,9 +21,13 @@ import { cn, formatClose, formatDateTime, formatPercent, formatShares, formatTp,
 import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
-export function MarketView({ market, user }: { market: MarketDetail; user: Session | null }) {
+export function MarketView({ market, user, initialOutcome }: { market: MarketDetail; user: Session | null; initialOutcome?: "YES" | "NO" }) {
   const { t, lang } = useI18n();
   const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    if (initialOutcome !== "YES" && initialOutcome !== "NO") return;
+    if (window.matchMedia("(max-width: 1023px)").matches) setSheet(true);
+  }, [initialOutcome]);
   const [answerId, setAnswerId] = useState(
     [...market.answers].sort((a, b) => b.probability - a.probability)[0]?.id ?? "",
   );
@@ -143,6 +147,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
             selectedAnswerId={answerId}
             onSelectAnswer={setAnswerId}
             blocked={blocked}
+            initialOutcome={initialOutcome}
           />
         </div>
       </aside>
@@ -178,6 +183,7 @@ export function MarketView({ market, user }: { market: MarketDetail; user: Sessi
               selectedAnswerId={answerId}
               onSelectAnswer={setAnswerId}
               blocked={blocked}
+              initialOutcome={initialOutcome}
             />
           </div>
         </div>

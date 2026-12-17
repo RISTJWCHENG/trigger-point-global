@@ -28,6 +28,7 @@ export function BetPanel({
   selectedAnswerId,
   onSelectAnswer,
   blocked = false,
+  initialOutcome,
 }: {
   market: MarketDetail;
   balance: number | null;
@@ -35,12 +36,13 @@ export function BetPanel({
   selectedAnswerId?: string;
   onSelectAnswer?: (id: string) => void;
   blocked?: boolean;
+  initialOutcome?: "YES" | "NO";
 }) {
   const router = useRouter();
   const { t } = useI18n();
   const phase = marketPhase(market.closeAt, market.resolution);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
-  const [outcome, setOutcome] = useState<"YES" | "NO">("YES");
+  const [outcome, setOutcome] = useState<"YES" | "NO">(initialOutcome === "NO" ? "NO" : "YES");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
   const [limitPct, setLimitPct] = useState(45);
   const [internalAnswer, setInternalAnswer] = useState(

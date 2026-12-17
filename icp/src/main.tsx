@@ -584,7 +584,9 @@ function MarketPage({ slug }: { slug: string }) {
   const user = currentIdentity()
     ? { id: currentIdentity()!.getPrincipal().toText(), username: "you", name: "You", balance: balance ?? 0, avatarColor: "#3d4f63", unread: 0 }
     : null;
-  return <MarketView market={market} user={user} />;
+  const side = new URLSearchParams(window.location.search).get("side");
+  const initialOutcome = side === "YES" || side === "NO" ? side : undefined;
+  return <MarketView market={market} user={user} initialOutcome={initialOutcome} />;
 }
 
 function Portfolio({ user }: { user: ShellUser }) {
