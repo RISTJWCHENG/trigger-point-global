@@ -6,6 +6,7 @@ import { TOPICS } from "@/lib/constants";
 import { topicCopyKey } from "@/lib/i18n";
 import { useI18n } from "./lang";
 import { cn, formatClose, formatPercent, formatTp, outcomeLabel, resolutionLabel } from "@/lib/format";
+import { barSlots } from "@/lib/bar-palette";
 import { sparkPath } from "@/lib/sparkline";
 import type { MarketCard as Card } from "@/lib/types";
 
@@ -27,21 +28,21 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type === "INDEPENDENT" || market.type === "SCALAR" ? "MULTIPLE" : market.type);
 
   return (
-    <article className="surface flex h-full flex-col rounded-[20px] p-4" data-testid="market-card" data-slug={market.slug}>
-      <div className="flex items-center justify-between gap-3 text-[13px]">
-        <Link href={`/?topic=${topicId}&fy=0`} className="flex min-w-0 items-center gap-2 font-semibold text-ink">
+    <article className="surface flex h-full flex-col rounded-[12px] p-3" data-testid="market-card" data-slug={market.slug}>
+      <div className="flex items-center justify-between gap-2 text-[12px]">
+        <Link href={`/?topic=${topicId}&fy=0`} className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
           <span className="truncate">{topicName}</span>
         </Link>
-        <span className="flex shrink-0 items-center gap-1.5 text-ink">
+        <span className="flex shrink-0 items-center gap-1 text-ink">
           <ClockIcon />
           <span className="font-semibold">{daysLeft(market.closeAt)}</span>
-          <span className="text-muted">({closePhrase(market.closeAt, t("closes"), t("closed"))})</span>
+          <span className="font-medium text-muted">({closePhrase(market.closeAt, t("closes"), t("closed"))})</span>
         </span>
       </div>
 
-      <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
-        <Link href={`/market/${market.slug}`} className="line-clamp-3 text-[17px] font-bold leading-snug text-ink">
+      <div className="mt-2 flex min-h-0 flex-1 flex-col">
+        <Link href={`/market/${market.slug}`} className="line-clamp-3 text-[15px] font-bold leading-[1.3] text-ink">
           {market.question}
         </Link>
         {kind === "binary" ? (
@@ -73,7 +74,7 @@ function BinaryBody({ market, yes, no, label }: { market: Card; yes: string; no:
     <>
       <Panel label={label} sub={yes} value={yesPct} />
       <Sparkline values={series} />
-      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted">
+      <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-muted">
         <span>
           {yes} {yesPct} · {no} {noPct}
         </span>
@@ -108,18 +109,18 @@ function ChoiceBody({
   return (
     <>
       <Panel label={heading} sub={leader.text} value={formatPercent(leader.probability)} />
-      <div className="mt-3 space-y-1.5">
+      <div className="mt-2 space-y-1">
         {shown.map((row, index) => (
-          <div key={row.id} className="relative h-[30px] overflow-hidden rounded-lg" style={{ background: "var(--bar-track, var(--pill))" }}>
-            <div className="absolute inset-y-0 left-0 rounded-lg" style={{ width: `${Math.max(row.probability > 0 ? 2 : 0, Math.min(100, row.probability * 100))}%`, background: `var(--bar-${index + 1})` }} />
-            <div className="relative flex h-full items-center justify-between gap-3 px-3 text-sm">
+          <div key={row.id} className="relative h-[24px] overflow-hidden rounded-[4px]" style={{ background: "var(--bar-track, var(--pill))" }}>
+            <div className="absolute inset-y-0 left-0 rounded-[4px]" style={{ width: `${Math.max(row.probability > 0 ? 2 : 0, Math.min(100, row.probability * 100))}%`, background: `var(--bar-${barSlots(market.slug || market.question)[index]})` }} />
+            <div className="relative flex h-full items-center justify-between gap-2 px-2.5 text-[12px]">
               <span className="min-w-0 truncate font-medium text-ink">{row.text}</span>
               <span className="num shrink-0 font-bold text-ink">{formatPercent(row.probability)}</span>
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted">
+      <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-muted">
         <Link href={`/market/${market.slug}`} className="hover:text-ink">
           +{hidden} {moreLabel} ›
         </Link>
@@ -136,15 +137,15 @@ function ScalarBody({ scalar }: { scalar: NonNullable<Card["scalar"]> }) {
   return (
     <>
       <Panel label="Implied estimate" sub={scalar.label} value={value} />
-      <div className="mt-4">
-        <div className="text-xs text-muted">Settlement range</div>
-        <div className="relative mt-6 h-7">
-          <div className="absolute left-0 right-0 top-3 h-1.5 rounded-full bg-pill" />
-          <div className="absolute left-0 top-3 h-1.5 rounded-full bg-[color-mix(in_srgb,var(--action)_55%,var(--card))]" style={{ width: `${ratio * 100}%` }} />
+      <div className="mt-3">
+        <div className="text-[11px] text-muted">Settlement range</div>
+        <div className="relative mt-1 h-12">
+          <div className="absolute left-0 right-0 top-[26px] h-1.5 rounded-full bg-pill" />
+          <div className="absolute left-0 top-[26px] h-1.5 rounded-full" style={{ width: `${ratio * 100}%`, background: "color-mix(in srgb, var(--figure) 70%, var(--card))" }} />
           <div className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${ratio * 100}%` }}>
-            <span className="num text-xs font-semibold text-action">{value}</span>
-            <span className="mt-0.5 h-3 w-px bg-action" />
-            <span className="h-3 w-3 rounded-full border-2 border-card bg-action" />
+            <span className="num text-[11px] font-semibold leading-none" style={{ color: "var(--figure)" }}>{value}</span>
+            <span className="mt-1 h-2.5 w-px" style={{ background: "var(--figure)" }} />
+            <span className="h-2.5 w-2.5 rounded-full border-2 border-card" style={{ background: "var(--figure)" }} />
           </div>
         </div>
         <div className="mt-1 flex justify-between text-[11px] text-muted">
@@ -152,7 +153,7 @@ function ScalarBody({ scalar }: { scalar: NonNullable<Card["scalar"]> }) {
           <span>{trimNumber(scalar.high)}{scalar.unit}</span>
         </div>
       </div>
-      <div className="mt-3 flex items-center justify-between text-xs text-muted">
+      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
         <span>Linear payout</span>
         <span>Continuous value</span>
       </div>
@@ -162,12 +163,12 @@ function ScalarBody({ scalar }: { scalar: NonNullable<Card["scalar"]> }) {
 
 function Panel({ label, sub, value }: { label: string; sub: string; value: string }) {
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[color-mix(in_srgb,var(--action)_14%,var(--card))] px-3.5 py-3">
+    <div className="mt-2 flex items-center justify-between gap-3 rounded-[6px] bg-[color-mix(in_srgb,var(--figure)_10%,var(--card))] px-3 py-2">
       <div className="min-w-0">
         <div className="text-[11px] text-muted">{label}</div>
-        <div className="mt-0.5 text-[15px] font-semibold leading-snug text-ink">{sub}</div>
+        <div className="mt-0.5 text-[13px] font-semibold leading-snug text-ink">{sub}</div>
       </div>
-      <div className="figure num shrink-0 text-[32px] font-medium leading-none tracking-tight text-action">{value}</div>
+      <div className="num shrink-0 text-[23px] font-semibold leading-none tracking-tight" style={{ color: "var(--figure)" }}>{value}</div>
     </div>
   );
 }
@@ -182,23 +183,23 @@ function Sparkline({ values }: { values: number[] }) {
 
 function CardFooter({ market, resolved, kind, trade, vote }: { market: Card; resolved: string | null; kind: Kind; trade: string; vote: string }) {
   return (
-    <div className="mt-auto flex items-center gap-2 pt-3">
-      <Avatar name={market.creator.name} color={market.creator.avatarColor} size={24} />
-      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-muted">
+    <div className="mt-auto flex items-center gap-1.5 pt-2">
+      <Avatar name={market.creator.name} color={market.creator.avatarColor} size={20} />
+      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted">
         <BarsIcon />
         <span className="num">{formatTp(market.volume)} TP</span>
       </span>
-      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-muted">
+      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted">
         <PeopleIcon />
         <span className="num">{market.traders}</span>
       </span>
-      <span className="ml-auto inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-line bg-card px-3 text-[13px] font-medium text-ink">{typePill(kind)}</span>
+      <span className="ml-auto inline-flex h-[28px] shrink-0 items-center justify-center rounded-[6px] border bg-card px-2.5 text-[12px] font-medium text-ink" style={{ borderColor: "color-mix(in srgb, var(--ink) 22%, var(--line))" }}>{typePill(kind)}</span>
       {resolved ? (
-        <Link href={`/market/${market.slug}`} className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-line px-3 text-[13px] font-medium text-ink">
+        <Link href={`/market/${market.slug}`} className="inline-flex h-[28px] shrink-0 items-center justify-center rounded-[6px] border px-2.5 text-[12px] font-medium text-ink" style={{ borderColor: "color-mix(in srgb, var(--ink) 22%, var(--line))" }}>
           {resolved}
         </Link>
       ) : (
-        <Link href={`/market/${market.slug}`} className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg px-3 text-[13px] font-medium" style={{ background: "var(--trade)", color: "var(--trade-ink)" }}>
+        <Link href={`/market/${market.slug}`} className="inline-flex h-[28px] shrink-0 items-center justify-center rounded-[6px] px-2.5 text-[12px] font-medium" style={{ background: "var(--trade)", color: "var(--trade-ink)" }}>
           {market.type === "POLL" ? vote : trade} <span aria-hidden>↗</span>
         </Link>
       )}
@@ -248,7 +249,7 @@ function trimNumber(value: number) {
 
 function ClockIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
       <circle cx="12" cy="12" r="8" />
       <path d="M12 8v4l2.5 2" strokeLinecap="round" />
     </svg>
@@ -257,7 +258,7 @@ function ClockIcon() {
 
 function BarsIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
       <path d="M5 19V10M12 19V5M19 19v-7" strokeLinecap="round" />
     </svg>
   );
@@ -265,7 +266,7 @@ function BarsIcon() {
 
 function PeopleIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
       <circle cx="9" cy="9" r="3" />
       <path d="M4 19c.6-2.4 2.4-4 5-4s4.4 1.6 5 4" strokeLinecap="round" />
       <circle cx="17" cy="9" r="2" />

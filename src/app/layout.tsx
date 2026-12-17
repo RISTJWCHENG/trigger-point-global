@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Fraunces, Outfit } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import { Shell, type ShellUser } from "@/components/shell";
 import { getCurrentUser } from "@/lib/auth";
 import { seedDatabase } from "@/lib/seed";
 import "./globals.css";
 
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", display: "swap" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
 
 export const metadata: Metadata = {
@@ -60,7 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           }}
         />
       </head>
-      <body className={`${outfit.variable} ${fraunces.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${fraunces.variable} font-sans antialiased`}>
         <Shell user={user}>{children}</Shell>
       </body>
     </html>

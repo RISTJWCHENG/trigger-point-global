@@ -18,6 +18,7 @@
   --no: #b3625b;
   --no-tint: #f4e7e5;
   --action: #676be0;
+  --figure: #7470b0;
   --action-deep: #1c201c;
   --action-ink: #f4f4ef;
   --action-hover: #889f46;
@@ -33,9 +34,9 @@
   --spark: #4ba88d;
   --trade: #a0b76c;
   --trade-ink: #181c18;
-  --bar-4: #c9c4f3;
-  --bar-5: #b7d7a8;
-  --bar-6: #9fd9cf;
+  --bar-4: #b7b0e4;
+  --bar-5: #9ecf96;
+  --bar-6: #7ec9bf;
 }
 
 [data-theme="stone"] {
@@ -53,6 +54,7 @@
   --no: #8d4f4f;
   --no-tint: #f7efef;
   --action: #3d4f63;
+  --figure: #5c6488;
   --action-deep: #2a333d;
   --action-ink: #ffffff;
   --action-hover: #343e49;
@@ -68,9 +70,9 @@
   --spark: #3e8f78;
   --trade: #93a56a;
   --trade-ink: #1c1e21;
-  --bar-4: #d5d8f4;
-  --bar-5: #c9e0c0;
-  --bar-6: #bfe4dc;
+  --bar-4: #b9b6e0;
+  --bar-5: #a8cda0;
+  --bar-6: #8ec9c0;
 }
 
 [data-theme="charcoal"] {
@@ -88,6 +90,7 @@
   --no: #d7a3a3;
   --no-tint: #2c2022;
   --action: #b7c3cf;
+  --figure: #c5c2e0;
   --action-deep: #3a4553;
   --action-ink: #f2f1ed;
   --action-hover: #4a5666;
@@ -103,9 +106,9 @@
   --spark: #8fcbb6;
   --trade: #8ea86a;
   --trade-ink: #141618;
-  --bar-4: #3a365f;
-  --bar-5: #243f30;
-  --bar-6: #1a4744;
+  --bar-4: #433c6e;
+  --bar-5: #2a4e36;
+  --bar-6: #1a4e48;
 }
 
 html,
@@ -216,9 +219,8 @@ input[type="range"] {
   }
 }
 
-[data-theme="atelier"] h1,
-[data-theme="atelier"] .font-display {
-  font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+[data-theme="atelier"] h1 {
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, sans-serif;
   font-weight: 620;
   letter-spacing: -0.025em;
 }
@@ -233,6 +235,10 @@ input[type="range"] {
 
 [data-theme="atelier"] .surface {
   border-radius: 18px;
+}
+
+[data-testid="market-card"] {
+  border-radius: 12px;
 }
 
 [data-theme="atelier"] .kicker {

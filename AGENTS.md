@@ -4,7 +4,7 @@ TriggerPointGlobal is a play-money prediction market. TP has no cash value. New 
 
 ## Owner UI rule
 
-Keep the current UI. That means the left sidebar, the card styles, the type (Fraunces and Outfit), and the three low-saturation themes: Atelier, Stone, and Charcoal. Do not redesign the layout. Add or reorganize a screen only when the existing one is missing something or is hard to use. If a change is not needed, do not make it.
+Keep the current UI. That means the left sidebar, the card styles, the type (Fraunces for display, Inter for the sans), and the three low-saturation themes: Atelier, Stone, and Charcoal. Do not redesign the layout. Add or reorganize a screen only when the existing one is missing something or is hard to use. If a change is not needed, do not make it.
 
 ## Read first
 

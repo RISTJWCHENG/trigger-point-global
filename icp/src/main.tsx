@@ -20,7 +20,7 @@ import { go, usePathname, useRevision, useSearchParams } from "../shims/navigati
 import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
 import "@/app/globals.css";
 
-document.documentElement.style.setProperty("--font-outfit", "Outfit");
+document.documentElement.style.setProperty("--font-inter", "Inter");
 document.documentElement.style.setProperty("--font-fraunces", "Fraunces");
 
 function num(value: unknown) {
