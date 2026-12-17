@@ -16,7 +16,7 @@ export type AnswerView = {
 export type MarketCard = {
   slug: string;
   question: string;
-  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC";
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" | "INDEPENDENT" | "SCALAR";
   topic: string;
   probability: number;
   volume: number;
@@ -29,6 +29,7 @@ export type MarketCard = {
   answers: AnswerView[];
   change24h: number | null;
   spark: number[];
+  scalar: { low: number; high: number; estimate: number; unit: string; label: string } | null;
 };
 
 export type HoldingView = {

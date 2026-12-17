@@ -55,6 +55,9 @@ function toCard(row: Record<string, unknown>, shard = ids.market): Card {
     answers: [],
     change24h: null,
     spark: [],
+    scalar: text(row.kind).toUpperCase() === "SCALAR"
+      ? { low: Number(row.yes ?? 0), high: Number(row.no ?? 1), estimate: Number(row.probability ?? 0), unit: "%", label: "Value" }
+      : null,
     ...(shard ? {} : {}),
   };
 }

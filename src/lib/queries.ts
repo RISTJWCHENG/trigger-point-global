@@ -37,16 +37,17 @@ type MarketRecord = {
   resolvedAt: Date | null;
   resolution: string | null;
   resolutionProb: number | null;
+  resolutionNote?: string;
+  poolYes?: number;
+  poolNo?: number;
   creator: Creator;
   answers: { id: string; text: string; probability: number; pool: number; sortIndex: number }[];
   points?: { createdAt: Date; probability: number; snapshot: string }[];
   pollVotes?: { userId: string; answerId: string }[];
 };
 
-function asType(type: string): "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" {
-  if (type === "MULTIPLE") return "MULTIPLE";
-  if (type === "POLL") return "POLL";
-  if (type === "NUMERIC") return "NUMERIC";
+function asType(type: string): "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" | "INDEPENDENT" | "SCALAR" {
+  if (type === "MULTIPLE" || type === "POLL" || type === "NUMERIC" || type === "INDEPENDENT" || type === "SCALAR") return type;
   return "BINARY";
 }
 
@@ -83,6 +84,19 @@ function toCard(market: MarketRecord): MarketCard {
       };
     }),
     ...seriesForCard(market),
+    scalar: scalarOf(market),
+  };
+}
+
+function scalarOf(market: MarketRecord): MarketCard["scalar"] {
+  if (market.type !== "SCALAR") return null;
+  const [label, unit] = (market.resolutionNote || "Value|").split("|");
+  return {
+    low: market.poolYes ?? 0,
+    high: market.poolNo ?? 1,
+    estimate: market.probability,
+    unit: unit || "",
+    label: label || "Value",
   };
 }
 
@@ -101,8 +115,13 @@ function seriesForCard(market: MarketRecord): { change24h: number | null; spark:
   const latest = points[points.length - 1];
   const prior = [...points].reverse().find((point) => latest.createdAt.getTime() - point.createdAt.getTime() >= 86_400_000);
   const priorValue = prior ? readPoint(prior) : null;
-  const step = Math.max(1, Math.ceil(values.length / 18));
-  const spark = values.filter((_, index) => index % step === 0 || index === values.length - 1);
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const recent = points.filter((point) => point.createdAt.getTime() >= weekAgo);
+  const anchor = [...points].reverse().find((point) => point.createdAt.getTime() < weekAgo);
+  const windowPoints = anchor ? [anchor, ...recent] : recent;
+  const windowValues = windowPoints.map(readPoint);
+  const step = Math.max(1, Math.ceil(windowValues.length / 18));
+  const spark = windowValues.filter((_, index) => index % step === 0 || index === windowValues.length - 1);
   return {
     change24h: priorValue === null ? null : values[values.length - 1] - priorValue,
     spark,
