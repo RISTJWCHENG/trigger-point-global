@@ -101,7 +101,7 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 30
 
-Cards for all four modes share one header and footer. Binary shows Current probability and a 7-day sparkline. Categorical and independent markets show the top three coloured bars. A scalar market shows the implied estimate and the settlement range. A money bucket still reads “$100,000 – $149,999”.
+Cards for all four modes share one header and footer. Binary shows Current probability and a 7-day sparkline. Categorical and independent markets show the top three coloured bars. A scalar market shows the implied estimate and the settlement range. A money bucket still reads “$100,000 – $149,999”. The market page names Independent and Scalar, and a scalar headline shows the estimate with its unit.
 
 ## Round 29
 
