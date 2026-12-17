@@ -75,12 +75,8 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
       <div className="min-h-screen">
         <div className="mx-auto flex min-h-screen w-full max-w-[1360px] flex-col lg:flex-row">
         <aside className="sticky top-0 z-30 hidden h-screen w-[248px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas lg:flex">
-          <Link href="/?fy=0" className="flex shrink-0 items-center gap-2.5 px-5 pb-2 pt-5">
-            <Logo />
-            <span>
-              <span className="block font-display text-[18px] leading-none tracking-tight text-ink">TriggerPoint</span>
-              <span className="brand-kicker mt-1 block text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Global</span>
-            </span>
+          <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex shrink-0 items-center px-4 pb-2 pt-5">
+            <BrandLockup />
           </Link>
           <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
             {links.map((link) => (
@@ -157,9 +153,8 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
         <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center justify-between gap-2">
-          <Link href="/?fy=0" className="flex items-center gap-2">
-            <Logo />
-            <span className="font-display text-[17px] leading-none tracking-tight">TriggerPoint</span>
+          <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex min-w-0 items-center">
+            <BrandLockup />
           </Link>
           <div className="flex items-center gap-2">
             {user ? (
@@ -225,11 +220,23 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
   );
 }
 
-function Logo() {
+function BrandLockup() {
   return (
-    // The mark is a static SVG shared with the asset canister. next/image is not available there.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src="/brand/triggerpoint-logo-mark.svg" width={40} height={40} alt="" className="h-10 w-10 shrink-0" />
+    <span className="flex min-w-0 items-center gap-2">
+      <svg viewBox="0 0 36 40" className="brand-mark h-7 w-[1.6rem] shrink-0" aria-hidden="true">
+        <circle className="brand-dot" cx="4.2" cy="20" r="2.5" />
+        <circle className="brand-dot brand-up" cx="12.6" cy="16.1" r="2.5" />
+        <circle className="brand-dot brand-up" cx="21" cy="12.2" r="2.5" />
+        <circle className="brand-dot brand-up" cx="29.4" cy="8.3" r="2.5" />
+        <circle className="brand-dot brand-down" cx="12.6" cy="23.9" r="2.5" />
+        <circle className="brand-dot brand-down" cx="21" cy="27.8" r="2.5" />
+        <circle className="brand-dot brand-down" cx="29.4" cy="31.7" r="2.5" />
+      </svg>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-none">
+        <span className="font-sans text-[15px] font-medium tracking-tight text-ink">TriggerPoint</span>
+        <span className="font-sans text-[9px] font-medium uppercase tracking-[0.2em] text-ink">GLOBAL</span>
+      </span>
+    </span>
   );
 }
 

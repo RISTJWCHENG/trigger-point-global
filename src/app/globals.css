@@ -533,3 +533,59 @@ input[type="range"] {
   background: var(--action);
   border: 2px solid var(--card);
 }
+
+.brand-mark {
+  overflow: visible;
+}
+
+.brand-dot {
+  fill: var(--muted);
+}
+
+.brand-up,
+.brand-down {
+  animation-duration: 4.8s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.brand-up {
+  animation-name: brand-up;
+}
+
+.brand-down {
+  animation-name: brand-down;
+}
+
+.brand-up:nth-child(2) { animation-delay: 0s; }
+.brand-up:nth-child(3) { animation-delay: 0.25s; }
+.brand-up:nth-child(4) { animation-delay: 0.5s; }
+.brand-down:nth-child(5) { animation-delay: 0.8s; }
+.brand-down:nth-child(6) { animation-delay: 1.05s; }
+.brand-down:nth-child(7) { animation-delay: 1.3s; }
+
+@keyframes brand-up {
+  0%, 6% { fill: var(--muted); }
+  12%, 48% { fill: var(--yes); }
+  62%, 100% { fill: var(--muted); }
+}
+
+@keyframes brand-down {
+  0%, 6% { fill: var(--muted); }
+  12%, 48% { fill: var(--no); }
+  62%, 100% { fill: var(--muted); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-dot {
+    animation: none !important;
+  }
+
+  .brand-up {
+    fill: var(--yes);
+  }
+
+  .brand-down {
+    fill: var(--no);
+  }
+}
