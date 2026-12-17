@@ -81,7 +81,7 @@ The volume must stay mounted at `/app/prisma`. Without it, the next container st
 ## What’s included
 
 - Market feed with search, topics, sort, and binary / multiple-choice filters
-- Inline quick bets and a sticky trade ticket (a bottom sheet on small screens)
+- Feed cards with a Trade button, and a sticky trade ticket (a bottom sheet on small screens)
 - CPMM-1 binary pools and a fixed-product multiple-choice pool, including sells
 - Probability history with 1D / 1W / 1M / ALL
 - Comments with replies, an activity log, holders, and resolution criteria

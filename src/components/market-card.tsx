@@ -1,206 +1,127 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { Avatar } from "./avatar";
-import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { topicCopyKey } from "@/lib/i18n";
-import { postJson } from "@/lib/client";
 import { useI18n } from "./lang";
-import { cn, formatCents, formatClose, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
+import { cn, formatPercent, formatTp, resolutionLabel } from "@/lib/format";
 import type { MarketCard as Card } from "@/lib/types";
 
-export function MarketCard({ market, signedIn }: { market: Card; signedIn: boolean }) {
-  const { t, lang } = useI18n();
+type Row = { id: string; text: string; probability: number };
+
+const VISIBLE_ROWS = 4;
+
+export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
+  const { t } = useI18n();
   const topic = TOPICS.find((item) => item.label === market.topic || item.id === market.topic.toLowerCase());
   const topicId = topic?.id ?? "all";
   const topicName = topic ? t(topicCopyKey(topic.id)) : market.topic;
-  const leader = [...market.answers].sort((a, b) => b.probability - a.probability)[0];
-  const headline = market.type !== "BINARY" && leader ? leader.probability : market.probability;
-  const headlineLabel = market.type !== "BINARY" && leader ? leader.text : t("chance");
+  const rows = outcomeRows(market, t("yes"), t("no"));
+  const leader = rows.reduce((best, row) => (row.probability > best.probability ? row : best), rows[0]);
+  const headline = market.type === "BINARY" ? market.probability : leader.probability;
+  const shown = rows.slice(0, VISIBLE_ROWS);
+  const hidden = rows.length - shown.length;
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
 
   return (
-    <article className="surface p-4 transition hover:border-secondary" data-testid="market-card" data-slug={market.slug}>
-      <div className="flex gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-xs text-secondary">
-            <Avatar name={market.creator.name} color={market.creator.avatarColor} size={22} />
-            <Link href={`/profile/${market.creator.username}`} className="font-medium text-ink hover:underline">
-              {market.creator.name}
-            </Link>
-            <span className="text-muted">·</span>
-            <Link href={`/?topic=${topicId}&fy=0`} className="hover:text-ink">
-              {topicName}
-            </Link>
-          </div>
-          <Link href={`/market/${market.slug}`} className="mt-1.5 block text-[15.5px] font-medium leading-snug text-ink">
-            {market.question}
-          </Link>
-          {market.type !== "BINARY" ? (
-            <div className="mt-3 space-y-1.5">
-              {market.answers
-                .slice()
-                .sort((a, b) => (market.type === "NUMERIC" ? 0 : b.probability - a.probability))
-                .slice(0, market.type === "NUMERIC" ? 4 : 3)
-                .map((answer) => (
-                  <div key={answer.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-xs">
-                    <div className="min-w-0">
-                      <div className="truncate text-secondary">{answer.text}</div>
-                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-pill">
-                        <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(2, answer.probability * 100)}%` }} />
-                      </div>
-                    </div>
-                    <span className="num text-ink">{formatPercent(answer.probability)}</span>
-                  </div>
-                ))}
-            </div>
-          ) : (
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-pill">
-              <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(1.5, market.probability * 100)}%` }} />
-            </div>
-          )}
-          <div className="mt-3">
-            {resolved ? (
-              <span className="inline-flex rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-ink">{resolved}</span>
-            ) : market.type === "BINARY" ? (
-              <QuickBet market={market} signedIn={signedIn} />
-            ) : market.type === "POLL" ? (
-              <Link href={`/market/${market.slug}`} className="btn-primary h-8 px-3 text-[13px]">
-                Vote
-              </Link>
-            ) : (
-              <Link href={`/market/${market.slug}`} className="btn-primary h-8 px-3 text-[13px]">
-                {t("trade")}
-              </Link>
-            )}
-          </div>
-          <p className="mt-2.5 text-xs text-secondary">
-            <span className="num">{formatTp(market.volume, "compact")} {t("tpVol")}</span>
-            <span className="text-muted"> · </span>
-            <span className="num">{market.traders} {market.traders === 1 ? t("trader") : t("traders")}</span>
-            <span className="text-muted"> · </span>
-            {formatClose(market.closeAt, new Date(), { closes: t("closes"), closed: t("closed"), locale: lang })}
-          </p>
-        </div>
-        <Link href={`/market/${market.slug}`} className="flex shrink-0 flex-col items-end pt-5 text-right">
-          <div className="figure num text-[28px] font-medium leading-none tracking-tight">{formatPercent(headline)}</div>
-          <ChangePill change={market.change24h} />
-          <Sparkline values={market.spark} />
-          <div className="mt-1 max-w-[88px] truncate text-[11px] uppercase tracking-wide text-muted">{headlineLabel}</div>
+    <article className="surface rounded-[20px] p-5" data-testid="market-card" data-slug={market.slug}>
+      <div className="flex min-w-0 items-center gap-2 text-[13px]">
+        <Avatar name={market.creator.name} color={market.creator.avatarColor} size={26} />
+        <Link href={`/profile/${market.creator.username}`} className="truncate font-semibold text-ink hover:underline">
+          {market.creator.name}
         </Link>
+        <span className="text-muted">·</span>
+        <Link href={`/?topic=${topicId}&fy=0`} className="truncate text-muted hover:text-ink">
+          {topicName}
+        </Link>
+      </div>
+
+      <Link href={`/market/${market.slug}`} className="mt-2.5 block line-clamp-3 text-[17px] font-semibold leading-snug text-ink">
+        {market.question}
+      </Link>
+
+      <div className="mt-4 flex items-end justify-between gap-4">
+        <div>
+          <div className="figure num text-[32px] font-semibold leading-none tracking-tight text-action">{formatPercent(headline)}</div>
+          <div className="mt-1 text-xs text-muted">{t("marketProbability")}</div>
+        </div>
+        <div className="min-w-0 max-w-[58%] text-right">
+          <div className="truncate text-sm font-semibold text-ink">{leader.text}</div>
+          <div className="mt-1 text-xs text-muted">{t("leadingOutcome")}</div>
+        </div>
+      </div>
+
+      <div className="mt-4 flex h-1.5 gap-1" aria-hidden>
+        {rows.map((row) => (
+          <div
+            key={row.id}
+            className={cn("h-full min-w-[3px] rounded-full", row.id === leader.id ? "bg-action" : "bg-pill")}
+            style={{ flex: `${Math.max(row.probability, 0.015)} 1 0` }}
+          />
+        ))}
+      </div>
+
+      <div className="mt-2 divide-y divide-line">
+        {shown.map((row) => {
+          const lead = row.id === leader.id;
+          return (
+            <div key={row.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className={cn("min-w-0 truncate", lead ? "font-semibold text-action" : "text-ink")}>{row.text}</span>
+              <span className={cn("num shrink-0", lead ? "font-semibold text-action" : "font-semibold text-ink")}>{formatPercent(row.probability)}</span>
+            </div>
+          );
+        })}
+        {hidden > 0 && (
+          <Link href={`/market/${market.slug}`} className="block py-2 text-sm text-secondary hover:text-ink">
+            +{hidden} {t("moreOutcomes")}
+          </Link>
+        )}
+      </div>
+
+      <div className="mt-1 flex items-center justify-between gap-3 border-t border-line pt-3">
+        <div className="min-w-0">
+          <p className="text-sm text-ink">
+            <span className="num font-semibold">{cardVolume(market.volume)}</span> {t("tpVol")}
+            <span className="text-muted"> · </span>
+            <span className="num font-semibold">{market.traders}</span> {market.traders === 1 ? t("trader") : t("traders")}
+          </p>
+          <p className="mt-0.5 text-xs text-muted">{closeLine(market.closeAt, t("closes"), t("closed"))}</p>
+        </div>
+        {resolved ? (
+          <Link href={`/market/${market.slug}`} className="shrink-0 rounded-xl bg-pill px-3 py-2 text-xs font-medium text-ink">
+            {resolved}
+          </Link>
+        ) : (
+          <Link href={`/market/${market.slug}`} className="btn-primary h-9 shrink-0 rounded-xl px-3.5 text-sm">
+            {market.type === "POLL" ? t("vote") : t("trade")} <span aria-hidden>↗</span>
+          </Link>
+        )}
       </div>
     </article>
   );
 }
 
-function ChangePill({ change }: { change: number | null }) {
-  if (change === null || Math.abs(change) < 0.005) return null;
-  const up = change > 0;
-  return (
-    <span className={cn("num mt-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium", up ? "bg-yesTint text-yes" : "bg-noTint text-no")}>
-      {up ? "+" : ""}
-      {Math.round(change * 100)}%
-    </span>
-  );
-}
-
-function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = Math.max(0.02, max - min);
-  const width = 72;
-  const height = 22;
-  const d = values
-    .map((value, index) => {
-      const x = (index / (values.length - 1)) * width;
-      const y = height - ((value - min) / span) * (height - 2) - 1;
-      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-  const up = values[values.length - 1] >= values[0];
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="mt-1" aria-hidden>
-      <path d={d} fill="none" stroke={up ? "var(--yes)" : "var(--no)"} strokeWidth="1.4" />
-    </svg>
-  );
-}
-
-function QuickBet({ market, signedIn }: { market: Card; signedIn: boolean }) {
-  const { t } = useI18n();
-  const router = useRouter();
-  const toast = useToast();
-  const [open, setOpen] = useState<"YES" | "NO" | null>(null);
-  const [amount, setAmount] = useState("10");
-  const [pending, setPending] = useState(false);
-
-  async function submit() {
-    if (!signedIn) {
-      router.push(`/signin?next=/market/${market.slug}`);
-      return;
-    }
-    const stake = Number(amount);
-    if (!open || !(stake >= 1)) return;
-    setPending(true);
-    try {
-      const result = await postJson<{ shares: number; probAfter: number; outcome: string }>(`/api/markets/${market.slug}/bet`, {
-        amount: stake,
-        outcome: open,
-      });
-      toast(`Bought ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter)}`);
-      setOpen(null);
-      router.refresh();
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Bet failed");
-    } finally {
-      setPending(false);
-    }
+function outcomeRows(market: Card, yes: string, no: string): Row[] {
+  if (market.type === "BINARY" || market.answers.length === 0) {
+    return [
+      { id: "YES", text: yes, probability: market.probability },
+      { id: "NO", text: no, probability: Math.max(0, 1 - market.probability) },
+    ];
   }
+  return market.answers.map((answer) => ({ id: answer.id, text: answer.text, probability: answer.probability }));
+}
 
-  return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          data-testid={`quick-yes-${market.slug}`}
-          className={cn("btn-yes h-8 px-3 text-[13px]", open === "YES" && "ring-1 ring-yes")}
-          onClick={() => setOpen(open === "YES" ? null : "YES")}
-        >
-          {t("yesWord")} {formatCents(market.probability)}
-        </button>
-        <button
-          type="button"
-          data-testid={`quick-no-${market.slug}`}
-          className={cn("btn-no h-8 px-3 text-[13px]", open === "NO" && "ring-1 ring-no")}
-          onClick={() => setOpen(open === "NO" ? null : "NO")}
-        >
-          {t("noWord")} {formatCents(1 - market.probability)}
-        </button>
-      </div>
-      {open && (
-        <form
-          className="mt-2 flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <input
-            aria-label="Stake"
-            data-testid={`quick-amount-${market.slug}`}
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            inputMode="decimal"
-            className="field h-8 w-24 num"
-          />
-          <button type="submit" disabled={pending} data-testid={`quick-confirm-${market.slug}`} className="btn-primary h-8 px-3 text-[13px]">
-            {pending ? "Betting" : signedIn ? `Bet ${open}` : "Sign in"}
-          </button>
-        </form>
-      )}
-    </div>
-  );
+function cardVolume(value: number) {
+  if (!Number.isFinite(value)) return "—";
+  const n = Math.abs(value) < 0.005 ? 0 : value;
+  if (n >= 10_000) return formatTp(n, "compact");
+  return Math.round(n).toLocaleString("en-US");
+}
+
+function closeLine(iso: string, closes: string, closed: string) {
+  const date = new Date(iso);
+  const label = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
+  const word = date.getTime() < Date.now() ? closed : closes;
+  return `${word} ${label} · UTC`;
 }
