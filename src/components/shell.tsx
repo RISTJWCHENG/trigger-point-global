@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
-import { Avatar } from "./avatar";
+import { createContext, useContext, useState } from "react";
 import { CommandPalette } from "./command-palette";
 import { KeyboardLayer } from "./keys";
+import { MoreMenu } from "./more-menu";
 import { WelcomeSheet } from "./welcome";
 import { LangProvider, useI18n } from "./lang";
-import { saveAccountPref } from "@/lib/client";
 import { cn, formatTp } from "@/lib/format";
+
+export { ThemeSwitch } from "./theme-switch";
 
 export type ShellUser = {
   id: string;
@@ -75,9 +76,11 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
       <div className="min-h-screen">
         <div className="mx-auto flex min-h-screen w-full max-w-[1360px] flex-col lg:flex-row">
         <aside className="sticky top-0 z-30 hidden h-screen w-[248px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas lg:flex">
-          <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex shrink-0 items-center px-4 pb-2 pt-5">
-            <BrandLockup />
-          </Link>
+          <div className="shrink-0 px-3 pb-1 pt-5">
+            <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex items-center px-2.5">
+              <BrandLockup />
+            </Link>
+          </div>
           <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
             {links.map((link) => (
               <Link
@@ -101,60 +104,15 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
             <Link href="/create" className="btn-primary mt-3 w-full" data-testid="nav-create">
               {t("create")}
             </Link>
+            <MoreMenu user={user} onSignOut={signOut} variant="row" />
           </nav>
-          <div className="shrink-0 border-t border-line p-3">
-            {user ? (
-              <div className="rounded-xl bg-pill p-3">
-                <Link href={`/profile/${user.username}`} className="flex items-center gap-2.5">
-                  <Avatar name={user.name} color={user.avatarColor} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-ink">{user.name}</span>
-                    <span className="block truncate text-xs text-secondary">@{user.username}</span>
-                  </span>
-                </Link>
-                <div className="mt-3 flex items-end justify-between">
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wide text-muted">{t("balance")}</div>
-                    <div className="num text-lg font-medium leading-tight text-ink" data-testid="user-balance">
-                      {formatTp(user.balance)}
-                      <span className="ml-1 text-xs font-normal text-secondary">TP</span>
-                    </div>
-                  </div>
-                  <span className="flex items-center gap-2">
-                    <Link href="/settings" className="text-xs text-secondary hover:text-ink">
-                      Settings
-                    </Link>
-                    <button type="button" onClick={signOut} className="text-xs text-secondary hover:text-ink">
-                      {t("signOut")}
-                    </button>
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <Link href="/signin" className="btn-primary w-full" data-testid="nav-signin">
-                  {t("signIn")}
-                </Link>
-                <Link href="/signup" className="btn w-full border border-line bg-card text-ink hover:bg-pill">
-                  {t("account")}
-                </Link>
-              </div>
-            )}
-            <p className="mt-3 px-1 pb-1 text-[11px] leading-relaxed text-secondary">
-              {t("play")}
-            </p>
-            <Link href="/developers" className="mt-1 block px-1 text-[11px] text-muted hover:text-ink">
-              {t("apiReference")}
-            </Link>
-            <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
-          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center justify-between gap-2">
           <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex min-w-0 items-center">
-            <BrandLockup />
+            <BrandLockup size="phone" />
           </Link>
           <div className="flex items-center gap-2">
             {user ? (
@@ -168,15 +126,13 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
                 </Link>
               </>
             ) : (
-              <>
-                <Link href="/signin" className="btn-primary h-8 px-3 text-xs">
-                  {t("signIn")}
-                </Link>
-              </>
+              <Link href="/signin" className="btn-primary h-8 px-3 text-xs">
+                {t("signIn")}
+              </Link>
             )}
+            <MoreMenu user={user} onSignOut={signOut} variant="icon" />
           </div>
           </div>
-          <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
         </header>
 
         <main className="min-w-0 flex-1 pb-20 lg:pb-10">{children}</main>
@@ -220,21 +176,23 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
   );
 }
 
-function BrandLockup() {
+function BrandLockup({ size = "desk" }: { size?: "desk" | "phone" }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <svg viewBox="0 0 36 40" className="brand-mark h-7 w-[1.6rem] shrink-0" aria-hidden="true">
-        <circle className="brand-dot" cx="4.2" cy="20" r="2.5" />
-        <circle className="brand-dot brand-up" cx="12.6" cy="16.1" r="2.5" />
-        <circle className="brand-dot brand-up" cx="21" cy="12.2" r="2.5" />
-        <circle className="brand-dot brand-up" cx="29.4" cy="8.3" r="2.5" />
-        <circle className="brand-dot brand-down" cx="12.6" cy="23.9" r="2.5" />
-        <circle className="brand-dot brand-down" cx="21" cy="27.8" r="2.5" />
-        <circle className="brand-dot brand-down" cx="29.4" cy="31.7" r="2.5" />
+    <span className={cn("flex min-w-0 items-center", size === "phone" ? "gap-1.5" : "gap-2")}>
+      <svg viewBox="0 0 23 22" className={cn("shrink-0", size === "phone" ? "h-[18px] w-[19px]" : "h-[22px] w-[23px]")} aria-hidden="true">
+        <g fill="#76B033">
+          <circle cx="3.5" cy="11.5" r="2.5" />
+          <circle cx="12" cy="7.5" r="2" />
+          <circle cx="12" cy="15" r="2" />
+          <circle cx="20" cy="4" r="2" />
+          <circle cx="20" cy="19" r="2" />
+        </g>
       </svg>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 leading-none">
-        <span className="font-sans text-[15px] font-medium tracking-tight text-ink">TriggerPoint</span>
-        <span className="font-sans text-[9px] font-medium uppercase tracking-[0.2em] text-ink">GLOBAL</span>
+      <span className={cn("flex min-w-0 items-baseline whitespace-nowrap font-normal leading-none", size === "phone" ? "text-[13px]" : "text-[15px]")}>
+        <span style={{ color: "#9DBC22" }}>TriggerPoint</span>
+        <span className="ml-[0.4em] text-[0.45em] uppercase tracking-normal" style={{ color: "#748D5B" }}>
+          GLOBAL
+        </span>
       </span>
     </span>
   );
@@ -293,52 +251,3 @@ function PlusIcon() {
   );
 }
 
-const THEMES = [
-  { id: "atelier", label: "Atelier" },
-  { id: "stone", label: "Stone" },
-  { id: "charcoal", label: "Charcoal" },
-] as const;
-
-type ThemeId = (typeof THEMES)[number]["id"];
-
-function applyTheme(id: ThemeId) {
-  document.documentElement.dataset.theme = id;
-  localStorage.setItem("tpg-theme", id);
-}
-
-export function ThemeSwitch({ accountTheme, signedIn = false }: { accountTheme?: string; signedIn?: boolean }) {
-  const [theme, setTheme] = useState<ThemeId>("atelier");
-  useEffect(() => {
-    const fromAccount = accountTheme === "stone" || accountTheme === "charcoal" || accountTheme === "atelier" ? accountTheme : null;
-    const current = fromAccount ?? document.documentElement.dataset.theme;
-    if (current === "stone" || current === "charcoal" || current === "atelier") {
-      if (fromAccount) applyTheme(fromAccount);
-      setTheme(current);
-    }
-  }, [accountTheme]);
-
-  return (
-    <div role="radiogroup" aria-label="Theme" data-testid="theme-switcher" className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-pill p-0.5">
-      {THEMES.map((item) => {
-        const on = theme === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            data-testid={`theme-${item.id}`}
-            onClick={() => {
-              applyTheme(item.id);
-              setTheme(item.id);
-              if (signedIn) saveAccountPref({ theme: item.id });
-            }}
-            className={cn("rounded-md px-1 py-1 text-[11px] font-medium", on ? "bg-card text-ink shadow-card" : "text-secondary hover:text-ink")}
-          >
-            {item.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}

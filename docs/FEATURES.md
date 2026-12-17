@@ -38,7 +38,7 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 
 `src/components/notifications-view.tsx` groups by type and marks all read through `/api/notifications/read` (`markNotificationsRead`). Preferences are on `/settings` (`updateSettings`). `wantsNotification` in `src/lib/errors.ts` decides whether `pushNote` writes the row. Test: `errors.test.ts`.
 
-Settings also edits display name, bio, and avatar color, and exposes the same theme control as the sidebar. The theme is saved on the user (`updateSettings`). The site is English only. A saved 中文 preference is cleared. The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
+Settings also edits display name, bio, and avatar color, and exposes the same theme control as the More menu (`more-menu.tsx`). The sidebar is the logo, the five nav rows, Create market, and More. More holds sign-in or the account, the theme segment, the API reference, and the play-money note. The theme is saved on the user (`updateSettings`). The site is English only. A saved 中文 preference is cleared. The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
 
 The command bar keeps recent searches in `localStorage` and, when someone is signed in, on `RecentSearch` (`rememberSearch`, `listRecentSearches`).
 

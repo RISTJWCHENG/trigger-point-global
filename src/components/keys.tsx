@@ -17,6 +17,7 @@ export function KeyboardLayer() {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (target?.closest("[data-testid=more-menu]")) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "?") {
         event.preventDefault();

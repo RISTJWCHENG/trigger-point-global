@@ -54,6 +54,11 @@ for (const theme of themes) {
     }, icp);
     const page = await context.newPage();
     await page.goto(`${base}/?fy=0`, { waitUntil: icp ? "load" : "networkidle" });
+    await page.evaluate(() => {
+      const more = [...document.querySelectorAll('[data-testid="nav-more"]')].find((node) => node.getClientRects().length > 0);
+      if (more instanceof HTMLElement) more.click();
+    });
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="more-menu"]')].some((node) => node.getClientRects().length > 0));
     if (!icp) {
       await Promise.all([
         page.waitForResponse((response) => response.url().includes("/api/settings") && response.request().method() === "POST"),

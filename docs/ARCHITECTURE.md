@@ -14,7 +14,7 @@ TriggerPointGlobal is a Next.js 15 App Router app. The server renders pages, the
 
 `src/app` holds routes. Each folder is a page or a route handler. `src/app/api` is the JSON API, including the public `/api/v0` reads. `error.tsx`, `not-found.tsx`, and `loading.tsx` are the shared empty, error, and loading states.
 
-`src/components` holds client and server UI. `shell.tsx` is the sidebar, the mobile bar, toasts, and the theme switch. Market, feed, portfolio, create, and settings screens live next to it.
+`src/components` holds client and server UI. `shell.tsx` is the sidebar, the mobile bar, and toasts. `more-menu.tsx` is the More popover. `theme-switch.tsx` is the theme control inside that menu and on Settings. Market, feed, portfolio, create, and settings screens live next to them.
 
 `src/lib` holds the domain. `db.ts` is the only Prisma client. `queries.ts` reads. `market-service.ts` writes. `auth.ts` owns the session cookie. `cpmm.ts`, `ledger.ts`, `limits.ts`, `liquidity.ts`, `polls.ts`, and `lifecycle.ts` are pure. `seed.ts` fills an empty database. `i18n.ts` is the English copy. `scripts/check-integrity.ts` reads through that same client.
 
@@ -39,11 +39,11 @@ There are no third-party accounts. `signSession` builds an HMAC token (`tpg_sess
 
 ## Theming
 
-`src/app/layout.tsx` runs a small script before paint. It reads `localStorage["tpg-theme"]` and sets `document.documentElement.dataset.theme` to `atelier`, `stone`, or `charcoal`. `src/app/globals.css` maps each theme to the same token names (`--canvas`, `--ink`, `--action`, and the rest). `ThemeSwitch` in `shell.tsx` writes the same key. When someone is signed in, the switch also `POST`s `/api/settings`, and the next visit applies `User.theme` over the browser value. Atelier uses a dark trade panel (`.feature`) and an olive primary button. Do not add a fourth theme without a matching block in that file.
+`src/app/layout.tsx` runs a small script before paint. It reads `localStorage["tpg-theme"]` and sets `document.documentElement.dataset.theme` to `atelier`, `stone`, or `charcoal`. `src/app/globals.css` maps each theme to the same token names (`--canvas`, `--ink`, `--action`, and the rest). `ThemeSwitch` in `src/components/theme-switch.tsx` writes the same key. The sidebar and the phone header open it from More. When someone is signed in, the switch also `POST`s `/api/settings`, and the next visit applies `User.theme` over the browser value. Atelier uses a dark trade panel (`.feature`) and an olive primary button. Do not add a fourth theme without a matching block in that file.
 
 ## Language
 
-The layout script removes `localStorage["tpg-lang"]` and sets the document language to English. `LangProvider` in `src/components/lang.tsx` exposes `t(key)` from `src/lib/i18n.ts` and always returns the English copy. A saved `zh` value on the account is written back as `en`. Theme still follows `User.theme`: a capture script has to click the theme control, or set the account, and then wait for `documentElement.dataset.theme`. Writing only `localStorage` is overwritten on the next paint. Topic names go through `topicCopyKey`. The database still stores the English topic label (`Culture`), because feeds filter on that string.
+The layout script removes `localStorage["tpg-lang"]` and sets the document language to English. `LangProvider` in `src/components/lang.tsx` exposes `t(key)` from `src/lib/i18n.ts` and always returns the English copy. A saved `zh` value on the account is written back as `en`. Theme still follows `User.theme`: a capture script has to open More, click the theme control, and then wait for `documentElement.dataset.theme`. Writing only `localStorage` is overwritten on the next paint. Topic names go through `topicCopyKey`. The database still stores the English topic label (`Culture`), because feeds filter on that string.
 
 ## How the pieces connect
 

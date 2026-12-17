@@ -534,58 +534,40 @@ input[type="range"] {
   border: 2px solid var(--card);
 }
 
-.brand-mark {
-  overflow: visible;
+.theme-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--pill);
 }
 
-.brand-dot {
-  fill: var(--muted);
+.theme-seg button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 7px;
+  padding: 5px 2px;
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
 }
 
-.brand-up,
-.brand-down {
-  animation-duration: 4.8s;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
+.theme-seg button:hover {
+  color: var(--ink);
 }
 
-.brand-up {
-  animation-name: brand-up;
+.theme-seg button[aria-checked="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(28, 30, 33, 0.16);
 }
 
-.brand-down {
-  animation-name: brand-down;
-}
-
-.brand-up:nth-child(2) { animation-delay: 0s; }
-.brand-up:nth-child(3) { animation-delay: 0.25s; }
-.brand-up:nth-child(4) { animation-delay: 0.5s; }
-.brand-down:nth-child(5) { animation-delay: 0.8s; }
-.brand-down:nth-child(6) { animation-delay: 1.05s; }
-.brand-down:nth-child(7) { animation-delay: 1.3s; }
-
-@keyframes brand-up {
-  0%, 6% { fill: var(--muted); }
-  12%, 48% { fill: var(--yes); }
-  62%, 100% { fill: var(--muted); }
-}
-
-@keyframes brand-down {
-  0%, 6% { fill: var(--muted); }
-  12%, 48% { fill: var(--no); }
-  62%, 100% { fill: var(--muted); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .brand-dot {
-    animation: none !important;
-  }
-
-  .brand-up {
-    fill: var(--yes);
-  }
-
-  .brand-down {
-    fill: var(--no);
-  }
+[data-theme="charcoal"] .theme-seg button[aria-checked="true"] {
+  background: #343a40;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }

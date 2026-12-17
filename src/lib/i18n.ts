@@ -13,6 +13,8 @@ export const copy = {
     signInII: "Sign in with Internet Identity",
     iiLead: "Internet Identity is the account. The demo identity exists only on a local replica.",
     signOut: "Sign out",
+    more: "More",
+    settings: "Settings",
     account: "Create account",
     balance: "Balance",
     play: "Play-money markets. TP has no cash value.",

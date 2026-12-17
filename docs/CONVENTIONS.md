@@ -20,7 +20,7 @@ To reseed, stop the app, delete `prisma/dev.db`, and run `npm run seed`.
 
 ## Add a page
 
-Create `src/app/<path>/page.tsx` as a server component. Read with `getCurrentUser` and a function in `queries.ts`. Redirect to `/signin?next=` when the page is private. Reuse `surface`, `field`, and `btn-primary`. Add a link from the sidebar only when the page is part of daily navigation. Settings and moderation stay linked from the user card, the palette, or the page that needs them.
+Create `src/app/<path>/page.tsx` as a server component. Read with `getCurrentUser` and a function in `queries.ts`. Redirect to `/signin?next=` when the page is private. Reuse `surface`, `field`, and `btn-primary`. Add a link from the sidebar only when the page is part of daily navigation. Settings and moderation stay linked from the More menu, the palette, or the page that needs them.
 
 ## Add an API route
 
@@ -56,7 +56,7 @@ Signed-in theme goes through `updateSettings`, not a new route. Language is Engl
 
 ## Brand
 
-The sidebar and the phone header use `BrandLockup` in `src/components/shell.tsx`: a compact fork (one start dot, three rising, three falling) and the wordmark TriggerPoint with GLOBAL on the same baseline. The rising dots turn `--yes` in order, then the falling dots turn `--no`, then they fade back to `--muted` and pause. The cycle is 4.8 seconds, in CSS only. `prefers-reduced-motion` holds the colored dots still. The wordmark uses `--ink`. `public/brand/triggerpoint-wordmark.svg` is the static lockup, copied to `icp/public/brand/`. The favicon stays the black square: `public/favicon.svg`, `public/favicon-32.png`, `public/apple-touch-icon.png`, and `public/brand/triggerpoint-logo-mark.svg`.
+The sidebar and the phone header use `BrandLockup` in `src/components/shell.tsx`. The mark is five solid dots, `#76B033`, in a `0 0 23 22` viewBox: `(3.5,11.5)` r2.5, `(12,7.5)` r2, `(12,15)` r2, `(20,4)` r2, `(20,19)` r2. TriggerPoint is `#9DBC22` in the regular UI sans, and GLOBAL is `#748D5B` on the same baseline at about 45% of that size, with normal tracking. The phone header scales that line down. The colours do not change with the theme. There is no animation. `public/brand/triggerpoint-wordmark.svg` is the lockup. The square files are the same dots, centred: `public/brand/triggerpoint-logo-mark.svg` and `public/favicon.svg` use a dark neutral ground, `public/brand/triggerpoint-logo-mark-transparent.svg` does not, and `public/favicon-32.png` plus `public/apple-touch-icon.png` match the square. Copy those files to `icp/public`. Sign in, the theme switch, the API reference, and the play-money note live in the More menu (`src/components/more-menu.tsx`), not in the sidebar footer. The active theme segment is a light raised pill; the other two are plain text, with no borders.
 
 ## Canisters
 
