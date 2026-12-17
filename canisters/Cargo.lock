@@ -517,7 +517,6 @@ dependencies = [
  "ic-cdk-timers",
  "ic-stable-structures",
  "serde",
- "sha2",
  "tpg_engine",
 ]
 
@@ -690,6 +689,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
