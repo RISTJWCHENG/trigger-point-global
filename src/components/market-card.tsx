@@ -5,7 +5,7 @@ import { Avatar } from "./avatar";
 import { TOPICS } from "@/lib/constants";
 import { topicCopyKey } from "@/lib/i18n";
 import { useI18n } from "./lang";
-import { cn, formatCents, formatClose, formatPercent, formatTp, outcomeLabel, resolutionLabel } from "@/lib/format";
+import { cn, formatCents, formatClose, formatPercent, formatTp, outcomeLabel, resolutionLabel, showsOutcomeBadge } from "@/lib/format";
 import type { MarketCard as Card } from "@/lib/types";
 
 type Row = { id: string; text: string; probability: number };
@@ -183,7 +183,14 @@ function MultiBody({
           return (
             <div key={row.id}>
               <div className="flex items-center justify-between gap-3 text-sm">
-                <span className={cn("min-w-0", lead ? "font-semibold text-action" : "text-ink")}>{row.text}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  {showsOutcomeBadge(row.text) && (
+                    <span className={cn("inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-pill text-[11px] font-medium", lead ? "text-action" : "text-muted")} aria-hidden>
+                      {(row.text.match(/[A-Za-z]/)?.[0] ?? row.text.charAt(0)).toUpperCase()}
+                    </span>
+                  )}
+                  <span className={cn("min-w-0", lead ? "font-semibold text-action" : "text-ink")}>{row.text}</span>
+                </span>
                 <span className={cn("num shrink-0 font-semibold", lead ? "text-action" : "text-ink")}>{formatPercent(row.probability)}</span>
               </div>
               <div className={cn("mt-1.5 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--action)_12%,var(--pill))]", lead ? "h-2" : "h-1.5")}>
@@ -202,8 +209,8 @@ function MultiBody({
         )}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <p className="min-w-0 text-xs text-muted">
+      <div className="mt-3 flex items-center gap-3">
+        <p className="min-w-0 flex-1 whitespace-nowrap text-[11px] leading-none text-muted">
           <span className="num">{formatTp(market.volume)}</span> {tpVol}
           <span> · </span>
           <span className="num">{market.traders}</span> {market.traders === 1 ? trader : traders}
@@ -211,11 +218,11 @@ function MultiBody({
           {formatClose(market.closeAt, new Date(), { closes, closed })}
         </p>
         {resolved ? (
-          <Link href={`/market/${market.slug}`} className="shrink-0 rounded-xl bg-pill px-3 py-2 text-xs font-medium text-ink">
+          <Link href={`/market/${market.slug}`} className="ml-auto shrink-0 rounded-xl bg-pill px-3 py-2 text-xs font-medium text-ink">
             {resolved}
           </Link>
         ) : (
-          <Link href={`/market/${market.slug}`} className="btn-primary h-9 shrink-0 rounded-xl px-3.5 text-sm">
+          <Link href={`/market/${market.slug}`} className="btn-primary ml-auto h-9 shrink-0 rounded-xl px-3 text-[13px]">
             {market.type === "POLL" ? vote : trade} <span aria-hidden>↗</span>
           </Link>
         )}

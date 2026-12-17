@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClose, formatSignedTp, formatTp, normalizeMoney, outcomeLabel } from "./format";
+import { formatClose, formatSignedTp, formatTp, normalizeMoney, outcomeLabel, showsOutcomeBadge } from "./format";
 
 describe("P&L formatting", () => {
   it("turns dust and negative zero into a plain 0.00", () => {
@@ -22,6 +22,13 @@ describe("P&L formatting", () => {
     expect(outcomeLabel("$100,000 – $149,999")).toBe("$100,000 – $149,999");
     expect(outcomeLabel("Netflix")).toBe("Netflix");
     expect(outcomeLabel("Below 2")).toBe("Below 2");
+    expect(showsOutcomeBadge("NVIDIA")).toBe(true);
+    expect(showsOutcomeBadge("A24")).toBe(true);
+    expect(showsOutcomeBadge("100,000 to 149,999")).toBe(false);
+    expect(showsOutcomeBadge("$100,000 – $149,999")).toBe(false);
+    expect(showsOutcomeBadge("Under $50,000")).toBe(false);
+    expect(showsOutcomeBadge("2 – 2.5")).toBe(false);
+    expect(showsOutcomeBadge("3 or above")).toBe(false);
   });
 
   it("keeps real gains and losses signed", () => {

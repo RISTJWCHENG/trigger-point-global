@@ -39,6 +39,18 @@ export function outcomeLabel(text: string): string {
   return text;
 }
 
+/** Name outcomes get an initial badge. Numeric buckets and ranges do not. */
+export function showsOutcomeBadge(text: string): boolean {
+  const raw = text.trim();
+  if (!raw) return false;
+  if (/^(under|below|before|over|above)\b/i.test(raw)) return false;
+  if (/\bor (above|more|later)\b/i.test(raw)) return false;
+  if (raw.startsWith("$")) return false;
+  if (/^\d/.test(raw)) return false;
+  if (/\d/.test(raw) && /(?:to|–|-)/i.test(raw)) return false;
+  return true;
+}
+
 export function formatPercent(prob: number, digits = 0): string {
   if (!Number.isFinite(prob)) return "—";
   const pct = prob * 100;

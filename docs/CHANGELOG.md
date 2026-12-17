@@ -101,7 +101,7 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 28
 
-Multiple-choice, numeric, and poll cards put the question across the full width. A tinted panel names the leading outcome and shows its accent percent. Each visible outcome has its label, a bold percent, and a rounded bar on a light accent track. The leader’s label is accent and semibold, and its bar is the full accent and a step thicker. Lists longer than four rows still end in “+N more”. The footer is one muted line — volume, traders, and the UTC close — with Trade on the same row. A bucket stored as “100,000 to 149,999” is shown in full as “$100,000 – $149,999”. Binary cards are unchanged.
+Multiple-choice, numeric, and poll cards put the question across the full width. A tinted panel names the leading outcome and shows its accent percent. Each visible outcome has its label, a bold percent, and a rounded bar on a light accent track. The leader’s label is accent and semibold, and its bar is the full accent and a step thicker. A name such as NVIDIA gets a small rounded initial; a numeric range does not. Lists longer than four rows still end in “+N more”. The footer is one muted line — volume, traders, and the UTC close — with Trade on the same row. A bucket stored as “100,000 to 149,999” is shown in full as “$100,000 – $149,999”. Binary cards are unchanged.
 
 ## Round 27
 
