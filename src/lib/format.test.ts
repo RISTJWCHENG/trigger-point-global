@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClose, formatSignedTp, formatTp, normalizeMoney } from "./format";
+import { formatClose, formatSignedTp, formatTp, normalizeMoney, outcomeLabel } from "./format";
 
 describe("P&L formatting", () => {
   it("turns dust and negative zero into a plain 0.00", () => {
@@ -13,6 +13,15 @@ describe("P&L formatting", () => {
 
   it("prints a year-end close on the UTC calendar", () => {
     expect(formatClose("2027-12-31T23:59:00.000Z", new Date("2026-06-01T00:00:00.000Z"))).toBe("Closes Dec 31, 2027 UTC");
+  });
+
+  it("prints a money bucket with a dollar sign and an en dash", () => {
+    expect(outcomeLabel("100,000 to 149,999")).toBe("$100,000 – $149,999");
+    expect(outcomeLabel("Under 50,000")).toBe("Under $50,000");
+    expect(outcomeLabel("250,000 or more")).toBe("$250,000 or more");
+    expect(outcomeLabel("$100,000 – $149,999")).toBe("$100,000 – $149,999");
+    expect(outcomeLabel("Netflix")).toBe("Netflix");
+    expect(outcomeLabel("Below 2")).toBe("Below 2");
   });
 
   it("keeps real gains and losses signed", () => {

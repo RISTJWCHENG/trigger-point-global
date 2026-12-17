@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 28
+
+Multiple-choice, numeric, and poll cards put the question across the full width. A tinted panel names the leading outcome and shows its accent percent. Each visible outcome has its label, a bold percent, and a rounded bar on a light accent track. The leader’s label is accent and semibold, and its bar is the full accent and a step thicker. Lists longer than four rows still end in “+N more”. The footer is one muted line — volume, traders, and the UTC close — with Trade on the same row. A bucket stored as “100,000 to 149,999” is shown in full as “$100,000 – $149,999”. Binary cards are unchanged.
+
 ## Round 27
 
 Binary feed cards put the question on the left and the accent percent on the right, with CHANCE under the number. A full-width sparkline draws the stored YES probability history in the theme’s green (`--yes`). A market with no points draws a flat line at the current price. Yes and No are equal buttons, label on the left and the price in cents on the right, using the yes and no tints. Charcoal keeps the darker tints already on those tokens. Each button opens the market with `?side=YES` or `?side=NO`, and the trade panel starts on that side. The footer is one muted line: volume, traders, and the UTC close. Multiple-choice, numeric, and poll cards stay on the Round 26 layout.

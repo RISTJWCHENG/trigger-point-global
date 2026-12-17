@@ -26,6 +26,19 @@ export function formatSignedTp(value: number): string {
   return `${prefix}${formatTp(Math.abs(normalized))}`;
 }
 
+/** Show a stored money bucket in full, with a dollar sign and an en dash. Other labels stay as written. */
+export function outcomeLabel(text: string): string {
+  const raw = text.trim();
+  const money = String.raw`\d{1,3}(?:,\d{3})+`;
+  const under = raw.match(new RegExp(`^(Under|Below)\\s+(${money})$`, "i"));
+  if (under) return `${under[1][0].toUpperCase()}${under[1].slice(1).toLowerCase()} $${under[2]}`;
+  const range = raw.match(new RegExp(`^(${money})\\s+(?:to|–|-)\\s+(${money})$`, "i"));
+  if (range) return `$${range[1]} – $${range[2]}`;
+  const more = raw.match(new RegExp(`^(${money})\\s+or more$`, "i"));
+  if (more) return `$${more[1]} or more`;
+  return text;
+}
+
 export function formatPercent(prob: number, digits = 0): string {
   if (!Number.isFinite(prob)) return "—";
   const pct = prob * 100;
