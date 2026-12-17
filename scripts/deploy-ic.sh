@@ -128,7 +128,10 @@ remote_sha() {
   dfx canister status "$1" --network "$NETWORK" 2>/dev/null | sed -n 's/^Module hash: 0x//p' | tr -d '[:space:]'
 }
 
-for name in router market_shard ledger_shard social; do
+# ledger_shard before market_shard: buy calls charge, which older ledgers do not have.
+# router and social follow. The market-shard wasm template is uploaded after these installs,
+# and the frontend asset canister is installed last.
+for name in ledger_shard market_shard router social; do
   cid="$(id_of "$name")"
   wasm="canisters/target/wasm32-unknown-unknown/release/${name}.wasm"
   local_sha="$(wasm_sha "$wasm")"
@@ -141,10 +144,6 @@ for name in router market_shard ledger_shard social; do
   echo "Installing ${name} (${cid}) with --mode ${mode}"
   dfx canister install "$cid" --network "$NETWORK" --mode "$mode" --wasm "$wasm" --yes
 done
-front="$(id_of frontend)"
-echo "Installing frontend assets only (${front}). Backends are not deployed again."
-dfx deploy frontend --network "$NETWORK" --yes
-
 ROUTER="$(id_of router)"
 MARKET="$(id_of market_shard)"
 LEDGER="$(id_of ledger_shard)"
@@ -172,5 +171,9 @@ else
     exit 1
   fi
 fi
+
+front="$(id_of frontend)"
+echo "Installing frontend assets only (${front}). Backends are not deployed again."
+dfx deploy frontend --network "$NETWORK" --yes
 
 echo "Live frontend: https://${front}.icp0.io"

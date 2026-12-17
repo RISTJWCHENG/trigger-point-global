@@ -6,7 +6,9 @@ use ic_stable_structures::{StableBTreeMap, Storable};
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::cell::RefCell;
-use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_binary, sell_multi, stake_within_answer_limit, stake_within_limit};
+use std::collections::BTreeMap;
+use std::time::Duration;
+use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_multi, stake_within_answer_limit, stake_within_limit};
 use tpg_engine::holders::count_holders;
 use tpg_engine::name::{display_name, short_principal};
 use tpg_engine::settle::{settle, Holding};
@@ -152,6 +154,98 @@ pub async fn refresh_index(slug: &str) {
         return;
     };
     publish(&market, &load_tail(slug).kind).await;
+}
+
+/// One in-flight refresh per slug. A second trade while one is queued does not arm another timer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Deferred {
+    Idle,
+    Queued,
+    Running,
+    Again,
+}
+
+/// Returns the next state and whether the caller should arm a timer.
+pub fn defer_note(state: Deferred) -> (Deferred, bool) {
+    match state {
+        Deferred::Idle => (Deferred::Queued, true),
+        Deferred::Queued => (Deferred::Queued, false),
+        Deferred::Running => (Deferred::Again, false),
+        Deferred::Again => (Deferred::Again, false),
+    }
+}
+
+/// After a deferred job finishes. `true` means arm one follow-up.
+pub fn defer_done(state: Deferred) -> (Deferred, bool) {
+    match state {
+        Deferred::Again => (Deferred::Queued, true),
+        _ => (Deferred::Idle, false),
+    }
+}
+
+/// Appends the balance so older callers can keep reading the first fields.
+pub fn receipt_with_balance(body: &str, balance: f64) -> String {
+    format!("{body}|bal:{balance}")
+}
+
+/// True only when a fill would reach `peel` / `commit`. An empty book stays local.
+pub fn resting_limit_wants_ledger(kind_binary: bool, has_open: bool, price: f64, limit_prob: f64, spend: f64) -> bool {
+    kind_binary && has_open && price + 1e-8 < limit_prob && spend >= 1.0
+}
+
+thread_local! {
+    static INDEX_SYNC: RefCell<BTreeMap<String, Deferred>> = RefCell::new(BTreeMap::new());
+    static FILL_SYNC: RefCell<BTreeMap<String, Deferred>> = RefCell::new(BTreeMap::new());
+}
+
+fn note_deferred(slot: &RefCell<BTreeMap<String, Deferred>>, slug: &str) -> bool {
+    let mut map = slot.borrow_mut();
+    let state = map.get(slug).copied().unwrap_or(Deferred::Idle);
+    let (next, arm) = defer_note(state);
+    map.insert(slug.to_string(), next);
+    arm
+}
+
+fn begin_deferred(slot: &RefCell<BTreeMap<String, Deferred>>, slug: &str) {
+    let mut map = slot.borrow_mut();
+    if map.get(slug).copied() == Some(Deferred::Queued) {
+        map.insert(slug.to_string(), Deferred::Running);
+    }
+}
+
+fn complete_deferred(slot: &RefCell<BTreeMap<String, Deferred>>, slug: &str) -> bool {
+    let mut map = slot.borrow_mut();
+    let state = map.get(slug).copied().unwrap_or(Deferred::Running);
+    let (next, follow) = defer_done(state);
+    map.insert(slug.to_string(), next);
+    follow
+}
+
+pub fn schedule_refresh(slug: &str) {
+    let arm = INDEX_SYNC.with(|slot| note_deferred(slot, slug));
+    if !arm {
+        return;
+    }
+    let slug = slug.to_string();
+    ic_cdk_timers::set_timer(Duration::ZERO, move || {
+        ic_cdk::spawn(run_refresh(slug));
+    });
+}
+
+async fn run_refresh(slug: String) {
+    INDEX_SYNC.with(|slot| begin_deferred(slot, &slug));
+    refresh_index(&slug).await;
+    let follow = INDEX_SYNC.with(|slot| complete_deferred(slot, &slug));
+    if follow {
+        ic_cdk_timers::set_timer(Duration::ZERO, move || {
+            ic_cdk::spawn(run_refresh(slug));
+        });
+    }
+}
+
+pub async fn charge_user(key: String, user: Principal, slug: String, amount: f64) -> Result<f64, String> {
+    let charged: Result<f64, String> = ledger_call("charge", (key, user, slug, amount)).await?;
+    charged
 }
 
 async fn publish(market: &Market, kind: &str) {
@@ -344,27 +438,26 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
     let user = caller();
     let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
     let key = format!("{idem}:{slug}");
-    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, 30_000_000_000u64)).await?;
-    if let Err(error) = reserved {
-        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err(error);
-    }
-    let committed: Result<(), String> = ledger_call("commit", (key.clone(),)).await?;
-    if let Err(error) = committed {
-        let _ = ledger_call::<Result<(), String>>("release", (key,)).await;
-        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err(error);
-    }
+    let balance = match charge_user(key.clone(), user, slug.clone(), amount).await {
+        Ok(balance) => balance,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
     if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_refresh(&slug);
         return Ok(receipt);
     }
     let applied = apply_choice_buy(&slug, user, &answer, amount);
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     match applied {
         Ok(text) => {
-            crate::APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
-            Ok(text)
+            let receipt = receipt_with_balance(&text, balance);
+            crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+            schedule_refresh(&slug);
+            Ok(receipt)
         }
         Err(error) => {
             let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
@@ -468,6 +561,7 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
         market.version += 1;
     });
     let _ = (before, GATE.with(|gate| gate.borrow_mut().leave(&slug, token)));
+    schedule_refresh(&slug);
     Ok(format!("{proceeds}|{shown}"))
 }
 
@@ -562,7 +656,76 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
     Ok(stored)
 }
 
+pub fn limit_needs_ledger(slug: &str) -> bool {
+    let tail = load_tail(slug);
+    if tail.kind != "BINARY" {
+        return false;
+    }
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return false;
+    };
+    let Some(order) = best_open_order(&tail) else {
+        return false;
+    };
+    let yes = order.outcome == "YES";
+    let price = if yes { market.probability } else { 1.0 - market.probability };
+    let spend = stake_within_limit(crate::pool_of(&market), yes, order.limit_prob, order.remaining);
+    resting_limit_wants_ledger(true, true, price, order.limit_prob, spend)
+}
+
+fn best_open_order(tail: &Tail) -> Option<OrderRow> {
+    tail.orders
+        .iter()
+        .filter(|order| order.status == "OPEN" && order.remaining >= 1.0)
+        .max_by(|a, b| a.limit_prob.partial_cmp(&b.limit_prob).unwrap_or(std::cmp::Ordering::Equal))
+        .cloned()
+}
+
+fn open_remaining(slug: &str) -> f64 {
+    load_tail(slug).orders.iter().filter(|order| order.status == "OPEN").map(|order| order.remaining).sum()
+}
+
+pub fn schedule_fill(slug: &str) {
+    if !limit_needs_ledger(slug) {
+        return;
+    }
+    let arm = FILL_SYNC.with(|slot| note_deferred(slot, slug));
+    if !arm {
+        return;
+    }
+    arm_fill(slug.to_string());
+}
+
+fn arm_fill(slug: String) {
+    ic_cdk_timers::set_timer(Duration::ZERO, move || {
+        ic_cdk::spawn(run_fill(slug));
+    });
+}
+
+async fn run_fill(slug: String) {
+    FILL_SYNC.with(|slot| begin_deferred(slot, &slug));
+    for _ in 0..8 {
+        if !limit_needs_ledger(&slug) {
+            break;
+        }
+        let before = open_remaining(&slug);
+        if fill_one(&slug).await.is_err() {
+            break;
+        }
+        if (open_remaining(&slug) - before).abs() < 1e-8 {
+            break;
+        }
+    }
+    let follow = FILL_SYNC.with(|slot| complete_deferred(slot, &slug));
+    if follow {
+        arm_fill(slug);
+    }
+}
+
 pub async fn fill_one(slug: &str) -> Result<(), String> {
+    if !limit_needs_ledger(slug) {
+        return Ok(());
+    }
     let tail = load_tail(slug);
     if tail.kind != "BINARY" {
         return Ok(());
@@ -736,4 +899,84 @@ fn rename_mine(name: String) -> Result<u32, String> {
 #[allow(dead_code)]
 fn _use_limit(pools: &[f64]) -> f64 {
     stake_within_answer_limit(pools, 0, 0.5, 10.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{defer_done, defer_note, receipt_with_balance, resting_limit_wants_ledger, Deferred};
+    use std::collections::BTreeMap;
+    use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool};
+    use tpg_engine::ledger::{settle_charge, LedgerBook};
+
+    #[test]
+    fn binary_buy_charges_once_and_stamps_the_balance() {
+        let mut book = LedgerBook::default();
+        book.open_account("ada", 1000.0);
+        book.pots.insert("m".into(), 200.0);
+        let supply = book.supply();
+        let mut recorded = BTreeMap::new();
+        let charged = settle_charge(&mut book, &mut recorded, "k:m", "ada", "m", 50.0).unwrap();
+        let pool = initial_binary_pool(200.0, 0.46).unwrap();
+        let trade = buy_binary(pool, true, 50.0).unwrap();
+        let receipt = receipt_with_balance(&format!("{}|{}", trade.shares, trade.after), charged.balance);
+        assert!(receipt.starts_with(&format!("{}|{}", trade.shares, trade.after)));
+        assert!(receipt.ends_with("|bal:950"));
+        let again = settle_charge(&mut book, &mut recorded, "k:m", "ada", "m", 50.0).unwrap();
+        assert!(again.replay);
+        assert!((again.balance - 950.0).abs() < 1e-9);
+        assert!((book.pot("m") - 250.0).abs() < 1e-9);
+        assert!((book.supply() - supply).abs() < 1e-6);
+        let before = book.balance("ada");
+        let pot = book.pot("m");
+        settle_charge(&mut book, &mut recorded, "bad:m", "ada", "m", 20.0).unwrap();
+        let rejected = buy_binary(trade.pool, true, -1.0);
+        assert!(rejected.is_err());
+        book.refund_commit("bad:m").unwrap();
+        recorded.remove("bad:m");
+        assert!((book.balance("ada") - before).abs() < 1e-9);
+        assert!((book.pot("m") - pot).abs() < 1e-9);
+        assert!(settle_charge(&mut book, &mut recorded, "bad:m", "ada", "m", 20.0).unwrap_err().contains("released"));
+    }
+
+    #[test]
+    fn choice_buy_keeps_the_answer_label_beside_the_balance() {
+        let mut book = LedgerBook::default();
+        book.open_account("ada", 800.0);
+        let mut recorded = BTreeMap::new();
+        let charged = settle_charge(&mut book, &mut recorded, "c:m", "ada", "m", 30.0).unwrap();
+        let pools = initial_multi_pool(200.0, &[1.0, 1.0, 1.0]).unwrap();
+        let (_next, shares, _before, after) = buy_multi(&pools, 1, 30.0).unwrap();
+        let receipt = receipt_with_balance(&format!("{shares}|{}|2027", after[1]), charged.balance);
+        assert!(receipt.contains("|2027|bal:"));
+        assert!(receipt.ends_with("|bal:770"));
+        let replay = settle_charge(&mut book, &mut recorded, "c:m", "ada", "m", 30.0).unwrap();
+        assert!(replay.replay);
+        assert!((book.pot("m") - 30.0).abs() < 1e-9);
+        assert!((replay.balance - charged.balance).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_second_trade_does_not_arm_another_refresh_while_one_is_queued() {
+        let (queued, arm) = defer_note(Deferred::Idle);
+        assert_eq!(queued, Deferred::Queued);
+        assert!(arm);
+        let (still, again) = defer_note(queued);
+        assert_eq!(still, Deferred::Queued);
+        assert!(!again);
+        let (running, follow) = defer_done(Deferred::Running);
+        assert_eq!(running, Deferred::Idle);
+        assert!(!follow);
+        let (after, follow) = defer_done(defer_note(Deferred::Running).0);
+        assert_eq!(after, Deferred::Queued);
+        assert!(follow);
+    }
+
+    #[test]
+    fn no_resting_limit_skips_the_ledger() {
+        assert!(!resting_limit_wants_ledger(true, false, 0.2, 0.4, 10.0));
+        assert!(!resting_limit_wants_ledger(false, true, 0.2, 0.4, 10.0));
+        assert!(!resting_limit_wants_ledger(true, true, 0.5, 0.4, 10.0));
+        assert!(!resting_limit_wants_ledger(true, true, 0.2, 0.4, 0.4));
+        assert!(resting_limit_wants_ledger(true, true, 0.2, 0.4, 10.0));
+    }
 }

@@ -10,6 +10,8 @@ service : {
   commit : (text) -> (variant { Ok; Err : text });
   release : (text) -> (variant { Ok; Err : text });
   refund_commit : (text) -> (variant { Ok; Err : text });
+  refund_charge : (text) -> (variant { Ok; Err : text });
+  charge : (text, principal, text, float64) -> (variant { Ok : float64; Err : text });
   pay_from_pot : (text, text, principal, float64) -> (variant { Ok; Err : text });
   expire : () -> (nat32);
   claim_bonus : () -> (variant { Ok : float64; Err : text });

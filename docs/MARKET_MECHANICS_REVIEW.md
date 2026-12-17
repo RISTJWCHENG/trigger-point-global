@@ -30,7 +30,7 @@ Polls are votes, not one of the four types. The card shows them with a Poll pill
 4. **`f64` rounding.** The note wants decimals. We keep `f64` because the TypeScript parity tests compare bit-level pool math. Do not mix a decimal settlement path into the same pot.
 5. **Independent probabilities must not be forced through `buy_multi`.** That pool makes probabilities sum to 1. An independent submarket only needs YES + NO = 1 inside itself. `open_market` stores the given prices. `buy` and `sell` return before the binary pool, and the Next desk rejects the same two types, until each submarket has its own collateral.
 6. **Scalar is not a bucket market.** Showing a numeric bucket card as Scalar would be wrong. Bucket markets stay Categorical. A `SCALAR` row stores the estimate on `probability`, the bounds on `poolYes` and `poolNo`, and `resolutionNote` as `label|unit`.
-7. **Concurrency.** One canister runs one update at a time. A buy awaits the ledger between reserve and commit. The idempotency key stops a retry from moving the pool twice. Do not add a second await between the version check and the pool write. Do not fan a trade out to every shard.
+7. **Concurrency.** One canister runs one update at a time. A buy awaits one ledger `charge`. The idempotency key stops a retry from moving the pool or the balance twice. Do not add a second await between the version check and the pool write. The router note and a limit fill run after the reply, on a zero-delay timer. Do not fan a trade out to every shard.
 8. **Instruction and memory limits.** The tail stores trades and points on the market shard. A hot market grows that blob. Caps already exist on search pages. A scalar or independent market should keep its own slug on one shard, same as today, and should not call the router on the trade path.
 
 ## Recommended design
@@ -43,13 +43,15 @@ Polls are votes, not one of the four types. The card shows them with a Poll pill
 
 ## What to upgrade, and in what order
 
-This branch changes `market_shard` only: the tail decoder no longer invents an empty book, and `open_market` accepts `INDEPENDENT` and `SCALAR` without new stable-memory fields. `router`, `ledger_shard`, `social`, and the frontend asset canister do not need a new wasm for that fix. The Next.js card change is a separate deploy of the asset canister, and it is not part of this Rust upgrade.
+The tail-decoder fix and the independent and scalar open path changed `market_shard` only. They did not add ledger methods. This trade-latency change does. `charge` has to be on the ledger before a market shard calls it. `reserve`, `commit`, `release`, `refund_commit`, and `pay_from_pot` are still there.
 
-The machine that deploys must use Rust 1.88. Cargo 1.85 cannot build this workspace.
+The machine that deploys must use Rust 1.88. Cargo 1.85 cannot build this workspace. `--mode upgrade` only, after the cycle check. Do not reinstall. Stop if any canister is under 1 trillion cycles.
 
-Order, after the cycle check, `--mode upgrade` only:
+Order for the charge path:
 
-1. `market_shard` (`uaeik-eaaaa-aaaad-aheqq-cai`). Stop if its cycles are under 1 trillion. Do not reinstall.
-2. Nothing else. Do not upgrade `ledger_shard`, `router`, or `social` for this change. Do not upgrade the frontend canister from this Rust diff.
+1. `ledger_shard` (`vinus-oqaaa-aaaai-ayiwq-cai`). This adds `charge` and `refund_charge`. Memory ids 0–7 stay. Charge balances are a new map on memory id 8.
+2. `market_shard` (`uaeik-eaaaa-aaaad-aheqq-cai`). Buys call `charge`. The index refresh and the limit fill return after the trade.
+3. The router's stored market-shard wasm template (router memory id 5): `reset_market_wasm`, then `append_market_wasm`, then `market_wasm_hash` must match. That upgrades the router only in the sense of the template. The registry and the market index are not rewritten. Spawned shards then run the same buy path.
+4. `frontend` (`bhxfb-wqaaa-aaaap-qvdjq-cai`), so the desk reads `|bal:` and does not wait on `note_price`.
 
-When independent and scalar trading are later switched on in the shard, upgrade `market_shard` again, still upgrade-only, before any frontend that sends those trades. The ledger methods `reserve`, `commit`, and `pay_from_pot` stay as they are.
+`scripts/deploy-ic.sh` installs in that order: ledger, market shard, router, social, then the template, then the frontend. `social` does not need a new wasm for this change. Do not upgrade a canister whose module hash already matches.

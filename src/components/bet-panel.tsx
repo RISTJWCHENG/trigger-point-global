@@ -166,11 +166,14 @@ export function BetPanel({
           { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId, before: preview?.before ?? market.probability },
         );
         setNote(`Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`);
-        if (comment.trim()) {
-          await postJson(`/api/markets/${market.slug}/comments`, { body: comment.trim() });
-          setComment("");
-        }
+        const posted = comment.trim();
         setAmount("50");
+        if (posted) {
+          setComment("");
+          void postJson(`/api/markets/${market.slug}/comments`, { body: posted })
+            .then(() => router.refresh())
+            .catch(() => setError("The trade filled, but the comment was not posted."));
+        }
       } else {
         const result = await postJson<{ amount: number; probAfter: number; realizedPnl: number }>(`/api/markets/${market.slug}/sell`, {
           shares: Math.min(selling, heldShares),
