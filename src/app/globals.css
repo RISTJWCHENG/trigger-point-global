@@ -34,6 +34,8 @@
   --spark: #4ba88d;
   --trade: #a0b76c;
   --trade-ink: #181c18;
+  --card-hover-title: #3f5e2a;
+  --card-hover-border: #88a652;
   --bar-4: #b7b0e4;
   --bar-5: #9ecf96;
   --bar-6: #7ec9bf;
@@ -70,6 +72,8 @@
   --spark: #3e8f78;
   --trade: #93a56a;
   --trade-ink: #1c1e21;
+  --card-hover-title: #3d5342;
+  --card-hover-border: #8c9a68;
   --bar-4: #b9b6e0;
   --bar-5: #a8cda0;
   --bar-6: #8ec9c0;
@@ -106,6 +110,8 @@
   --spark: #8fcbb6;
   --trade: #8ea86a;
   --trade-ink: #141618;
+  --card-hover-title: #b5d17a;
+  --card-hover-border: #7c9a47;
   --bar-4: #433c6e;
   --bar-5: #2a4e36;
   --bar-6: #1a4e48;
@@ -237,8 +243,12 @@ input[type="range"] {
   border-radius: 18px;
 }
 
-[data-testid="market-card"] {
+[data-theme] [data-testid="market-card"].surface {
   border-radius: 12px;
+}
+
+[data-testid="market-card"]:hover {
+  border-color: var(--card-hover-border);
 }
 
 [data-theme="atelier"] .kicker {

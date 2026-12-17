@@ -28,7 +28,7 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type === "INDEPENDENT" || market.type === "SCALAR" ? "MULTIPLE" : market.type);
 
   return (
-    <article className="surface flex h-full flex-col rounded-[12px] p-3" data-testid="market-card" data-slug={market.slug}>
+    <article className="group surface flex h-full flex-col rounded-[12px] p-3 transition-colors duration-150 hover:border-[var(--card-hover-border)]" data-testid="market-card" data-slug={market.slug}>
       <div className="flex items-center justify-between gap-2 text-[12px]">
         <Link href={`/?topic=${topicId}&fy=0`} className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
@@ -42,7 +42,7 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
       </div>
 
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <Link href={`/market/${market.slug}`} className="line-clamp-3 text-[15px] font-bold leading-[1.3] text-ink">
+        <Link href={`/market/${market.slug}`} className="line-clamp-3 text-[15px] font-bold leading-[1.3] text-ink transition-colors duration-150 group-hover:text-[var(--card-hover-title)]">
           {market.question}
         </Link>
         {kind === "binary" ? (

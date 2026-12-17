@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 36
+
+Hovering a market card turns the border and the title the same olive, together, over 150ms. Atelier uses `#3F5E2A` on the title and `#88A652` on the border. Stone uses `#3D5342` and `#8C9A68`. Charcoal uses `#B5D17A` and `#7C9A47`. The card corner stays 12px in Atelier. The theme rule that set every surface to 18px no longer wins.
+
 ## Round 35
 
 The desk sans is Inter, loaded by Next and shipped as woff2 on the asset canister. Feed cards are tighter: 12px corners, a 6px panel, 24px bars with a 4px radius, and 28px footer buttons. Each multiple-choice card takes its own three colours from the six bar tokens, chosen from the slug so a reload does not reshuffle them. The big figure is a softer purple.
