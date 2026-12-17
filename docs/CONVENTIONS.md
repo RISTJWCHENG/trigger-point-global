@@ -56,7 +56,7 @@ Signed-in theme goes through `updateSettings`, not a new route. Language is Engl
 
 ## Brand
 
-The mark is the fork of dots: white at the left, green rising, red falling, on black. `public/brand/triggerpoint-logo-mark.svg` is that square. `public/brand/triggerpoint-logo-mark-transparent.svg` is the same dots with no square and a dark origin dot, for a light surface. `public/favicon.svg`, `public/favicon-32.png`, and `public/apple-touch-icon.png` are generated from the black square. The Internet Computer build copies those files into `icp/public`. The sidebar and the phone header use the black square at 40px.
+The sidebar and the phone header use `BrandLockup` in `src/components/shell.tsx`: a compact fork (one start dot, three rising, three falling) and the wordmark TriggerPoint with GLOBAL on the same baseline. The rising dots turn `--yes` in order, then the falling dots turn `--no`, then they fade back to `--muted` and pause. The cycle is 4.8 seconds, in CSS only. `prefers-reduced-motion` holds the colored dots still. The wordmark uses `--ink`. `public/brand/triggerpoint-wordmark.svg` is the static lockup, copied to `icp/public/brand/`. The favicon stays the black square: `public/favicon.svg`, `public/favicon-32.png`, `public/apple-touch-icon.png`, and `public/brand/triggerpoint-logo-mark.svg`.
 
 ## Canisters
 

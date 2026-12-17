@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 23
+
+The sidebar and the phone header drop the black square. The brand block is a compact fork (one start dot, three rising, three falling) beside TriggerPoint, with GLOBAL on the same baseline in a small tracked sans. The rising dots turn green one after another, then the falling dots turn red, then they fade back to the neutral dot color, pause, and repeat on a 4.8 second CSS loop. Reduced motion keeps the colored dots still. Colors come from the theme tokens. `public/brand/triggerpoint-wordmark.svg` is the static lockup. The favicon files are unchanged.
+
 ## Round 22
 
 Trade-panel segments (Buy/Sell, Yes/No, Market/Limit, and the amount chips) use a solid tint for the active choice and plain text for the rest. The active segment has no border and no light outline. The tracks are 40px and the chips are 36px. The submit button stays a step taller. Each theme keeps its own fill.
