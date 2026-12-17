@@ -99,6 +99,12 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 25
+
+The centered shell matches Manifold’s desktop grid, measured in headless Chromium on 17 December 2026. Manifold’s outer box is `mx-auto w-full max-w-[1440px] lg:grid lg:grid-cols-12` with no column gap. The sidebar is `lg:col-span-2` and `px-2`. The main column is `col-span-7` and `lg:px-4`. The last three columns are empty. At 1280 the columns are 213px, 747px, and 320px, and the box is the full viewport. At 1440 they are 240px, 840px, and 360px, still flush with the viewport. At 1920 the box stays 1440px and the side gutters are 240px each. Below the `lg` breakpoint the nav is hidden and the page is one column.
+
+Our shell uses that same `max-w-[1440px]` and 12-column grid. The sidebar is 2 columns, the feed is 7, and the right rail is the 3 columns Manifold leaves empty. The old shell was `max-w-[1360px]`, with a fixed 248px sidebar and a fixed 300px rail. Phones and tablets stay stacked. Card styles, type, themes, the logo, and the More menu are unchanged.
+
 ## Round 24
 
 The logo is static. Five dots in `#76B033` sit beside TriggerPoint in `#9DBC22`, with GLOBAL in `#748D5B` on the same baseline at about 45% of that size, in the regular weight of the UI sans. The colours stay the same in Atelier, Stone, and Charcoal. The rising and falling fork, the red and green cycle, and the reduced-motion colour branch are gone. The phone header uses a smaller copy of the same line. `public/brand/triggerpoint-wordmark.svg` is that lockup. The square mark, favicon, and apple touch icon are the same five dots, centred, with a dark neutral ground where the file needs one. The same files are under `icp/public`.

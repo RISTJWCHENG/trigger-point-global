@@ -74,8 +74,8 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
   return (
     <ToastContext.Provider value={toast}>
       <div className="min-h-screen">
-        <div className="mx-auto flex min-h-screen w-full max-w-[1360px] flex-col lg:flex-row">
-        <aside className="sticky top-0 z-30 hidden h-screen w-[248px] shrink-0 flex-col overflow-hidden border-r border-line bg-canvas lg:flex">
+        <div className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col lg:grid lg:grid-cols-12">
+        <aside className="sticky top-0 z-30 hidden h-screen min-w-0 flex-col overflow-hidden border-r border-line bg-canvas lg:col-span-2 lg:flex">
           <div className="shrink-0 px-3 pb-1 pt-5">
             <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex items-center px-2.5">
               <BrandLockup />
@@ -108,7 +108,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
           </nav>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-col lg:col-span-10">
         <header className="sticky top-0 z-30 border-b border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center justify-between gap-2">
           <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex min-w-0 items-center">

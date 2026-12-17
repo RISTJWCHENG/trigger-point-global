@@ -74,8 +74,8 @@ export default async function HomePage({
   }
   const leaders = [...leaderTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">
-    <div className="px-3 py-6 lg:px-4">
+    <div className="lg:grid lg:grid-cols-10">
+    <div className="px-3 py-6 lg:col-span-7 lg:px-4">
       <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} recentSearches={recent} />
       <div className={cn("mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2", compact && "lg:grid-cols-1")} data-density={compact ? "compact" : "comfortable"}>
         {shown.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={feed.loosened} /></div> : shown.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)}
@@ -88,7 +88,7 @@ export default async function HomePage({
         </div>
       )}
       </div>
-      <aside className="mt-6 border-line bg-canvas lg:sticky lg:top-0 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:border-l lg:p-4">
+      <aside className="mt-6 border-line bg-canvas lg:sticky lg:top-0 lg:col-span-3 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:border-l lg:p-4">
         <FeedRail
           movers={rail.movers}
           trades={rail.trades}

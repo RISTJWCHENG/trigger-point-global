@@ -14,7 +14,7 @@ TriggerPointGlobal is a Next.js 15 App Router app. The server renders pages, the
 
 `src/app` holds routes. Each folder is a page or a route handler. `src/app/api` is the JSON API, including the public `/api/v0` reads. `error.tsx`, `not-found.tsx`, and `loading.tsx` are the shared empty, error, and loading states.
 
-`src/components` holds client and server UI. `shell.tsx` is the sidebar, the mobile bar, and toasts. `more-menu.tsx` is the More popover. `theme-switch.tsx` is the theme control inside that menu and on Settings. Market, feed, portfolio, create, and settings screens live next to them.
+`src/components` holds client and server UI. `shell.tsx` is the sidebar, the mobile bar, and toasts. On `lg` and up the shell is `max-w-[1440px]` and `grid-cols-12`: the sidebar spans 2 columns and the page spans 10. The home feed spans 7 of those 10 and the right rail spans 3, which is Manifold’s 2 / 7 / 3 split. Below `lg` the sidebar is hidden and the page stacks. `more-menu.tsx` is the More popover. `theme-switch.tsx` is the theme control inside that menu and on Settings. Market, feed, portfolio, create, and settings screens live next to them.
 
 `src/lib` holds the domain. `db.ts` is the only Prisma client. `queries.ts` reads. `market-service.ts` writes. `auth.ts` owns the session cookie. `cpmm.ts`, `ledger.ts`, `limits.ts`, `liquidity.ts`, `polls.ts`, and `lifecycle.ts` are pure. `seed.ts` fills an empty database. `i18n.ts` is the English copy. `scripts/check-integrity.ts` reads through that same client.
 

@@ -476,8 +476,8 @@ function Home({ user }: { user: ShellUser | null }) {
   const fresh = [...cards].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5);
   const rail = <FeedRail movers={[]} trades={[]} signedIn={Boolean(user)} bonusAvailable topics={topics} closing={closingSoon} fresh={fresh} leaders={leaders} />;
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">
-    <div className="px-3 py-6 lg:px-4">
+    <div className="lg:grid lg:grid-cols-10">
+    <div className="px-3 py-6 lg:col-span-7 lg:px-4">
       <p className={alert ? "mb-3 text-xs text-muted" : "sr-only"} data-testid="shard-count">
         {alert || `Market shards ${shards}`}
       </p>
@@ -486,7 +486,7 @@ function Home({ user }: { user: ShellUser | null }) {
         {!loaded ? <p className="px-1 py-8 text-sm text-secondary lg:col-span-2">Loading the replica…</p> : cards.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={[]} /></div> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
       </div>
       </div>
-      <aside className="mt-6 border-line bg-canvas p-0 lg:sticky lg:top-0 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:border-l lg:p-4">{rail}</aside>
+      <aside className="mt-6 border-line bg-canvas p-0 lg:sticky lg:top-0 lg:col-span-3 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:border-l lg:p-4">{rail}</aside>
     </div>
   );
 }
