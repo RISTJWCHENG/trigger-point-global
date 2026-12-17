@@ -85,6 +85,8 @@ export const copy = {
     marketProbability: "Market probability",
     leadingOutcome: "Leading outcome",
     moreOutcomes: "more",
+    moreAnswers: "more answers",
+    currentProbability: "Current probability",
     vote: "Vote",
     closes: "Closes",
     closed: "Closed",

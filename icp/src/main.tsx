@@ -482,7 +482,7 @@ function Home({ user }: { user: ShellUser | null }) {
         {alert || `Market shards ${shards}`}
       </p>
       <FeedHeader query={query} signedIn={Boolean(user)} resultCount={cards.length} savedSearches={savedSearches} recentSearches={[]} />
-      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
         {!loaded ? <p className="px-1 py-8 text-sm text-secondary lg:col-span-2">Loading the replica…</p> : cards.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={[]} /></div> : cards.map((card) => <MarketCard key={card.slug} market={card} signedIn={Boolean(user)} />)}
       </div>
       </div>

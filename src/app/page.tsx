@@ -77,7 +77,7 @@ export default async function HomePage({
     <div className="lg:grid lg:grid-cols-10">
     <div className="px-3 py-6 lg:col-span-7 lg:px-4">
       <FeedHeader query={query} signedIn={Boolean(user)} density={compact ? "compact" : "comfortable"} resultCount={feed.total} savedSearches={saved} recentSearches={recent} />
-      <div className={cn("mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2", compact && "lg:grid-cols-1")} data-density={compact ? "compact" : "comfortable"}>
+      <div className={cn("mt-4 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2", compact && "lg:grid-cols-1")} data-density={compact ? "compact" : "comfortable"}>
         {shown.length === 0 ? <div className="lg:col-span-2"><EmptyResults tips={feed.loosened} /></div> : shown.map((market) => <MarketCard key={market.slug} market={market} signedIn={Boolean(user)} />)}
       </div>
       {feed.total > shown.length && (

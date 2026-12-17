@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 29
+
+Every feed card uses one footer: volume, traders, and the UTC close on the left, Trade on the right, pinned to the bottom of the card so a row lines up. The question clamps at three lines. A binary card shows a tinted “Current probability” panel for Yes and a 140px sparkline of the stored history. The Yes and No buttons are gone. A multiple-choice, numeric, or poll card keeps the leading-outcome panel. Its rows are full-width rounded bars, sorted by probability, in a stable palette colour. The top three show, then “+N more answers”. Name badges are gone. A money bucket still reads “$100,000 – $149,999”.
+
 ## Round 28
 
 Multiple-choice, numeric, and poll cards put the question across the full width. A tinted panel names the leading outcome and shows its accent percent. Each visible outcome has its label, a bold percent, and a rounded bar on a light accent track. The leader’s label is accent and semibold, and its bar is the full accent and a step thicker. A name such as NVIDIA gets a small rounded initial; a numeric range does not. Lists longer than four rows still end in “+N more”. The footer is one muted line — volume, traders, and the UTC close — with Trade on the same row. A bucket stored as “100,000 to 149,999” is shown in full as “$100,000 – $149,999”. Binary cards are unchanged.
