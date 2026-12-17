@@ -123,7 +123,7 @@ export type PositionRow = {
   slug: string;
   question: string;
   topic: string;
-  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC";
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" | "INDEPENDENT" | "SCALAR";
   side: string;
   outcome: "YES" | "NO" | null;
   answerId: string;

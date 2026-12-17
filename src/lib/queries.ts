@@ -282,7 +282,7 @@ export async function getTopics(): Promise<TopicSummary[]> {
 }
 
 function badgeFor(
-  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC",
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" | "INDEPENDENT" | "SCALAR",
   positions: { userId: string; answerId: string; sharesYes: number; sharesNo: number; shares: number }[],
   answers: AnswerView[],
   userId: string,

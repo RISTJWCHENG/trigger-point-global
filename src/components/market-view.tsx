@@ -34,8 +34,9 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   const topic = TOPICS.find((item) => item.label === market.topic || item.id === market.topic.toLowerCase());
   const topicId = topic?.id ?? "all";
   const leader = [...market.answers].sort((a, b) => b.probability - a.probability)[0];
-  const headline = market.type !== "BINARY" && leader ? leader.probability : market.probability;
-  const headlineLabel = market.type !== "BINARY" && leader ? leader.text : "chance";
+  const scalar = market.type === "SCALAR" ? market.scalar : null;
+  const headline = scalar ? scalar.estimate : market.type !== "BINARY" && leader ? leader.probability : market.probability;
+  const headlineLabel = scalar ? scalar.label : market.type !== "BINARY" && leader ? leader.text : "chance";
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
   const phase = marketPhase(market.closeAt, market.resolution);
   const canResolve = Boolean(user && user.id === market.creatorId && !market.resolution);
@@ -55,13 +56,13 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
             {topic ? t(topicCopyKey(topic.id)) : market.topic}
           </Link>
           <span className="text-muted">·</span>
-          <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : t("multiple")}</span>
+          <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : market.type === "INDEPENDENT" ? "Independent" : market.type === "SCALAR" ? "Scalar" : t("multiple")}</span>
         </div>
         <div className="mt-3 flex items-start justify-between gap-4">
           <h1 className="break-words text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
           <div className="shrink-0 text-right">
             <div className="figure num text-4xl font-medium leading-none tracking-tight" data-testid="market-probability">
-              {formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
+              {scalar ? `${headline}${scalar.unit}` : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
             </div>
             <HeadlineCaption label={headlineLabel} />
           </div>
@@ -90,7 +91,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
             <ProbChart
               points={market.points}
               answers={market.answers}
-              type={market.type === "NUMERIC" ? "MULTIPLE" : market.type}
+              type={market.type === "BINARY" || market.type === "SCALAR" ? "BINARY" : "MULTIPLE"}
               markers={
                 user
                   ? market.trades
