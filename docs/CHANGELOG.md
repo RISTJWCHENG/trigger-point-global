@@ -101,7 +101,7 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 38
 
-The market card title keeps a three-line slot. A one-line or two-line question leaves the empty lines in place, so the probability panel, the outcome bars, and the scalar range start at the same height on every card in a row. A longer question still clamps at three lines.
+The market card title is Readex Pro at regular weight, with a line height of 1.4 and a fixed 4.2em slot. A one-line or two-line question leaves the empty lines in place, so the probability panel, the outcome bars, and the scalar range start at the same height on every card in a row. A longer question still clamps at three lines. Hover on Atelier is `#2E8B3C` / `#59B843`, and on Stone `#2A8249` / `#52B36A`. Charcoal stays `#B5D17A` / `#7C9A47`.
 
 ## Round 37
 
