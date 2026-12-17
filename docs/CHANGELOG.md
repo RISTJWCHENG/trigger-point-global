@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 38
+
+The market card title keeps a three-line slot. A one-line or two-line question leaves the empty lines in place, so the probability panel, the outcome bars, and the scalar range start at the same height on every card in a row. A longer question still clamps at three lines.
+
 ## Round 37
 
 A buy debits with one ledger call, `charge`, instead of `reserve` then `commit`. The same key returns the balance from the first debit and does not charge again. If the shard cannot apply the trade, `refund_commit` and `refund_charge` put that TP back. `reserve`, `commit`, and `release` stay for limit orders, the ante, and older callers. The buy receipt grows a `|bal:<balance>` field; the earlier fields are unchanged. The router index update and a limit fill run on a zero-delay timer after the trade has replied, and a market with no resting limit does not call the ledger to fill. The desk fires the price note in the background and reads the balance from the receipt, so the submit button is not held for `my_balance` or `note_price`. A comment typed with the trade is still posted, and it does not hold the confirmation. Upgrade `ledger_shard` first, then `market_shard`, then the router's stored market-shard wasm, then the frontend. The balance book on memory id 0 is not rewritten. Charge balances are a new map on memory id 8.
