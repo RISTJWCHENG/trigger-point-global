@@ -251,6 +251,9 @@ function assertStake(amount: number, label = "Amount") {
 
 function assertCanTrade(userId: string, market: { creatorId: string; creatorBlocked: boolean; type: string }) {
   if (market.type === "POLL") throw new TradeError("Polls take votes, not trades");
+  if (market.type === "INDEPENDENT" || market.type === "SCALAR") {
+    throw new TradeError("This market shows a price, and settlement is specified, but trading it is not open on this desk yet");
+  }
   if (market.creatorBlocked && userId === market.creatorId) {
     throw new TradeError("The creator has blocked themselves from betting in this market");
   }

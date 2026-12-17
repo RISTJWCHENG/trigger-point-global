@@ -99,6 +99,10 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 31
+
+`docs/MARKET_MECHANICS_REVIEW.md` compares the four-mode note with the canisters. Independent prices stay as given, and a scalar payout is the clamped linear share of the range. The market shard can open both kinds without new stable-memory fields, and it refuses a buy or a sell before any pool write. An unreadable tail panics instead of being replaced with an empty book. A deploy of this Rust change upgrades `market_shard` only, with Rust 1.88.
+
 ## Round 30
 
 Cards for all four modes share one header and footer. Binary shows Current probability and a 7-day sparkline. Categorical and independent markets show the top three coloured bars. A scalar market shows the implied estimate and the settlement range. A money bucket still reads “$100,000 – $149,999”. The market page names Independent and Scalar, and a scalar headline shows the estimate with its unit.

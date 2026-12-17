@@ -74,7 +74,13 @@ impl Storable for Tail {
         Cow::Owned(candid::encode_one(self).expect("tail"))
     }
     fn from_bytes(bytes: Cow<[u8]>) -> Self {
-        candid::decode_one(&bytes).unwrap_or_else(|_| Tail::binary())
+        candid::decode_one(&bytes).unwrap_or_else(|_| {
+            if bytes.is_empty() {
+                Tail::binary()
+            } else {
+                panic!("tail blob did not decode; refusing to replace stored books with an empty tail");
+            }
+        })
     }
     const BOUND: Bound = Bound::Unbounded;
 }
@@ -110,6 +116,16 @@ fn edit_market(slug: &str, edit: impl FnOnce(&mut Market)) {
 pub fn is_choice(slug: &str) -> bool {
     let kind = load_tail(slug).kind;
     kind == "MULTIPLE" || kind == "NUMERIC"
+}
+
+/// Independent and scalar markets have a price and a settlement rule. Their pools are not open,
+/// so a buy must not fall through into the binary CPMM.
+pub fn refuse_closed_kind(slug: &str) -> Result<(), String> {
+    let kind = load_tail(slug).kind;
+    if kind == "INDEPENDENT" || kind == "SCALAR" {
+        return Err("trading is not open for this market type".into());
+    }
+    Ok(())
 }
 
 async fn label_for(user: Principal) -> String {
@@ -210,8 +226,30 @@ pub async fn open_market(
             .collect::<Vec<_>>();
         let probability = probs.iter().copied().fold(0.0, f64::max);
         (0.0, 0.0, 0.5, probability, answers)
+    } else if kind == "INDEPENDENT" {
+        if labels.len() < 2 || labels.len() > 8 || weights.len() != labels.len() {
+            return Err("an independent market needs two to eight prices, one per answer".into());
+        }
+        for price in &weights {
+            tpg_engine::mechanics::independent_prices(*price)?;
+        }
+        let answers = labels
+            .into_iter()
+            .zip(weights)
+            .enumerate()
+            .map(|(index, (text, probability))| Answer { id: format!("a{index}"), text, pool: 0.0, probability })
+            .collect::<Vec<_>>();
+        let probability = answers.iter().map(|row| row.probability).fold(0.0_f64, f64::max);
+        (0.0, 0.0, 0.5, probability, answers)
+    } else if kind == "SCALAR" {
+        if weights.len() != 3 {
+            return Err("a scalar market needs a low bound, a high bound, and an estimate".into());
+        }
+        let (low, high, estimate) = (weights[0], weights[1], weights[2]);
+        let long = tpg_engine::mechanics::scalar_long_payout(estimate, low, high)?;
+        (low, high, long, estimate, vec![])
     } else {
-        return Err("type must be BINARY, MULTIPLE, or NUMERIC".into());
+        return Err("type must be BINARY, MULTIPLE, NUMERIC, INDEPENDENT, or SCALAR".into());
     };
     debit_ante(&slug, user, ante).await?;
     let market = Market {

@@ -7,6 +7,7 @@ pub mod gate;
 pub mod holders;
 pub mod keys;
 pub mod ledger;
+pub mod mechanics;
 pub mod migrate;
 pub mod name;
 pub mod route;

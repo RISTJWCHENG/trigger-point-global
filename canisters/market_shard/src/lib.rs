@@ -162,6 +162,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     if !(amount >= 1.0) || amount > tpg_engine::MAX_STAKE {
         return Err("amount is out of range".into());
     }
+    extra::refuse_closed_kind(&slug)?;
     if extra::is_choice(&slug) {
         return extra::buy_choice(slug, outcome, amount, idem).await;
     }
@@ -235,6 +236,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
 
 #[update]
 async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Result<String, String> {
+    extra::refuse_closed_kind(&slug)?;
     if extra::is_choice(&slug) {
         return extra::sell_choice(slug, outcome, shares, idem).await;
     }
