@@ -30,7 +30,7 @@ Polls are votes, not one of the four types. The card shows them with a Poll pill
 4. **`f64` rounding.** The note wants decimals. We keep `f64` because the TypeScript parity tests compare bit-level pool math. Do not mix a decimal settlement path into the same pot.
 5. **Independent probabilities must not be forced through `buy_multi`.** That pool makes probabilities sum to 1. An independent submarket only needs YES + NO = 1 inside itself. `open_market` stores the given prices. `buy` and `sell` return before the binary pool, and the Next desk rejects the same two types, until each submarket has its own collateral.
 6. **Scalar is not a bucket market.** Showing a numeric bucket card as Scalar would be wrong. Bucket markets stay Categorical. A `SCALAR` row stores the estimate on `probability`, the bounds on `poolYes` and `poolNo`, and `resolutionNote` as `label|unit`.
-7. **Concurrency.** One canister runs one update at a time. A buy awaits one ledger `charge`. The idempotency key stops a retry from moving the pool or the balance twice. Do not add a second await between the version check and the pool write. The router note and a limit fill run after the reply, on a zero-delay timer. Do not fan a trade out to every shard.
+7. **Concurrency.** One canister runs one update at a time. A buy that fits in the Fast balance does not await the ledger. Otherwise it awaits one `charge`. The idempotency key stops a retry from moving the pool or the balance twice. Do not add a second await between the version check and the pool write. The router note and a limit fill run after the reply, on a zero-delay timer. Do not fan a trade out to every shard. Withdraw debits the Fast balance before it awaits `pay_from_pot`.
 8. **Instruction and memory limits.** The tail stores trades and points on the market shard. A hot market grows that blob. Caps already exist on search pages. A scalar or independent market should keep its own slug on one shard, same as today, and should not call the router on the trade path.
 
 ## Recommended design
@@ -55,3 +55,11 @@ Order for the charge path:
 4. `frontend` (`bhxfb-wqaaa-aaaap-qvdjq-cai`), so the desk reads `|bal:` and does not wait on `note_price`.
 
 `scripts/deploy-ic.sh` installs in that order: ledger, market shard, router, social, then the template, then the frontend. `social` does not need a new wasm for this change. Do not upgrade a canister whose module hash already matches.
+
+Order for the Fast balance, after `charge` is already on the ledger:
+
+1. `market_shard`. Memory ids 0–4 stay. The trading book is memory id 5. Deposit and withdraw keys are memory id 6.
+2. The router's stored market-shard wasm template, same reset-then-append sequence.
+3. `frontend`, so the desk can call `my_trading_balance` and show the Fast balance.
+
+`ledger_shard` does not need a new wasm for the Fast balance. `pay_from_pot` and `charge` are the calls deposit, withdraw, and resolution already use.

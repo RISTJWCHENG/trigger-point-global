@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { QUICK_AMOUNTS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
@@ -24,17 +24,21 @@ type Preview = {
 export function BetPanel({
   market,
   balance,
+  tradingBalance = null,
   signedIn,
   selectedAnswerId,
   onSelectAnswer,
+  onOptimistic,
   blocked = false,
   initialOutcome,
 }: {
   market: MarketDetail;
   balance: number | null;
+  tradingBalance?: number | null;
   signedIn: boolean;
   selectedAnswerId?: string;
   onSelectAnswer?: (id: string) => void;
+  onOptimistic?: (patch: { probability: number; answerId?: string } | null) => void;
   blocked?: boolean;
   initialOutcome?: "YES" | "NO";
 }) {
@@ -60,6 +64,14 @@ export function BetPanel({
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [shownWallet, setShownWallet] = useState<number | null>(balance);
+  const [shownFast, setShownFast] = useState<number | null>(tradingBalance);
+  const [fastMode, setFastMode] = useState<"deposit" | "withdraw" | null>(null);
+  const [fastAmount, setFastAmount] = useState("50");
+  const [status, setStatus] = useState<"pending" | "confirmed" | null>(null);
+  const [positionPreview, setPositionPreview] = useState<string | null>(null);
+  useEffect(() => setShownWallet(balance), [balance]);
+  useEffect(() => setShownFast(tradingBalance), [tradingBalance]);
 
   const binaryHolding = market.holdings.find((holding) => holding.answerId === "") ?? null;
   const answerHolding = market.holdings.find((holding) => holding.answerId === answerId) ?? null;
@@ -135,6 +147,20 @@ export function BetPanel({
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
   const payoutLabel = market.type === "BINARY" ? (outcome === "YES" ? t("payoutYes") : t("payoutNo")) : t("payoutChosen");
 
+  async function moveFast() {
+    const amount = Number(fastAmount);
+    if (!(amount >= 1) || !fastMode) return;
+    setError(null);
+    try {
+      const result = await postJson<{ trading: number; wallet: number }>("/api/trading-balance", { action: fastMode, amount, key: `${fastMode}-${Date.now()}` });
+      setShownFast(result.trading);
+      setShownWallet(result.wallet);
+      setFastMode(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not move TP");
+    }
+  }
+
   async function submit() {
     setError(null);
     setNote(null);
@@ -144,9 +170,11 @@ export function BetPanel({
     }
     if (busy.current) return;
     busy.current = true;
-    setPending(true);
+    const marketOrder = !(side === "BUY" && orderType === "LIMIT" && market.type !== "POLL");
+    const snapshot = { wallet: shownWallet, fast: shownFast };
+    if (!marketOrder) setPending(true);
     try {
-      if (side === "BUY" && orderType === "LIMIT" && market.type !== "POLL") {
+      if (!marketOrder) {
         const result = await postJson<{ status: string; remaining: number; probability: number }>(`/api/markets/${market.slug}/limit`, {
           amount: stake,
           outcome: market.type === "BINARY" ? outcome : undefined,
@@ -160,11 +188,22 @@ export function BetPanel({
               ? `Partly filled · ${formatTp(result.remaining)} TP still resting at ${limitPct}%`
               : `Limit resting at ${limitPct}%`,
         );
-      } else if (side === "BUY") {
-        const result = await postJson<{ shares: number; probAfter: number; outcome: string; balance: number }>(
+      } else if (side === "BUY" && preview) {
+        const useFast = shownFast !== null && shownFast + 1e-9 >= stake;
+        if (useFast) setShownFast((shownFast ?? 0) - stake);
+        else if (shownWallet !== null) setShownWallet(shownWallet - stake);
+        setStatus("pending");
+        setPositionPreview(`Position preview · ${formatShares(preview.shares)} ${market.type === "BINARY" ? outcome : "chosen"}`);
+        onOptimistic?.({ probability: preview.after, answerId: market.type === "BINARY" ? undefined : answerId });
+        const result = await postJson<{ shares: number; probAfter: number; outcome: string; balance: number | null; tradingBalance: number | null }>(
           `/api/markets/${market.slug}/bet`,
-          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId, before: preview?.before ?? market.probability },
+          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId, before: preview.before },
         );
+        if (typeof result.balance === "number") setShownWallet(result.balance);
+        if (typeof result.tradingBalance === "number") setShownFast(result.tradingBalance);
+        setPositionPreview(`Position · ${formatShares(result.shares)} ${result.outcome}`);
+        setStatus("confirmed");
+        onOptimistic?.({ probability: result.probAfter, answerId: market.type === "BINARY" ? undefined : answerId });
         setNote(`Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`);
         const posted = comment.trim();
         setAmount("50");
@@ -174,17 +213,31 @@ export function BetPanel({
             .then(() => router.refresh())
             .catch(() => setError("The trade filled, but the comment was not posted."));
         }
-      } else {
-        const result = await postJson<{ amount: number; probAfter: number; realizedPnl: number }>(`/api/markets/${market.slug}/sell`, {
-          shares: Math.min(selling, heldShares),
+      } else if (preview) {
+        const shares = Math.min(selling, heldShares);
+        if (shownFast !== null && preview.proceeds) setShownFast(shownFast + preview.proceeds);
+        setStatus("pending");
+        setPositionPreview(`Selling ${formatShares(shares)} · about ${formatTp(preview.proceeds ?? preview.payout)} TP`);
+        onOptimistic?.({ probability: preview.after, answerId: market.type === "BINARY" ? undefined : answerId });
+        const result = await postJson<{ amount: number; probAfter: number; realizedPnl: number; tradingBalance?: number | null }>(`/api/markets/${market.slug}/sell`, {
+          shares,
           outcome: market.type === "BINARY" ? outcome : undefined,
           answerId: market.type === "BINARY" ? undefined : answerId,
         });
+        if (typeof result.tradingBalance === "number") setShownFast(result.tradingBalance);
+        setPositionPreview(`Sold · ${formatTp(result.amount)} TP`);
+        setStatus("confirmed");
+        onOptimistic?.({ probability: result.probAfter, answerId: market.type === "BINARY" ? undefined : answerId });
         setNote(`Sold for ${formatTp(result.amount)} TP · ${formatSignedTp(result.realizedPnl)} realized`);
         setShareText("");
       }
       router.refresh();
     } catch (caught) {
+      setShownWallet(snapshot.wallet);
+      setShownFast(snapshot.fast);
+      setStatus(null);
+      setPositionPreview(null);
+      onOptimistic?.(null);
       setError(caught instanceof Error ? caught.message : "Trade failed");
     } finally {
       busy.current = false;
@@ -411,7 +464,7 @@ export function BetPanel({
         </dl>
       )}
 
-      {balance !== null && side === "BUY" && stake > balance + 1e-6 && (
+      {side === "BUY" && (shownFast !== null ? stake > (shownFast ?? 0) + (shownWallet ?? 0) + 1e-6 : balance !== null && stake > balance + 1e-6) && (
         <p className="mt-3 text-sm text-no">{t("notEnough")}</p>
       )}
       {error && <p className="mt-3 text-sm text-no">{error}</p>}
@@ -432,8 +485,9 @@ export function BetPanel({
           type="button"
           data-testid="bet-submit"
           disabled={
-            pending ||
-            (side === "BUY" && balance !== null && stake > balance + 1e-6) ||
+            (orderType === "LIMIT" && pending) ||
+            (side === "BUY" &&
+              (shownFast !== null ? stake > (shownFast ?? 0) + (shownWallet ?? 0) + 1e-6 : shownWallet !== null && stake > shownWallet + 1e-6)) ||
             (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY" ? !(stake >= 1) : !preview)
           }
           onClick={() => void submit()}
@@ -454,10 +508,42 @@ export function BetPanel({
           {t("signInTrade")}
         </Link>
       )}
-      {balance !== null && (
-        <p className="mt-2 text-center text-xs text-muted">
-          {t("balanceWord")} <span className="num text-secondary">{formatTp(balance)} TP</span>
+      {status && (
+        <p className="mt-3 text-sm text-secondary" data-testid="trade-status">
+          {status === "pending" ? "Pending on-chain…" : "Confirmed"}
         </p>
+      )}
+      {positionPreview && <p className="mt-1 text-xs text-muted" data-testid="position-preview">{positionPreview}</p>}
+      {shownFast !== null ? (
+        <div className="mt-3 rounded-lg bg-pill px-3 py-2" data-testid="fast-balance">
+          <div className="flex items-center justify-between gap-2 text-xs text-secondary">
+            <span>Fast <span className="num text-ink">{formatTp(shownFast)} TP</span></span>
+            <span>Wallet <span className="num text-ink">{formatTp(shownWallet ?? 0)} TP</span></span>
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button type="button" data-testid="fast-deposit" className={cn("btn h-8 flex-1 text-xs", fastMode === "deposit" ? "bg-card text-ink" : "text-secondary")} onClick={() => setFastMode(fastMode === "deposit" ? null : "deposit")}>
+              Deposit
+            </button>
+            <button type="button" data-testid="fast-withdraw" className={cn("btn h-8 flex-1 text-xs", fastMode === "withdraw" ? "bg-card text-ink" : "text-secondary")} onClick={() => setFastMode(fastMode === "withdraw" ? null : "withdraw")}>
+              Withdraw
+            </button>
+          </div>
+          {fastMode && (
+            <div className="mt-2 flex gap-2">
+              <input value={fastAmount} onChange={(event) => setFastAmount(event.target.value)} inputMode="decimal" className="field h-9" data-testid="fast-amount" aria-label={fastMode === "deposit" ? "Deposit amount" : "Withdraw amount"} />
+              <button type="button" className="btn h-9 shrink-0 bg-card px-3 text-sm text-ink" data-testid="fast-move" onClick={() => void moveFast()}>
+                {fastMode === "deposit" ? "Add" : "Move"}
+              </button>
+            </div>
+          )}
+          {shownFast <= 1e-9 && side === "BUY" && <p className="mt-2 text-[11px] leading-snug text-muted">Fund Fast balance for 1-round trades. A wallet buy still works.</p>}
+        </div>
+      ) : (
+        balance !== null && (
+          <p className="mt-2 text-center text-xs text-muted">
+            {t("balanceWord")} <span className="num text-secondary">{formatTp(balance)} TP</span>
+          </p>
+        )
       )}
       <OpenOrders market={market} />
     </section>

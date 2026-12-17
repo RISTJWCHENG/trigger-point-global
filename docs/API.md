@@ -10,7 +10,7 @@ Routes live in `src/app/api`. Authenticated routes call `getCurrentUser`. Failur
 
 `rateLimit` in `src/lib/rate-limit.ts` is an in-memory window, default 40 requests per 60 seconds per `clientKey`. Routes below name a tighter bucket when they pass one.
 
-Canister methods (router, market shard, ledger shard, social) are listed in `docs/ICP_MIGRATION.md`. They are not HTTP routes. The replica's `/api/markets/:slug/bet` handler reads `bal:<balance>` off the buy receipt and does not wait on `my_balance` or `note_price` when that field is present. The tables below are the Next.js API, which this branch still serves.
+Canister methods (router, market shard, ledger shard, social) are listed in `docs/ICP_MIGRATION.md`. They are not HTTP routes. The replica's `/api/markets/:slug/bet` handler reads `bal:<balance>` and `tbal:<fast balance>` off the buy receipt and does not wait on `my_balance` or `note_price` when a balance tag is present. `GET /api/trading-balance` returns `{ trading, wallet }`. `POST /api/trading-balance` with `{ action: "deposit" | "withdraw", amount, key }` moves that Fast balance on the replica. On the Next desk the same GET reports `trading: 0`, and the POST explains that the move runs on the replica. The tables below are the Next.js API, which this branch still serves.
 
 ## Session
 

@@ -73,6 +73,7 @@ thread_local! {
 }
 
 mod extra;
+mod trading;
 
 pub(crate) fn pool_of(market: &Market) -> Pool {
     Pool { yes: market.yes, no: market.no, p: market.p }
@@ -180,6 +181,58 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         }
     };
     let key = format!("{idem}:{slug}");
+    if let Some(receipt) = APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        extra::schedule_refresh(&slug);
+        extra::schedule_fill(&slug);
+        return Ok(receipt);
+    }
+    if let Some((snapshot, trading_balance)) = trading::take_buy(&user.to_text(), &slug, amount)? {
+        let applied = MARKETS.with(|map| {
+        let mut map = map.borrow_mut();
+        let Some(mut market) = map.get(&slug) else {
+            return Err("market not found".into());
+        };
+        if let Err(error) = MarketGate::claim_version(market.version, seen) {
+            return Err(error);
+        }
+        if market.resolution.is_some() {
+            return Err("market is resolved".into());
+        }
+        let trade = buy_binary(pool_of(&market), yes, amount)?;
+        market.yes = trade.pool.yes;
+        market.no = trade.pool.no;
+        market.probability = trade.after;
+        market.volume += amount;
+        market.pot += amount;
+        if yes {
+            bump_shares(&mut market.shares_yes, user, trade.shares);
+        } else {
+            bump_shares(&mut market.shares_no, user, trade.shares);
+        }
+        market.traders = holder_count(&market);
+        market.version += 1;
+        let after = trade.after;
+        let shares = trade.shares;
+        map.insert(slug.clone(), market);
+        Ok(format!("{shares}|{after}"))
+    });
+    let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    return match applied {
+        Ok(text) => {
+            let receipt = extra::stamp_receipt(&text, None, trading_balance);
+            APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+            extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
+            extra::schedule_fill(&slug);
+            extra::schedule_refresh(&slug);
+            Ok(receipt)
+        }
+        Err(error) => {
+            trading::restore(snapshot);
+            Err(error)
+        }
+    };
+    }
     let balance = match extra::charge_user(key.clone(), user, slug.clone(), amount).await {
         Ok(balance) => balance,
         Err(error) => {
@@ -225,7 +278,8 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     match applied {
         Ok(text) => {
-            let receipt = extra::receipt_with_balance(&text, balance);
+            let trading_balance = trading::balance_of(&user.to_text());
+            let receipt = extra::stamp_receipt(&text, Some(balance), trading_balance);
             APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
             extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
             extra::schedule_fill(&slug);
@@ -275,15 +329,18 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
         }
     };
     let key = format!("sell:{idem}:{slug}");
-    let paid: Result<(), String> = ledger_call("pay_from_pot", (key.clone(), slug.clone(), user, proceeds)).await?;
-    if let Err(error) = paid {
-        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err(error);
-    }
     if let Some(receipt) = APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        extra::schedule_refresh(&slug);
         return Ok(receipt);
     }
+    let (snapshot, trading_balance) = match trading::take_sale(&user.to_text(), &slug, proceeds) {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
     let applied = MARKETS.with(|map| {
         let mut map = map.borrow_mut();
         let mut market = map.get(&slug).ok_or("market not found")?;
@@ -305,13 +362,20 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
         Ok(format!("{proceeds}|{after}"))
     });
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-    if let Ok(text) = &applied {
-        APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
-        let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
-        extra::remember_binary(&slug, &user, &outcome, proceeds, text, false, shares);
-        extra::schedule_refresh(&slug);
+    match applied {
+        Ok(text) => {
+            let receipt = extra::stamp_receipt(&text, None, trading_balance);
+            APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+            let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
+            extra::remember_binary(&slug, &user, &outcome, proceeds, &text, false, shares);
+            extra::schedule_refresh(&slug);
+            Ok(receipt)
+        }
+        Err(error) => {
+            trading::restore(snapshot);
+            Err(error)
+        }
     }
-    applied
 }
 
 #[update]

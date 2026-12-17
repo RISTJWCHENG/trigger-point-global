@@ -207,6 +207,37 @@ async function handleApi(url: string, init?: RequestInit) {
     if (saved?.Err) return Response.json({ error: saved.Err }, { status: 400 });
     return Response.json({ ok: true });
   }
+  if (url === "/api/trading-balance" && method === "GET") {
+    let trading: number | null = null;
+    if (market.my_trading_balance) {
+      try {
+        trading = Number(await market.my_trading_balance());
+      } catch {
+        trading = null;
+      }
+    }
+    const wallet = Number(await ledger.my_balance());
+    return Response.json({ trading, wallet });
+  }
+  if (url === "/api/trading-balance" && method === "POST") {
+    const amount = Number(body.amount);
+    const key = text(body.key) || `${Date.now()}`;
+    const action = text(body.action) === "withdraw" ? "withdraw" : "deposit";
+    const call = async () =>
+      action === "withdraw"
+        ? ((await market.withdraw_trading_balance(amount, key)) as { Ok?: number; Err?: string })
+        : ((await market.deposit_trading_balance(amount, key)) as { Ok?: number; Err?: string });
+    let result: { Ok?: number; Err?: string };
+    try {
+      result = await call();
+    } catch {
+      result = await call();
+    }
+    if (result?.Err) return Response.json({ error: result.Err }, { status: 400 });
+    const trading = Number(result?.Ok);
+    const wallet = Number(await ledger.my_balance());
+    return Response.json({ trading, wallet });
+  }
   const bet = url.match(/^\/api\/markets\/([^/]+)\/(bet|sell|limit)$/);
   if (bet && method === "POST") {
     const [, slug, kind] = bet;
@@ -215,18 +246,18 @@ async function handleApi(url: string, init?: RequestInit) {
       const side = text(body.outcome) || text(body.answerId) || "YES";
       const raw = ok((await market.buy(slug, side, Number(body.amount), idem)) as { Ok?: string; Err?: string }) as string;
       const parsed = parseBuyReceipt(raw);
-      const balance = parsed.balance === null ? Number(await ledger.my_balance()) : parsed.balance;
+      const balance = parsed.balance === null && parsed.trading === null ? Number(await ledger.my_balance()) : parsed.balance;
       const before = Number(body.before);
       if (social?.note_price && Number.isFinite(before) && Number.isFinite(parsed.probAfter)) {
         void social.note_price(slug, before, parsed.probAfter, "").catch(() => {});
       }
-      return Response.json({ shares: parsed.shares, probAfter: parsed.probAfter, outcome: side, balance });
+      return Response.json({ shares: parsed.shares, probAfter: parsed.probAfter, outcome: side, balance, tradingBalance: parsed.trading });
     }
     if (kind === "sell") {
       const side = text(body.outcome) || text(body.answerId) || "YES";
       const raw = ok((await market.sell(slug, side, Number(body.shares), idem)) as { Ok?: string; Err?: string }) as string;
-      const [amount, after] = raw.split("|").map(Number);
-      return Response.json({ amount, probAfter: after, realizedPnl: 0 });
+      const parsed = parseBuyReceipt(raw);
+      return Response.json({ amount: parsed.shares, probAfter: parsed.probAfter, realizedPnl: 0, tradingBalance: parsed.trading });
     }
     const outcome = text(body.outcome) || text(body.answerId) || "YES";
     const raw = ok((await market.place_limit(slug, outcome, Number(body.amount), Number(body.limitProb), idem)) as { Ok?: string; Err?: string }) as string;

@@ -99,9 +99,13 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
-## Round 38
+## Round 39
 
 The market card title is Readex Pro at regular weight, with a line height of 1.4 and a fixed 4.2em slot. A one-line or two-line question leaves the empty lines in place, so the probability panel, the outcome bars, and the scalar range start at the same height on every card in a row. A longer question still clamps at three lines. Hover on Atelier is `#2E8B3C` / `#59B843`, and on Stone `#2A8249` / `#52B36A`. Charcoal stays `#B5D17A` / `#7C9A47`.
+
+## Round 38
+
+A funded Fast balance trades inside the market shard. `buy`, `buy_choice`, `sell`, and `sell_choice` do not call the ledger when the stake fits in that balance, so the update is one consensus round. The receipt adds `|tbal:<balance>` and still appends `|bal:<wallet>` when the wallet was charged. If the Fast balance is short, the buy falls back to `charge`. A sell always credits the Fast balance. Deposit pulls TP with `charge` into a shard custody pot. Withdraw debits the Fast balance before the ledger pays it back, and restores the debit if that pay is refused. Resolution pays the market ledger pot first and the custody pot for escrow, and leaves trading balances in place. The books are new stable memory: id 5 for the trading book and id 6 for deposit and withdraw keys. Markets, tails, and the ledger balance book are not rewritten. The trade panel shows Fast and Wallet, a deposit and withdraw control, and a Pending on-chain / Confirmed pill. The probability moves from the local preview before the receipt returns, and rolls back if the trade fails. Nothing in this round is deployed.
 
 ## Round 37
 
