@@ -36,6 +36,9 @@ service : {
   cancel_limit : (text, text) -> (variant { Ok : text; Err : text });
   activity : (text) -> (record { kind : text; answers : vec record { id : text; text : text; pool : float64; probability : float64 }; points : vec record { t : nat64; p : float64 }; trades : vec record { id : text; user : principal; name : text; outcome : text; side : text; amount : float64; shares : float64; before : float64; after : float64; at : nat64 }; orders : vec record { id : text; user : principal; outcome : text; limit_prob : float64; remaining : float64; status : text }; books : vec record { user : principal; side : text; shares : float64; invested : float64 } }) query;
   my_positions : () -> (vec record { slug : text; question : text; topic : text; kind : text; side : text; shares : float64; invested : float64; probability : float64; resolved : bool }) query;
+  my_trading_balance : () -> (float64) query;
+  deposit_trading_balance : (float64, text) -> (variant { Ok : float64; Err : text });
+  withdraw_trading_balance : (float64, text) -> (variant { Ok : float64; Err : text });
   rename_mine : (text) -> (variant { Ok : nat32; Err : text });
   seed_demo : () -> (text);
   version : () -> (nat32) query;

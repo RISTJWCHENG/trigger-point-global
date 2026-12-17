@@ -188,6 +188,16 @@ pub fn receipt_with_balance(body: &str, balance: f64) -> String {
     format!("{body}|bal:{balance}")
 }
 
+/// Wallet balance when this trade charged the ledger, plus the shard trading balance.
+pub fn stamp_receipt(body: &str, wallet: Option<f64>, trading: f64) -> String {
+    let mut out = body.to_string();
+    if let Some(wallet) = wallet {
+        out.push_str(&format!("|bal:{wallet}"));
+    }
+    out.push_str(&format!("|tbal:{trading}"));
+    out
+}
+
 /// True only when a fill would reach `peel` / `commit`. An empty book stays local.
 pub fn resting_limit_wants_ledger(kind_binary: bool, has_open: bool, price: f64, limit_prob: f64, spend: f64) -> bool {
     kind_binary && has_open && price + 1e-8 < limit_prob && spend >= 1.0
@@ -438,6 +448,27 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
     let user = caller();
     let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
     let key = format!("{idem}:{slug}");
+    if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_refresh(&slug);
+        return Ok(receipt);
+    }
+    if let Some((snapshot, trading_balance)) = crate::trading::take_buy(&user.to_text(), &slug, amount)? {
+        let applied = apply_choice_buy(&slug, user, &answer, amount);
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return match applied {
+            Ok(text) => {
+                let receipt = stamp_receipt(&text, None, trading_balance);
+                crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+                schedule_refresh(&slug);
+                Ok(receipt)
+            }
+            Err(error) => {
+                crate::trading::restore(snapshot);
+                Err(error)
+            }
+        };
+    }
     let balance = match charge_user(key.clone(), user, slug.clone(), amount).await {
         Ok(balance) => balance,
         Err(error) => {
@@ -454,7 +485,8 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     match applied {
         Ok(text) => {
-            let receipt = receipt_with_balance(&text, balance);
+            let trading_balance = crate::trading::balance_of(&user.to_text());
+            let receipt = stamp_receipt(&text, Some(balance), trading_balance);
             crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
             schedule_refresh(&slug);
             Ok(receipt)
@@ -532,11 +564,18 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
         }
     };
     let key = format!("sell:{idem}:{slug}");
-    let paid: Result<(), String> = ledger_call("pay_from_pot", (key.clone(), slug.clone(), user, proceeds)).await?;
-    if let Err(error) = paid {
+    if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err(error);
+        schedule_refresh(&slug);
+        return Ok(receipt);
     }
+    let (_snapshot, trading_balance) = match crate::trading::take_sale(&user.to_text(), &slug, proceeds) {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
     let mut tail = load_tail(&slug);
     for (row, pool) in tail.answers.iter_mut().zip(next.iter()) {
         row.pool = *pool;
@@ -561,8 +600,10 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
         market.version += 1;
     });
     let _ = (before, GATE.with(|gate| gate.borrow_mut().leave(&slug, token)));
+    let receipt = stamp_receipt(&format!("{proceeds}|{shown}"), None, trading_balance);
+    crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
     schedule_refresh(&slug);
-    Ok(format!("{proceeds}|{shown}"))
+    Ok(receipt)
 }
 
 pub async fn resolve_market(slug: String, raw: String) -> Result<String, String> {
@@ -621,19 +662,10 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
             return Err(error);
         }
     };
-    for (index, credit) in credits.iter().enumerate() {
-        if credit.amount <= 1e-8 {
-            continue;
-        }
-        let Ok(who) = Principal::from_text(&credit.user) else {
-            continue;
-        };
-        let key = format!("resolve:{slug}:{index}");
-        let paid: Result<(), String> = ledger_call("pay_from_pot", (key, slug.clone(), who, credit.amount)).await?;
-        if let Err(error) = paid {
-            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-            return Err(error);
-        }
+    let pairs: Vec<(String, f64)> = credits.iter().map(|credit| (credit.user.clone(), credit.amount)).collect();
+    if let Err(error) = crate::trading::pay_resolution(&slug, &pairs, market.pot).await {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err(error);
     }
     let stored = if resolution == "ANSWER" { winner.clone() } else { resolution.to_string() };
     let shown = if resolution == "YES" { 1.0 } else if resolution == "NO" { 0.0 } else { probability };
