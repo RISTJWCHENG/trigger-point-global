@@ -30,13 +30,13 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
   return (
     <article className="group surface flex h-full flex-col rounded-[12px] p-3 transition-colors duration-150 hover:border-[var(--card-hover-border)]" data-testid="market-card" data-slug={market.slug}>
       <div className="flex items-center justify-between gap-2 text-[12px]">
-        <Link href={`/?topic=${topicId}&fy=0`} className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
+        <Link href={`/?topic=${topicId}&fy=0`} className="flex min-w-0 items-center gap-1.5 font-normal text-ink">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
           <span className="truncate">{topicName}</span>
         </Link>
         <span className="flex shrink-0 items-center gap-1 text-ink">
           <ClockIcon />
-          <span className="font-semibold">{daysLeft(market.closeAt)}</span>
+          <span className="font-normal">{daysLeft(market.closeAt)}</span>
           <span className="font-medium text-muted">({closePhrase(market.closeAt, t("closes"), t("closed"))})</span>
         </span>
       </div>

@@ -101,7 +101,7 @@ Creating a market debits the ante. Resolution pays shareholders, or refunds inve
 
 ## Round 36
 
-Hovering a market card turns the border and the title the same olive, together, over 150ms. Atelier uses `#3F5E2A` on the title and `#88A652` on the border. Stone uses `#3D5342` and `#8C9A68`. Charcoal uses `#B5D17A` and `#7C9A47`. The card corner stays 12px in Atelier. The theme rule that set every surface to 18px no longer wins.
+Hovering a market card turns the border and the title the same olive, together, over 150ms. The category and the days-left label in the header stay regular weight. Atelier uses `#3F5E2A` on the title and `#88A652` on the border. Stone uses `#3D5342` and `#8C9A68`. Charcoal uses `#B5D17A` and `#7C9A47`. The card corner stays 12px in Atelier. The theme rule that set every surface to 18px no longer wins.
 
 ## Round 35
 
