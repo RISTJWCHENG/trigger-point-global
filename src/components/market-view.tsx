@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "./avatar";
 import { CommentThread } from "./comment-thread";
 import { BetPanel } from "./bet-panel";
@@ -33,15 +33,42 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   );
   const topic = TOPICS.find((item) => item.label === market.topic || item.id === market.topic.toLowerCase());
   const topicId = topic?.id ?? "all";
-  const leader = [...market.answers].sort((a, b) => b.probability - a.probability)[0];
-  const scalar = market.type === "SCALAR" ? market.scalar : null;
-  const headline = scalar ? scalar.estimate : market.type !== "BINARY" && leader ? leader.probability : market.probability;
-  const headlineLabel = scalar ? scalar.label : market.type !== "BINARY" && leader ? leader.text : "chance";
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
   const phase = marketPhase(market.closeAt, market.resolution);
   const canResolve = Boolean(user && user.id === market.creatorId && !market.resolution);
   const blocked = Boolean(user && market.creatorBlocked && user.id === market.creatorId);
   const [subsidyOpen, setSubsidyOpen] = useState(false);
+  const [echo, setEcho] = useState<{ probability: number; answerId?: string } | null>(null);
+  const [tradingBalance, setTradingBalance] = useState<number | null>(null);
+  useEffect(() => {
+    if (!user) {
+      setTradingBalance(null);
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/trading-balance")
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as { trading?: number | null };
+      })
+      .then((data) => {
+        if (!cancelled && typeof data?.trading === "number") setTradingBalance(data.trading);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, market.slug, market.probability]);
+  const echoedAnswers = useMemo(() => {
+    if (!echo?.answerId) return market.answers;
+    return market.answers.map((answer) => (answer.id === echo.answerId ? { ...answer, probability: echo.probability } : answer));
+  }, [echo, market.answers]);
+  const echoedPoints = echo ? [...market.points, { t: Date.now(), p: echo.probability, snapshot: market.points.at(-1)?.snapshot ?? {} }] : market.points;
+  const leader = [...echoedAnswers].sort((a, b) => b.probability - a.probability)[0];
+  const scalar = market.type === "SCALAR" ? market.scalar : null;
+  const headline = scalar ? scalar.estimate : echo && market.type === "BINARY" ? echo.probability : market.type !== "BINARY" && leader ? leader.probability : market.probability;
+  const headlineLabel = scalar ? scalar.label : market.type !== "BINARY" && leader ? leader.text : "chance";
+  const viewMarket = { ...market, answers: echoedAnswers, probability: typeof headline === "number" ? headline : market.probability };
 
   return (
     <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-36 lg:grid-cols-[minmax(0,1fr)_332px] lg:px-8 lg:pb-10">
@@ -89,7 +116,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         {market.type !== "POLL" && (
           <div className="surface mt-5 p-4">
             <ProbChart
-              points={market.points}
+              points={echoedPoints}
               answers={market.answers}
               type={market.type === "BINARY" || market.type === "SCALAR" ? "BINARY" : "MULTIPLE"}
               markers={
@@ -116,9 +143,9 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
           </p>
         )}
         {market.type === "MULTIPLE" && !market.resolution && (
-          <OutcomeBoard market={market} selected={answerId} onSelect={setAnswerId} />
+          <OutcomeBoard market={viewMarket} selected={answerId} onSelect={setAnswerId} />
         )}
-        {market.type === "NUMERIC" && <Histogram market={market} selected={answerId} onSelect={setAnswerId} />}
+        {market.type === "NUMERIC" && <Histogram market={viewMarket} selected={answerId} onSelect={setAnswerId} />}
         {market.type === "POLL" && <PollBoard market={market} signedIn={Boolean(user)} />}
         {market.type === "BINARY" && <OrderBook book={market.orderBook} />}
         <Tabs market={market} signedIn={Boolean(user)} />
@@ -144,9 +171,11 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
           <BetPanel
             market={market}
             balance={user?.balance ?? null}
+            tradingBalance={tradingBalance}
             signedIn={Boolean(user)}
             selectedAnswerId={answerId}
             onSelectAnswer={setAnswerId}
+            onOptimistic={setEcho}
             blocked={blocked}
             initialOutcome={initialOutcome}
           />
@@ -180,9 +209,11 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
             <BetPanel
               market={market}
               balance={user?.balance ?? null}
+              tradingBalance={tradingBalance}
               signedIn={Boolean(user)}
               selectedAnswerId={answerId}
               onSelectAnswer={setAnswerId}
+              onOptimistic={setEcho}
               blocked={blocked}
               initialOutcome={initialOutcome}
             />

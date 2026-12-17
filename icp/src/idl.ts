@@ -98,6 +98,9 @@ export const marketIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
       orders: IDL.Vec(IDL.Record({ id: IDL.Text, user: IDL.Principal, outcome: IDL.Text, limit_prob: IDL.Float64, remaining: IDL.Float64, status: IDL.Text })),
       books: IDL.Vec(IDL.Record({ user: IDL.Principal, side: IDL.Text, shares: IDL.Float64, invested: IDL.Float64 })),
     })], ["query"]),
+    my_trading_balance: IDL.Func([], [IDL.Float64], ["query"]),
+    deposit_trading_balance: IDL.Func([IDL.Float64, IDL.Text], [result(IDL.Float64)], []),
+    withdraw_trading_balance: IDL.Func([IDL.Float64, IDL.Text], [result(IDL.Float64)], []),
     my_positions: IDL.Func([], [IDL.Vec(IDL.Record({
       slug: IDL.Text, question: IDL.Text, topic: IDL.Text, kind: IDL.Text, side: IDL.Text,
       shares: IDL.Float64, invested: IDL.Float64, probability: IDL.Float64, resolved: IDL.Bool,

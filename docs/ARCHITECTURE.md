@@ -18,7 +18,7 @@ TriggerPointGlobal is a Next.js 15 App Router app. The server renders pages, the
 
 `src/lib` holds the domain. `db.ts` is the only Prisma client. `queries.ts` reads. `market-service.ts` writes. `auth.ts` owns the session cookie. `cpmm.ts`, `ledger.ts`, `limits.ts`, `liquidity.ts`, `polls.ts`, and `lifecycle.ts` are pure. `seed.ts` fills an empty database. `i18n.ts` is the English copy. `scripts/check-integrity.ts` reads through that same client.
 
-The Internet Computer layout is a second deployment, not a replacement of this app. `canisters/router` is the index and shard factory. `market_shard` holds one market's pool. `ledger_shard` holds TP, bucketed by principal. A buy debits that ledger with one `charge` call. The index refresh runs after the trade replies. `social` holds comments, alerts, and the rest of the social graph. `icp/` is the static UI. The map, the debit, and the cycle floor are in `docs/ICP_MIGRATION.md`.
+The Internet Computer layout is a second deployment, not a replacement of this app. `canisters/router` is the index and shard factory. `market_shard` holds one market's pool. `ledger_shard` holds TP, bucketed by principal. A funded Fast balance is debited on the market shard, with no ledger call. Otherwise a buy debits the ledger with one `charge` call. The index refresh runs after the trade replies. `social` holds comments, alerts, and the rest of the social graph. `icp/` is the static UI. The map, the debit, and the cycle floor are in `docs/ICP_MIGRATION.md`.
 
 `prisma` holds `schema.prisma` and the SQLite file. `prisma/seed.ts` calls `seedDatabase`.
 
