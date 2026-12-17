@@ -1,5 +1,6 @@
 use candid::{CandidType, Principal};
 use ic_cdk::{caller, query, update};
+use std::collections::BTreeMap;
 use ic_stable_structures::memory_manager::{MemoryId, MemoryManager, VirtualMemory};
 use ic_stable_structures::storable::Bound;
 use ic_stable_structures::{DefaultMemoryImpl, StableBTreeMap, StableCell, Storable};
@@ -13,6 +14,9 @@ use tpg_engine::migrate::migrate;
 use tpg_engine::{SCHEMA_VERSION, STARTING_TP};
 
 type Memory = VirtualMemory<DefaultMemoryImpl>;
+
+/// Charge balances. The balance book stays on memory 0. This map is new.
+const CHARGE_MEMORY_ID: u8 = 8;
 
 #[derive(CandidType, Deserialize, Clone, Debug)]
 struct StoredBook {
@@ -73,6 +77,10 @@ thread_local! {
     // Principal -> hash and masked tail. Memory 0 is not rewritten.
     static KEY_USER: RefCell<StableBTreeMap<String, String, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(7))),
+    ));
+    /// Idempotency key -> f64 bits of the balance recorded when `charge` first succeeded.
+    static CHARGE_BALANCE: RefCell<StableBTreeMap<String, u64, Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(CHARGE_MEMORY_ID))),
     ));
 }
 
@@ -377,27 +385,54 @@ fn release(key: String) -> Result<(), String> {
     Ok(())
 }
 
+fn refund_committed(key: String) -> Result<(), String> {
+    let mut book = load();
+    book.refund_commit(&key)?;
+    save(&book);
+    CHARGE_BALANCE.with(|map| map.borrow_mut().remove(&key));
+    Ok(())
+}
+
 #[update]
 fn refund_commit(key: String) -> Result<(), String> {
     assert_market_caller()?;
+    refund_committed(key)
+}
+
+/// Same refund as `refund_commit`, named for a debit that arrived through `charge`.
+/// A controller or an authorized market shard may call it.
+#[update]
+fn refund_charge(key: String) -> Result<(), String> {
+    assert_charge_caller()?;
+    refund_committed(key)
+}
+
+fn assert_charge_caller() -> Result<(), String> {
+    if is_controller() {
+        return Ok(());
+    }
+    assert_market_caller()
+}
+
+/// One debit: available TP moves into the market pot.
+/// A controller or an authorized market shard may call it.
+/// Replaying `key` returns the balance recorded on the first success and does not debit again.
+#[update]
+fn charge(key: String, user: Principal, market: String, amount: f64) -> Result<f64, String> {
+    assert_charge_caller()?;
     let mut book = load();
-    let Some(row) = book.reserves.get(&key).cloned() else {
-        return Err("unknown reserve".into());
-    };
-    if row.state != ReserveState::Committed {
-        return Err("reserve is not committed".into());
+    let mut recorded = BTreeMap::new();
+    if let Some(bits) = CHARGE_BALANCE.with(|map| map.borrow().get(&key)) {
+        recorded.insert(key.clone(), bits);
     }
-    let pot = book.pot(&row.market);
-    if pot + 1e-6 < row.amount {
-        return Err("pot is short".into());
+    let settled = tpg_engine::ledger::settle_charge(&mut book, &mut recorded, &key, &user.to_text(), &market, amount)?;
+    if !settled.replay {
+        save(&book);
+        if let Some(bits) = recorded.get(&key) {
+            CHARGE_BALANCE.with(|map| map.borrow_mut().insert(key, *bits));
+        }
     }
-    book.pots.insert(row.market.clone(), pot - row.amount);
-    *book.available.entry(row.user.clone()).or_insert(0.0) += row.amount;
-    if let Some(stored) = book.reserves.get_mut(&key) {
-        stored.state = ReserveState::Released;
-    }
-    save(&book);
-    Ok(())
+    Ok(settled.balance)
 }
 
 #[update]
@@ -473,6 +508,87 @@ fn post_upgrade() {
             stored.schema = next;
             cell.borrow_mut().set(stored).expect("migrate");
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CHARGE_MEMORY_ID;
+    use super::StoredBook;
+    use ic_stable_structures::Storable;
+    use std::collections::BTreeMap;
+    use tpg_engine::ledger::{settle_charge, LedgerBook};
+    use tpg_engine::migrate::migrate;
+
+    #[test]
+    fn charge_records_use_a_new_memory_and_leave_the_balance_book() {
+        let used_before = [0u8, 1, 2, 3, 4, 5, 6, 7];
+        assert!(!used_before.contains(&CHARGE_MEMORY_ID));
+        let (version, steps) = migrate(2);
+        assert_eq!(version, 2);
+        assert!(steps.is_empty());
+        let book = StoredBook { schema: 2, available: vec![("ada".into(), 1000.0)], pots: vec![("m".into(), 200.0)], reserves: vec![] };
+        let back = StoredBook::from_bytes(book.to_bytes());
+        assert_eq!(back.schema, 2);
+        assert_eq!(back.available, book.available);
+        assert_eq!(back.pots, book.pots);
+        assert!(back.reserves.is_empty());
+    }
+
+    #[test]
+    fn charge_is_idempotent_and_records_the_balance() {
+        let mut book = LedgerBook::default();
+        book.open_account("ada", 1000.0);
+        let before = book.supply();
+        let mut recorded = BTreeMap::new();
+        let first = settle_charge(&mut book, &mut recorded, "buy:1", "ada", "m", 40.0).unwrap();
+        assert!(!first.replay);
+        assert!((first.balance - 960.0).abs() < 1e-9);
+        assert!((book.pot("m") - 40.0).abs() < 1e-9);
+        assert!((book.supply() - before).abs() < 1e-9);
+        settle_charge(&mut book, &mut recorded, "buy:2", "ada", "m", 10.0).unwrap();
+        let replay = settle_charge(&mut book, &mut recorded, "buy:1", "ada", "m", 40.0).unwrap();
+        assert!(replay.replay);
+        assert!((replay.balance - 960.0).abs() < 1e-9);
+        assert!((book.balance("ada") - 950.0).abs() < 1e-9);
+        assert!((book.pot("m") - 50.0).abs() < 1e-9);
+        assert!((book.supply() - before).abs() < 1e-9);
+    }
+
+    #[test]
+    fn charge_refuses_a_short_balance_and_a_reused_key() {
+        let mut book = LedgerBook::default();
+        book.open_account("ada", 30.0);
+        let mut recorded = BTreeMap::new();
+        let err = settle_charge(&mut book, &mut recorded, "buy:1", "ada", "m", 40.0).unwrap_err();
+        assert!(err.contains("Not enough TP"));
+        assert!((book.balance("ada") - 30.0).abs() < 1e-9);
+        assert!(book.pot("m").abs() < 1e-9);
+        settle_charge(&mut book, &mut recorded, "buy:1", "ada", "m", 10.0).unwrap();
+        let reused = settle_charge(&mut book, &mut recorded, "buy:1", "ada", "m", 12.0).unwrap_err();
+        assert!(reused.contains("different terms"));
+        assert!((book.pot("m") - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn refund_after_a_failed_trade_restores_the_pot_and_blocks_a_replay() {
+        let mut book = LedgerBook::default();
+        book.open_account("ada", 1000.0);
+        let before = book.supply();
+        let mut recorded = BTreeMap::new();
+        settle_charge(&mut book, &mut recorded, "buy:bad", "ada", "m", 25.0).unwrap();
+        book.refund_commit("buy:bad").unwrap();
+        recorded.remove("buy:bad");
+        assert!((book.balance("ada") - 1000.0).abs() < 1e-9);
+        assert!(book.pot("m").abs() < 1e-9);
+        assert!((book.supply() - before).abs() < 1e-9);
+        let replay = settle_charge(&mut book, &mut recorded, "buy:bad", "ada", "m", 25.0).unwrap_err();
+        assert!(replay.contains("released"));
+        assert!((book.balance("ada") - 1000.0).abs() < 1e-9);
+        book.reserve("limit:1", "ada", "m", 15.0, 0, 1_000).unwrap();
+        book.commit("limit:1").unwrap();
+        assert!((book.pot("m") - 15.0).abs() < 1e-9);
+        assert!((book.balance("ada") - 985.0).abs() < 1e-9);
     }
 }
 

@@ -13,6 +13,7 @@ import { Shell, type ShellUser } from "@/components/shell";
 import { chartHistory } from "@/lib/chart-history";
 import { binarySpark } from "@/lib/sparkline";
 import { TOPICS } from "@/lib/constants";
+import { parseBuyReceipt } from "@/lib/trade-receipt";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
 import { useI18n } from "@/components/lang";
 import { TopicBlurb, TopicName } from "@/components/topic-name";
@@ -156,7 +157,7 @@ async function handleApi(url: string, init?: RequestInit) {
     return Response.json({ ok: true, apiKey: null });
   }
   if (!currentIdentity()) return Response.json({ error: "Sign in first" }, { status: 401 });
-  const { market, ledger } = await actors();
+  const { market, ledger, social } = await actors();
   if (url === "/api/bonus") {
     const result = ok((await ledger.claim_bonus()) as { Ok?: number; Err?: string }) as number;
     return Response.json({ awarded: true, balance: result, message: "50 TP added." });
@@ -213,17 +214,13 @@ async function handleApi(url: string, init?: RequestInit) {
     if (kind === "bet") {
       const side = text(body.outcome) || text(body.answerId) || "YES";
       const raw = ok((await market.buy(slug, side, Number(body.amount), idem)) as { Ok?: string; Err?: string }) as string;
-      const [shares, after] = raw.split("|").map(Number);
-      const balance = Number(await ledger.my_balance());
-      const social = (await actors()).social;
-      if (social?.note_price && Number.isFinite(Number(body.before)) && Number.isFinite(after)) {
-        try {
-          await social.note_price(slug, Number(body.before), after, "");
-        } catch {
-          /* the trade already settled */
-        }
+      const parsed = parseBuyReceipt(raw);
+      const balance = parsed.balance === null ? Number(await ledger.my_balance()) : parsed.balance;
+      const before = Number(body.before);
+      if (social?.note_price && Number.isFinite(before) && Number.isFinite(parsed.probAfter)) {
+        void social.note_price(slug, before, parsed.probAfter, "").catch(() => {});
       }
-      return Response.json({ shares, probAfter: after, outcome: side, balance });
+      return Response.json({ shares: parsed.shares, probAfter: parsed.probAfter, outcome: side, balance });
     }
     if (kind === "sell") {
       const side = text(body.outcome) || text(body.answerId) || "YES";
@@ -236,7 +233,6 @@ async function handleApi(url: string, init?: RequestInit) {
     const [status, remaining, probability] = raw.split("|");
     return Response.json({ status, remaining: Number(remaining), probability: Number(probability) });
   }
-  const social = (await actors()).social;
   if (!social) return Response.json({ error: "The social canister is not configured" }, { status: 400 });
   const comment = url.match(/^\/api\/markets\/([^/]+)\/comments$/);
   if (comment && method === "POST") {

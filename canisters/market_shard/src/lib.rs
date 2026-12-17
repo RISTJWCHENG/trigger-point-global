@@ -172,21 +172,25 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     }
     let user = caller();
     let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
-    let seen = MARKETS.with(|map| map.borrow().get(&slug).map(|market| market.version)).ok_or("market not found")?;
+    let seen = match MARKETS.with(|map| map.borrow().get(&slug).map(|market| market.version)) {
+        Some(version) => version,
+        None => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err("market not found".into());
+        }
+    };
     let key = format!("{idem}:{slug}");
-    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, 30_000_000_000u64)).await?;
-    if let Err(error) = reserved {
-        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err(error);
-    }
-    let committed: Result<(), String> = ledger_call("commit", (key.clone(),)).await?;
-    if let Err(error) = committed {
-        let _ = ledger_call::<Result<(), String>>("release", (key,)).await;
-        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err(error);
-    }
+    let balance = match extra::charge_user(key.clone(), user, slug.clone(), amount).await {
+        Ok(balance) => balance,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
     if let Some(receipt) = APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        extra::schedule_refresh(&slug);
+        extra::schedule_fill(&slug);
         return Ok(receipt);
     }
     let applied = MARKETS.with(|map| {
@@ -221,11 +225,12 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     match applied {
         Ok(text) => {
-            APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
+            let receipt = extra::receipt_with_balance(&text, balance);
+            APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
             extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
-            let _ = extra::fill_one(&slug).await;
-            extra::refresh_index(&slug).await;
-            Ok(text)
+            extra::schedule_fill(&slug);
+            extra::schedule_refresh(&slug);
+            Ok(receipt)
         }
         Err(error) => {
             let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
@@ -304,7 +309,7 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
         APPLIED.with(|map| map.borrow_mut().insert(key, text.clone()));
         let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
         extra::remember_binary(&slug, &user, &outcome, proceeds, text, false, shares);
-        extra::refresh_index(&slug).await;
+        extra::schedule_refresh(&slug);
     }
     applied
 }

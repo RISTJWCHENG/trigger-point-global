@@ -16,6 +16,32 @@ pub struct Reserve {
     pub expires_at: u64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChargeResult {
+    pub balance: f64,
+    /// True when this key was already committed. The caller must not debit again.
+    pub replay: bool,
+}
+
+/// Applies `charge` and remembers the balance from the first successful debit.
+/// A replay returns that recorded balance, even if the user has traded since.
+pub fn settle_charge(
+    book: &mut LedgerBook,
+    recorded: &mut BTreeMap<String, u64>,
+    key: &str,
+    user: &str,
+    market: &str,
+    amount: f64,
+) -> Result<ChargeResult, String> {
+    let outcome = book.charge(key, user, market, amount)?;
+    if outcome.replay {
+        let balance = recorded.get(key).copied().map(f64::from_bits).unwrap_or(outcome.balance);
+        return Ok(ChargeResult { balance, replay: true });
+    }
+    recorded.insert(key.to_string(), outcome.balance.to_bits());
+    Ok(outcome)
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct LedgerBook {
     pub available: BTreeMap<String, f64>,
@@ -75,6 +101,70 @@ impl LedgerBook {
                 expires_at: now.saturating_add(ttl),
             },
         );
+        Ok(())
+    }
+
+    /// Debit `amount` and credit the market pot in one step.
+    /// A second call with the same key and the same terms does not move TP again.
+    /// `replay` is true when the key was already committed. The balance on a replay
+    /// is the user's balance now; the canister stores the balance from the first charge
+    /// and returns that instead.
+    pub fn charge(&mut self, key: &str, user: &str, market: &str, amount: f64) -> Result<ChargeResult, String> {
+        if !(amount > 0.0) || !amount.is_finite() {
+            return Err("amount must be positive".into());
+        }
+        if let Some(existing) = self.reserves.get(key) {
+            let same = existing.user == user && existing.market == market && (existing.amount - amount).abs() < 1e-9;
+            if !same {
+                return Err("idempotency key reused with different terms".into());
+            }
+            return match existing.state {
+                ReserveState::Committed => Ok(ChargeResult { balance: self.balance(user), replay: true }),
+                ReserveState::Released => Err("reserve was released".into()),
+                ReserveState::Reserved => {
+                    self.commit(key)?;
+                    Ok(ChargeResult { balance: self.balance(user), replay: false })
+                }
+            };
+        }
+        let bal = self.balance(user);
+        if bal + 1e-9 < amount {
+            return Err("Not enough TP".into());
+        }
+        let next = bal - amount;
+        self.available.insert(user.to_string(), next);
+        *self.pots.entry(market.to_string()).or_insert(0.0) += amount;
+        self.reserves.insert(
+            key.to_string(),
+            Reserve {
+                user: user.to_string(),
+                market: market.to_string(),
+                amount,
+                state: ReserveState::Committed,
+                expires_at: u64::MAX,
+            },
+        );
+        Ok(ChargeResult { balance: next, replay: false })
+    }
+
+    /// Undo a committed charge or a reserve that was already committed.
+    /// A released or still-reserved key is refused. Committed TP returns to the user.
+    pub fn refund_commit(&mut self, key: &str) -> Result<(), String> {
+        let Some(row) = self.reserves.get(key).cloned() else {
+            return Err("unknown reserve".into());
+        };
+        if row.state != ReserveState::Committed {
+            return Err("reserve is not committed".into());
+        }
+        let pot = self.pot(&row.market);
+        if pot + 1e-6 < row.amount {
+            return Err("pot is short".into());
+        }
+        self.pots.insert(row.market.clone(), pot - row.amount);
+        *self.available.entry(row.user.clone()).or_insert(0.0) += row.amount;
+        if let Some(stored) = self.reserves.get_mut(key) {
+            stored.state = ReserveState::Released;
+        }
         Ok(())
     }
 
