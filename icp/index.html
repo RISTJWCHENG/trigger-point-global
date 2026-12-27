@@ -16,8 +16,12 @@
         localStorage.removeItem("tpg-lang");
         document.documentElement.dataset.lang = "en";
         document.documentElement.lang = "en";
+        var n = localStorage.getItem("tpg.mobileNavPosition");
+        if (n !== "left" && n !== "bottom") n = "right";
+        document.documentElement.dataset.mobileNav = n;
       } catch (e) {
         document.documentElement.dataset.theme = "atelier";
+        document.documentElement.dataset.mobileNav = "right";
       }
     </script>
   </head>
