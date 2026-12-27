@@ -121,7 +121,7 @@ function ChoiceBody({
       <div className="mt-2 space-y-1">
         {shown.map((row, index) => (
           <div key={row.id} className="relative h-[24px] overflow-hidden rounded-[4px]" style={{ background: "var(--bar-track, var(--pill))" }}>
-            <div className="absolute inset-y-0 left-0 rounded-[4px]" style={{ width: `${Math.max(row.probability > 0 ? 2 : 0, Math.min(100, row.probability * 100))}%`, background: `var(--bar-${barSlots(market.slug || market.question)[index]})` }} />
+            <div className="absolute inset-y-0 left-0 rounded-none" style={{ width: `${Math.max(row.probability > 0 ? 2 : 0, Math.min(100, row.probability * 100))}%`, background: `var(--bar-${barSlots(market.slug || market.question)[index]})` }} />
             <div className="relative flex h-full items-center justify-between gap-2 px-2.5 text-[12px]">
               <span className="min-w-0 truncate font-medium text-ink">{row.text}</span>
               <span className="num shrink-0 font-bold text-ink">{formatPercent(row.probability)}</span>

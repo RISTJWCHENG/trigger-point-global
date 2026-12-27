@@ -22,6 +22,8 @@ Round 14 starts an Internet Computer deployment: a router, market shards, ledger
 
 Round 41 caches replica actors and market payloads in the browser, loads the market page from the feed cache, and prints scalar values in the market unit.
 
+Round 42 restyles the market-page main column, keeps the shell from shifting when the scrollbar appears, and squares the right edge of outcome-bar fills.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

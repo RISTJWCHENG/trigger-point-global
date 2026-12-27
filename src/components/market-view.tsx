@@ -6,19 +6,19 @@ import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "./avatar";
 import { CommentThread } from "./comment-thread";
 import { BetPanel } from "./bet-panel";
-import { ProbChart } from "./prob-chart";
+import { filterChartPoints, ProbChart, type ChartFrame } from "./prob-chart";
 import { RichText } from "./rich-text";
 import { parseMarkdown } from "@/lib/markdown";
 import { embedSnippet } from "@/lib/related";
-import { marketBrief, resolutionConfidence, type MarketBrief } from "@/lib/brief";
-import { disputeWindowOpen, marketPhase, priceImpactPoints } from "@/lib/lifecycle";
+import { marketBrief, resolutionConfidence } from "@/lib/brief";
+import { disputeWindowOpen, marketPhase } from "@/lib/lifecycle";
 import { useI18n } from "./lang";
 import { topicCopyKey } from "@/lib/i18n";
 import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { cn, formatClose, formatDateTime, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
-import { formatScalarMeasure } from "@/lib/scalar";
+import { formatScalarMeasure, formatScalarValue, scalarChartValue, scalarLongProb, scalarTicks } from "@/lib/scalar";
 import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
@@ -32,6 +32,8 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   const [answerId, setAnswerId] = useState(
     [...market.answers].sort((a, b) => b.probability - a.probability)[0]?.id ?? "",
   );
+  const [chartFrame, setChartFrame] = useState<ChartFrame>("ALL");
+  const [alertOpen, setAlertOpen] = useState(false);
   const topic = TOPICS.find((item) => item.label === market.topic || item.id === market.topic.toLowerCase());
   const topicId = topic?.id ?? "all";
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
@@ -72,14 +74,17 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   }, [echo, market.answers]);
   const chartPoints = useMemo(() => market.points.map((point) => {
     if (market.type !== "SCALAR" || !market.scalar) return point;
-    const span = Math.max(1e-9, market.scalar.high - market.scalar.low);
-    const toLong = (value: number) => (value > 1 ? Math.min(1, Math.max(0, (value - market.scalar!.low) / span)) : value);
-    const yes = toLong(point.snapshot.YES ?? point.p);
-    return { ...point, p: toLong(point.p), snapshot: { ...point.snapshot, YES: yes } };
+    const unit = scalarChartValue(point.p, point.snapshot.YES, market.scalar.low, market.scalar.high);
+    return { ...point, p: unit, snapshot: { ...point.snapshot, YES: unit } };
   }), [market.points, market.scalar, market.type]);
+  const echoUnit = echo
+    ? market.type === "SCALAR" && market.scalar
+      ? echo.estimate ?? scalarChartValue(echo.probability, undefined, market.scalar.low, market.scalar.high)
+      : echo.probability
+    : null;
   const echoedPoints = useMemo(
-    () => (echo ? [...chartPoints, { t: Date.now(), p: echo.probability, snapshot: { YES: echo.probability } }] : chartPoints),
-    [chartPoints, echo],
+    () => (echo && echoUnit !== null ? [...chartPoints, { t: Date.now(), p: echoUnit, snapshot: { YES: echoUnit } }] : chartPoints),
+    [chartPoints, echo, echoUnit],
   );
   const leader = [...echoedAnswers].sort((a, b) => b.probability - a.probability)[0];
   const scalar = market.type === "SCALAR" && market.scalar
@@ -96,33 +101,44 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
     poolNo: market.poolNo,
   };
 
+  const framed = filterChartPoints(echoedPoints, chartFrame);
+  const delta = chartDelta(framed, Boolean(scalar));
+
   return (
     <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-36 lg:grid-cols-[minmax(0,1fr)_minmax(0,332px)] lg:px-8 lg:pb-10">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-secondary">
-          <Avatar name={market.creator.name} color={market.creator.avatarColor} size={24} />
-          <Link href={`/profile/${market.creator.username}`} className="font-medium text-ink hover:underline">
-            {market.creator.name}
-          </Link>
-          <span className="text-muted">·</span>
-          <Link href={`/?topic=${topicId}&fy=0`} className="hover:text-ink">
-            {topic ? t(topicCopyKey(topic.id)) : market.topic}
-          </Link>
-          <span className="text-muted">·</span>
-          <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : market.type === "INDEPENDENT" ? "Independent" : market.type === "SCALAR" ? "Scalar" : t("multiple")}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12px] text-secondary">
+            <Avatar name={market.creator.name} color={market.creator.avatarColor} size={20} />
+            <Link href={`/profile/${market.creator.username}`} className="truncate font-medium text-ink hover:underline">
+              {market.creator.name}
+            </Link>
+            <span className="text-muted">·</span>
+            <Link href={`/?topic=${topicId}&fy=0`} className="hover:text-ink">
+              {topic ? t(topicCopyKey(topic.id)) : market.topic}
+            </Link>
+            <span className="text-muted">·</span>
+            <span>{market.type === "BINARY" ? t("binary") : market.type === "POLL" ? t("poll") : market.type === "NUMERIC" ? t("numeric") : market.type === "INDEPENDENT" ? "Independent" : market.type === "SCALAR" ? "Scalar" : t("multiple")}</span>
+          </div>
+          <Actions
+            market={market}
+            user={user}
+            canResolve={canResolve}
+            alertOpen={alertOpen}
+            onAlertOpen={setAlertOpen}
+          />
         </div>
-        <div className="mt-3 flex items-start justify-between gap-4">
-          <h1 className="break-words text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
+        <div className="mt-4 flex items-start justify-between gap-4">
+          <h1 className="break-words text-[28px] font-medium leading-[1.18] tracking-tight text-ink">{market.question}</h1>
           <div className="shrink-0 text-right">
-            <div className="figure num text-4xl font-medium leading-none tracking-tight" data-testid="market-probability">
-              {scalar ? formatScalarMeasure(Number(headline), scalar.unit) : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
+            <div className="figure num text-[40px] font-medium leading-none tracking-tight tabular-nums" data-testid="market-probability">
+              {scalar ? formatScalarValue(Number(headline)) : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
             </div>
-            <HeadlineCaption label={headlineLabel} />
+            <HeadlineCaption label={scalar ? scalar.unit || scalar.label : headlineLabel} />
+            <DeltaBadge delta={delta} scalar={scalar} />
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-secondary">
-          <span className="num">{formatTp(market.volume, "compact")} {t("tpVolume")}</span>
-          <span className="num" data-testid="market-liquidity">{formatTp(market.liquidity, "compact")} {t("tpLiquidity")}</span>
           <span className="num">{market.traders} {market.traders === 1 ? t("trader") : t("traders")}</span>
           <span>{formatClose(market.closeAt, new Date(), { closes: t("closes"), closed: t("closed"), locale: lang })}</span>
           {market.type !== "POLL" && !market.resolution && user && (
@@ -138,21 +154,23 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
             Closed, awaiting resolution.
           </p>
         )}
-        <Actions market={market} user={user} canResolve={canResolve} />
         {market.type !== "POLL" && (
-          <div className="surface mt-5 p-4">
+          <div className="mt-5">
             <ProbChart
               points={echoedPoints}
               answers={market.answers}
               type={market.type === "BINARY" || market.type === "SCALAR" ? "BINARY" : "MULTIPLE"}
               heading={market.type === "SCALAR" ? "Expected value" : undefined}
+              frame={chartFrame}
+              onFrameChange={setChartFrame}
+              scale={scalar ? { kind: "scalar", low: scalar.low, high: scalar.high, unit: scalar.unit } : { kind: "prob" }}
               markers={
                 user
                   ? market.trades
                       .filter((trade) => trade.user.username === user.username && trade.side !== "SUBSIDY")
                       .map((trade) => ({
                         t: new Date(trade.createdAt).getTime(),
-                        p: trade.probAfter,
+                        p: scalar ? scalarChartValue(trade.probAfter, undefined, scalar.low, scalar.high) : trade.probAfter,
                         side: trade.side,
                         outcome: trade.outcome,
                         amount: trade.amount,
@@ -162,8 +180,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
             />
           </div>
         )}
-        <MarketInsights market={market} signedIn={Boolean(user)} />
-        <Description text={market.description} />
+        <KeyMetrics market={market} />
         {market.creatorBlocked && (
           <p className="mt-3 text-sm text-secondary" data-testid="creator-block-notice">
             The creator has blocked themselves from betting in this market.
@@ -178,6 +195,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         {market.type === "SCALAR" && scalar && <ScalarRange scalar={scalar} />}
         {market.type === "NUMERIC" && <Histogram market={viewMarket} selected={answerId} onSelect={setAnswerId} />}
         {market.type === "POLL" && <PollBoard market={market} signedIn={Boolean(user)} />}
+        <Description text={market.description} />
         {market.type === "BINARY" && <OrderBook book={market.orderBook} />}
         <Tabs market={market} signedIn={Boolean(user)} />
         {market.related.length > 0 && (
@@ -218,8 +236,8 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center gap-3">
             <div>
-              <div className="num text-xl font-medium leading-none">{scalar ? formatScalarMeasure(Number(headline), scalar.unit) : formatPercent(headline)}</div>
-              <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">{scalar ? "expected" : "chance"}</div>
+              <div className="num text-xl font-medium leading-none tabular-nums">{scalar ? formatScalarValue(Number(headline)) : formatPercent(headline)}</div>
+              <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">{scalar ? scalar.unit || "expected" : "chance"}</div>
             </div>
             <button type="button" className="btn-primary h-11 flex-1" onClick={() => setSheet(true)} data-testid="mobile-trade">
               Trade
@@ -288,14 +306,42 @@ function DisputeBox({ slug }: { slug: string }) {
 
 function HeadlineCaption({ label }: { label: string }) {
   const { t } = useI18n();
-  return <div className="mt-1 max-w-[120px] truncate text-[11px] uppercase tracking-wide text-muted">{label === "chance" ? t("chance") : label}</div>;
+  return <div className="mt-1.5 max-w-[140px] truncate text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{label === "chance" ? t("chance") : label}</div>;
 }
 
-function briefText(brief: MarketBrief) {
-  return brief.headline;
+function chartDelta(points: { p: number; snapshot: Record<string, number> }[], scalar: boolean) {
+  if (points.length < 2) return 0;
+  const first = points[0].snapshot.YES ?? points[0].p;
+  const last = points[points.length - 1].snapshot.YES ?? points[points.length - 1].p;
+  return scalar ? last - first : (last - first) * 100;
 }
 
-function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
+function DeltaBadge({ delta, scalar }: { delta: number; scalar: MarketDetail["scalar"] }) {
+  const flat = Math.abs(delta) < (scalar ? 0.005 : 0.05);
+  const up = delta > 0;
+  const tone = flat ? "text-muted" : up ? "text-yes" : "text-no";
+  const arrow = flat ? "–" : up ? "▲" : "▼";
+  const amount = scalar
+    ? `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${formatScalarValue(Math.abs(delta))}${scalar.unit ? ` ${scalar.unit}` : ""}`
+    : `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${Math.abs(delta).toFixed(1)} pts`;
+  return (
+    <div className={cn("num mt-1.5 text-[12px] tabular-nums", tone)} data-testid="market-delta">
+      {arrow} {amount}
+    </div>
+  );
+}
+
+function relativeTime(iso: string) {
+  const delta = Date.now() - new Date(iso).getTime();
+  const minutes = Math.max(0, Math.round(delta / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+function KeyMetrics({ market }: { market: MarketDetail }) {
   const { t } = useI18n();
   const brief = marketBrief({
     trades: market.trades.map((trade) => ({
@@ -315,34 +361,46 @@ function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: 
   const spread = Math.abs(1 - bestNo - bestYes);
   const confidence = resolutionConfidence({ hoursToClose: hours, liquidity: market.liquidity, volume: market.volume, spread });
   const label = confidence.label === "Deep" ? t("deep") : confidence.label === "Fair" ? t("fair") : t("thin");
+  const largest = [...market.trades].filter((trade) => trade.side !== "SUBSIDY").sort((a, b) => b.amount - a.amount)[0];
+  const cells = [
+    { label: "Volume", value: `${formatTp(market.volume)} TP`, test: "metric-volume" },
+    { label: "Liquidity", value: `${formatTp(market.liquidity)} TP`, test: "market-liquidity" },
+    { label: "Depth & Spread", value: `${label} · ${(spread * 100).toFixed(1)} pts`, test: "confidence" },
+    {
+      label: "Largest Fill",
+      value: largest ? `${formatTp(largest.amount)} TP ${largest.side.toLowerCase()} ${largest.outcome}` : brief.largest ? `${formatTp(brief.largest.amount)} TP` : "—",
+      hint: largest ? relativeTime(largest.createdAt) : "No fills yet",
+      test: "market-brief",
+    },
+  ];
   return (
-    <div className="mt-4 grid gap-3 md:grid-cols-2">
-      <section className="surface p-4" data-testid="market-brief">
-        <h2 className="text-sm font-medium text-ink">{t("brief")}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink">{briefText(brief)}</p>
-        <p className="mt-2 text-sm text-secondary">
-          {brief.lastMoveHours === null
-            ? "No trades yet."
-            : `Last move ${brief.lastMoveHours.toFixed(1)}h ago. ${brief.recentComments} comments today.`}
-        </p>
-      </section>
-      <section className="surface p-4" data-testid="confidence">
-        <h2 className="text-sm font-medium text-ink">{t("confidence")}</h2>
-        <p className="mt-2 text-2xl font-medium text-ink">{label}</p>
-        <p className="mt-1 text-sm text-secondary">
-          {`${Math.round(hours)}h to close · ${market.liquidity.toFixed(0)} TP depth · spread ${(spread * 100).toFixed(1)} pts`}
-        </p>
-        <AlertForm slug={market.slug} signedIn={signedIn} />
-      </section>
-    </div>
+    <section className="mt-5 grid grid-cols-2 gap-y-4 border-y border-line py-4 md:grid-cols-4" data-testid="key-metrics">
+      {cells.map((cell, index) => (
+        <div key={cell.label} className={cn("min-w-0 px-3", index > 0 && "md:border-l md:border-line")} data-testid={cell.test}>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{cell.label}</div>
+          <div className="num mt-1 text-sm font-medium tabular-nums text-ink">{cell.value}</div>
+          {"hint" in cell && cell.hint ? <div className="mt-0.5 text-[11px] text-muted">{cell.hint}</div> : null}
+        </div>
+      ))}
+    </section>
   );
 }
 
-function AlertForm({ slug, signedIn }: { slug: string; signedIn: boolean }) {
+function AlertForm({
+  slug,
+  signedIn,
+  scalar,
+  onSaved,
+}: {
+  slug: string;
+  signedIn: boolean;
+  scalar: MarketDetail["scalar"];
+  onSaved: () => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const { t } = useI18n();
-  const [threshold, setThreshold] = useState("60");
+  const [threshold, setThreshold] = useState(scalar ? formatScalarValue((scalar.low + scalar.high) / 2) : "60");
   const [direction, setDirection] = useState<"above" | "below">("above");
   async function save() {
     if (!signedIn) {
@@ -350,26 +408,49 @@ function AlertForm({ slug, signedIn }: { slug: string; signedIn: boolean }) {
       return;
     }
     try {
-      await postJson(`/api/markets/${slug}/alert`, { threshold: Number(threshold) / 100, direction });
+      const raw = Number(threshold);
+      const long = scalar ? scalarLongProb(raw, scalar.low, scalar.high) : raw / 100;
+      await postJson(`/api/markets/${slug}/alert`, { threshold: long, direction });
       toast(t("alertSaved"));
+      onSaved();
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not set the alert");
     }
   }
   return (
     <form
-      className="mt-3 flex flex-wrap items-center gap-2"
+      className="w-72 rounded-xl border border-line bg-card p-3 shadow-sheet"
+      data-testid="alert-popover"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <select value={direction} onChange={(event) => setDirection(event.target.value === "below" ? "below" : "above")} className="h-9 rounded-lg border border-line bg-card px-2 text-sm" aria-label={t("alert")}>
-        <option value="above">{t("above")}</option>
-        <option value="below">{t("below")}</option>
-      </select>
-      <input value={threshold} onChange={(event) => setThreshold(event.target.value)} inputMode="decimal" className="field num h-9 w-16 text-sm" aria-label="Threshold percent" data-testid="alert-threshold" />
-      <button type="submit" className="btn h-9 border border-line bg-card px-3 text-sm text-ink hover:bg-pill" data-testid="alert-save">
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Price alert</div>
+      <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-pill p-0.5">
+        {(["above", "below"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setDirection(item)}
+            className={cn("rounded-md px-2 py-1.5 text-xs font-medium", direction === item ? "bg-card text-ink shadow-card" : "text-secondary")}
+          >
+            {item === "above" ? t("above") : t("below")}
+          </button>
+        ))}
+      </div>
+      <label className="mt-2 block text-xs text-secondary">
+        Threshold{scalar?.unit ? ` (${scalar.unit})` : " (%)"}
+        <input
+          value={threshold}
+          onChange={(event) => setThreshold(event.target.value)}
+          inputMode="decimal"
+          className="field num mt-1 h-9 text-sm"
+          aria-label={scalar ? `Threshold ${scalar.unit || "value"}` : "Threshold percent"}
+          data-testid="alert-threshold"
+        />
+      </label>
+      <button type="submit" className="btn-primary mt-3 h-9 w-full text-sm" data-testid="alert-save">
         {t("alert")}
       </button>
     </form>
@@ -383,8 +464,11 @@ function Description({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const shown = long && !open ? blocks.slice(0, 2) : blocks;
   return (
-    <section className="surface mt-4 p-4" data-testid="resolution-criteria">
-      {shown.length ? <RichText blocks={shown} /> : <p className="whitespace-pre-wrap text-sm leading-relaxed text-secondary">{text}</p>}
+    <section className="mt-6 border-t border-line pt-5" data-testid="resolution-criteria">
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Resolution criteria</h2>
+      <div className="mt-3 text-[15px] leading-7 text-ink">
+        {shown.length ? <RichText blocks={shown} /> : <p className="whitespace-pre-wrap leading-7 text-secondary">{text}</p>}
+      </div>
       {long && (
         <button type="button" className="mt-3 text-sm text-ink underline decoration-line underline-offset-2" data-testid="description-toggle" onClick={() => setOpen((value) => !value)}>
           {open ? t("showLess") : t("showMore")}
@@ -507,8 +591,8 @@ function PollBoard({ market, signedIn }: { market: MarketDetail; signedIn: boole
                 {formatPercent(answer.probability, 1)} · {answer.votes}
               </span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-pill">
-              <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(answer.votes ? 2 : 0, answer.probability * 100)}%` }} />
+            <div className="mt-2 h-1.5 overflow-hidden rounded-[4px] bg-pill">
+              <div className="h-full rounded-none bg-action" style={{ width: `${Math.max(answer.votes ? 2 : 0, answer.probability * 100)}%` }} />
             </div>
           </div>
           <button
@@ -551,8 +635,8 @@ function Histogram({
             >
               <span className="min-w-0">
                 <span className="block truncate font-medium">{answer.text}</span>
-                <span className="mt-1 block h-2 overflow-hidden rounded-full bg-warm">
-                  <span className="block h-full rounded-full bg-action" style={{ width: `${Math.max(answer.probability ? 2 : 0, answer.probability * 100)}%` }} />
+                <span className="mt-1 block h-2 overflow-hidden rounded-[4px] bg-warm">
+                  <span className="block h-full rounded-none bg-action" style={{ width: `${Math.max(answer.probability ? 2 : 0, answer.probability * 100)}%` }} />
                 </span>
               </span>
               <span className="num">{formatPercent(answer.probability, 1)}</span>
@@ -567,18 +651,45 @@ function Histogram({
 function ScalarRange({ scalar }: { scalar: NonNullable<MarketDetail["scalar"]> }) {
   const span = Math.max(1e-9, scalar.high - scalar.low);
   const ratio = Math.min(1, Math.max(0, (scalar.estimate - scalar.low) / span));
+  const ticks = scalarTicks(scalar.low, scalar.high);
+  const unit = scalar.unit ? ` ${scalar.unit}` : "";
   return (
-    <section className="surface mt-4 p-4" data-testid="scalar-range">
-      <h2 className="text-sm font-medium text-ink">Expected value</h2>
-      <p className="mt-1 text-sm text-secondary">
-        {formatScalarMeasure(scalar.estimate, scalar.unit)} · range {formatScalarMeasure(scalar.low, scalar.unit)} to {formatScalarMeasure(scalar.high, scalar.unit)}
-      </p>
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-pill">
-        <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(2, ratio * 100)}%` }} />
+    <section className="mt-6" data-testid="scalar-range">
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Settlement ruler</h2>
+        <div className="num text-sm tabular-nums text-ink">{formatScalarMeasure(scalar.estimate, scalar.unit)}</div>
       </div>
-      <p className="mt-2 text-xs text-muted">
-        Higher pays (final − {scalar.low}) / ({scalar.high} − {scalar.low}) TP per share. Lower pays the complement.
-      </p>
+      <div className="relative mt-4 h-12">
+        <div className="absolute left-0 right-0 top-6 h-px bg-line" />
+        {ticks.map((tick, index) => {
+          const left = ((tick - scalar.low) / span) * 100;
+          const edge = index === 0 ? "items-start" : index === ticks.length - 1 ? "items-end -translate-x-full" : "items-center -translate-x-1/2";
+          return (
+            <div key={tick} className={cn("absolute top-4 flex flex-col", edge)} style={{ left: `${left}%` }}>
+              <span className="h-4 w-px bg-line" />
+              <span className="num mt-1 whitespace-nowrap text-[10px] tabular-nums text-muted">{formatScalarMeasure(tick, scalar.unit)}</span>
+            </div>
+          );
+        })}
+        <div className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${ratio * 100}%` }} data-testid="scalar-marker">
+          <span className="num text-[11px] font-medium tabular-nums" style={{ color: "var(--figure)" }}>
+            {formatScalarMeasure(scalar.estimate, scalar.unit)}
+          </span>
+          <span className="mt-0.5 h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent" style={{ borderTopColor: "var(--figure)" }} />
+        </div>
+      </div>
+      <div className="mt-8 grid gap-3 sm:grid-cols-2">
+        <div className="border-t border-line pt-3">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Higher</div>
+          <p className="mt-1 text-sm text-ink">Higher pays 1.00 TP at {formatScalarMeasure(scalar.high, scalar.unit)}</p>
+          <p className="mt-0.5 text-xs text-muted">Linear in between.</p>
+        </div>
+        <div className="border-t border-line pt-3">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Lower</div>
+          <p className="mt-1 text-sm text-ink">Lower pays 1.00 TP at {formatScalarMeasure(scalar.low, scalar.unit)}</p>
+          <p className="mt-0.5 text-xs text-muted">Linear in between.</p>
+        </div>
+      </div>
     </section>
   );
 }
@@ -603,8 +714,8 @@ function IndependentBoard({
               <span className="truncate font-medium">{answer.text}</span>
               <span className="num shrink-0">{formatPercent(answer.probability, 1)}</span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-pill">
-              <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(1.5, answer.probability * 100)}%` }} />
+            <div className="mt-2 h-1.5 overflow-hidden rounded-[4px] bg-pill">
+              <div className="h-full rounded-none bg-action" style={{ width: `${Math.max(1.5, answer.probability * 100)}%` }} />
             </div>
           </div>
           <button
@@ -641,8 +752,8 @@ function OutcomeBoard({
               <span className="truncate font-medium">{answer.text}</span>
               <span className="num shrink-0">{formatPercent(answer.probability, 1)}</span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-pill">
-              <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(1.5, answer.probability * 100)}%` }} />
+            <div className="mt-2 h-1.5 overflow-hidden rounded-[4px] bg-pill">
+              <div className="h-full rounded-none bg-action" style={{ width: `${Math.max(1.5, answer.probability * 100)}%` }} />
             </div>
           </div>
           <button
@@ -659,7 +770,19 @@ function OutcomeBoard({
   );
 }
 
-function Actions({ market, user, canResolve }: { market: MarketDetail; user: Session | null; canResolve: boolean }) {
+function Actions({
+  market,
+  user,
+  canResolve,
+  alertOpen,
+  onAlertOpen,
+}: {
+  market: MarketDetail;
+  user: Session | null;
+  canResolve: boolean;
+  alertOpen: boolean;
+  onAlertOpen: (open: boolean) => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const { t } = useI18n();
@@ -670,6 +793,7 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
   const [reportOpen, setReportOpen] = useState(false);
   const [reason, setReason] = useState("criteria");
   const [reportNote, setReportNote] = useState("");
+  const tool = "inline-flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-pill hover:text-ink";
 
   async function bookmark() {
     if (!user) {
@@ -702,10 +826,10 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
   }
 
   return (
-    <>
+    <div className="relative shrink-0">
       {reportOpen && (
         <form
-          className="mt-3 flex flex-wrap items-end gap-2"
+          className="absolute right-0 top-10 z-30 flex w-[min(100vw-2rem,28rem)] flex-wrap items-end gap-2 rounded-xl border border-line bg-card p-3 shadow-sheet"
           data-testid="report-form"
           onSubmit={(event) => {
             event.preventDefault();
@@ -740,23 +864,23 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
           </button>
         </form>
       )}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" onClick={() => void bookmark()} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
-          {saved ? t("saved") : t("saveName")}
+      <div className="relative flex items-center gap-0.5 rounded-full border border-line bg-card/80 p-0.5" data-testid="market-toolbar">
+        <button type="button" onClick={() => void bookmark()} className={cn(tool, saved && "bg-pill text-ink")} aria-label={saved ? t("saved") : t("saveName")} title={saved ? t("saved") : t("saveName")}>
+          <BookmarkIcon filled={saved} />
         </button>
-        <button type="button" data-testid="report-open" onClick={() => setReportOpen((value) => !value)} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
-          {t("report")}
+        <button type="button" data-testid="report-open" onClick={() => setReportOpen((value) => !value)} className={tool} aria-label={t("report")} title={t("report")}>
+          <FlagIcon />
         </button>
         <div className="relative">
-          <button type="button" data-testid="share-open" onClick={() => setShareOpen((value) => !value)} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
-            {t("share")}
+          <button type="button" data-testid="share-open" onClick={() => setShareOpen((value) => !value)} className={tool} aria-label={t("share")} title={t("share")}>
+            <ShareIcon />
           </button>
           {shareOpen && (
-            <div className="absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="share-menu">
+            <div className="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="share-menu">
               <div className="px-3 py-2" data-testid="share-preview">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{market.topic}</p>
                 <p className="mt-1 text-sm font-medium leading-snug text-ink">{market.question}</p>
-                <p className="num mt-1 text-sm text-ink">{formatPercent(market.probability)}</p>
+                <p className="num mt-1 text-sm text-ink">{market.type === "SCALAR" && market.scalar ? `${formatScalarValue(market.scalar.estimate)} ${market.scalar.unit}` : formatPercent(market.probability)}</p>
               </div>
               <button type="button" className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill" data-testid="share-link" onClick={() => void copy(window.location.href, t("linkCopied"))}>
                 {t("copyLink")}
@@ -772,15 +896,34 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
             </div>
           )}
         </div>
+        {market.type !== "POLL" && (
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="alert-open"
+              onClick={() => onAlertOpen(!alertOpen)}
+              className={cn(tool, alertOpen && "bg-pill text-ink")}
+              aria-label="Price alert"
+              title="Price alert"
+            >
+              <AlertBellIcon />
+            </button>
+            {alertOpen && (
+              <div className="absolute right-0 z-30 mt-2">
+                <AlertForm slug={market.slug} signedIn={Boolean(user)} scalar={market.type === "SCALAR" ? market.scalar : null} onSaved={() => onAlertOpen(false)} />
+              </div>
+            )}
+          </div>
+        )}
         {canResolve && (
           <>
-            <button type="button" data-testid="edit-market" onClick={() => setManage("note")} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
+            <button type="button" data-testid="edit-market" onClick={() => setManage("note")} className="ml-1 h-8 rounded-full px-2.5 text-xs text-secondary hover:bg-pill hover:text-ink">
               Update
             </button>
-            <button type="button" data-testid="extend-close" onClick={() => setManage("close")} className="btn h-8 border border-line bg-card px-3 text-xs text-ink hover:bg-pill">
+            <button type="button" data-testid="extend-close" onClick={() => setManage("close")} className="h-8 rounded-full px-2.5 text-xs text-secondary hover:bg-pill hover:text-ink">
               Close time
             </button>
-            <button type="button" data-testid="resolve-open" onClick={() => setOpen(true)} className="btn-primary h-8 px-3 text-xs">
+            <button type="button" data-testid="resolve-open" onClick={() => setOpen(true)} className="btn-primary h-8 rounded-full px-3 text-xs">
               Resolve
             </button>
           </>
@@ -788,7 +931,7 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
       </div>
       {open && <ResolveModal market={market} onClose={() => setOpen(false)} />}
       {manage && <ManageModal market={market} mode={manage} onClose={() => setManage(null)} />}
-    </>
+    </div>
   );
 }
 
@@ -1258,5 +1401,41 @@ function Stat({ label, value }: { label: string; value: string }) {
       <dt className="text-[11px] uppercase tracking-wide text-muted">{label}</dt>
       <dd className="num mt-1 text-ink">{value}</dd>
     </div>
+  );
+}
+
+function BookmarkIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" aria-hidden>
+      <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.5L6 20V5a1 1 0 0 1 1-1Z" />
+    </svg>
+  );
+}
+
+function FlagIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+      <path d="M6 4v16M6 5h10l-1.5 3.5L16 12H6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+      <circle cx="6" cy="12" r="2.2" />
+      <circle cx="17" cy="6.5" r="2.2" />
+      <circle cx="17" cy="17.5" r="2.2" />
+      <path d="M8 11.2 15 7.4M8 12.8l7 3.8" />
+    </svg>
+  );
+}
+
+function AlertBellIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+      <path d="M6 16h12l-1.2-2.2a6 6 0 0 1-.8-3V9a4 4 0 1 0-8 0v1.8a6 6 0 0 1-.8 3L6 16Z" />
+      <path d="M10 16a2 2 0 0 0 4 0" />
+    </svg>
   );
 }

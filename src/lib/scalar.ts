@@ -67,6 +67,23 @@ export function formatScalarMeasure(value: number, unit: string): string {
   return `${amount} ${suffix}`;
 }
 
+/** Chart points store either the 0–1 long price or the unit estimate. Map either onto the settlement range. */
+export function scalarChartValue(probability: number, snapshotYes: number | undefined, low: number, high: number): number {
+  const span = high - low;
+  if (!(span > 0)) return low;
+  const raw = typeof snapshotYes === "number" && Number.isFinite(snapshotYes) ? snapshotYes : probability;
+  if (raw > 1 && raw >= low - 1e-9 && raw <= high + 1e-9) return Math.min(high, Math.max(low, raw));
+  if (probability >= 0 && probability <= 1) return scalarEstimate(probability, low, high);
+  if (raw >= 0 && raw <= 1) return scalarEstimate(raw, low, high);
+  return Math.min(high, Math.max(low, raw));
+}
+
+export function scalarTicks(low: number, high: number, count = 4): number[] {
+  const span = high - low;
+  if (!(span > 0) || count < 1) return [low, high];
+  return Array.from({ length: count + 1 }, (_, index) => low + (span * index) / count);
+}
+
 export function scalarSideLabel(outcome: string): string {
   if (outcome === "YES" || outcome === "Higher" || outcome === "LONG") return "Higher";
   if (outcome === "NO" || outcome === "Lower" || outcome === "SHORT") return "Lower";

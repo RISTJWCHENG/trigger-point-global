@@ -2,6 +2,12 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 42
+
+The market page main column is an editorial desk. Save, Report, Share, and the price alert sit on the metadata row. The hero figure uses tabular numbers, a separate unit, and a timeframe delta. The chart puts ticks on the right, draws a live value line, and shows a hover crosshair. Scalar charts and alerts use the market unit. Volume, liquidity, depth, and the largest fill sit in a hairline metrics strip. The scalar expected-value block is a tick-marked settlement ruler. Resolution criteria are editorial prose under a hairline, not a boxed card.
+
+`html` reserves a stable scrollbar gutter, and sidebar nav rows keep one font weight, so switching Home, Topics, Portfolio, Leaderboard, Notifications, Create, or a market does not shift the shell. The TriggerPoint GLOBAL lockup fits the two-column sidebar without clipping GLOBAL. Categorical and independent outcome fills keep a square right edge inside the rounded track.
+
 ## Round 1
 
 First play-money desk: binary CPMM, accounts, feed, market page, comments, portfolio, and leaderboard. Seeded markets and the 1,000 TP grant.

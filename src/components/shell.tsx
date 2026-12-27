@@ -74,10 +74,10 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
   return (
     <ToastContext.Provider value={toast}>
       <div className="min-h-screen">
-        <div className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col lg:grid lg:grid-cols-12">
-        <aside className="sticky top-0 z-30 hidden h-screen min-w-0 flex-col overflow-hidden border-r border-line bg-canvas lg:col-span-2 lg:flex">
+        <div data-testid="app-shell" className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col lg:grid lg:grid-cols-12">
+        <aside data-testid="app-sidebar" className="sticky top-0 z-30 hidden h-screen w-full min-w-0 flex-col overflow-visible border-r border-line bg-canvas lg:col-span-2 lg:flex">
           <div className="shrink-0 px-3 pb-1 pt-5">
-            <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex items-center px-2.5">
+            <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex min-w-0 items-center px-2.5" data-testid="brand-lockup">
               <BrandLockup />
             </Link>
           </div>
@@ -88,8 +88,8 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
                 href={link.href}
                 data-testid={`nav-${link.test}`}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition",
-                  active(link.match) ? "bg-pill font-medium text-ink" : "text-secondary hover:bg-pill hover:text-ink",
+                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition",
+                  active(link.match) ? "bg-pill text-ink" : "text-secondary hover:bg-pill hover:text-ink",
                 )}
               >
                 <link.icon />
@@ -188,7 +188,7 @@ function BrandLockup({ size = "desk" }: { size?: "desk" | "phone" }) {
           <circle cx="20" cy="19" r="2" />
         </g>
       </svg>
-      <span className={cn("flex min-w-0 items-baseline whitespace-nowrap font-normal leading-none", size === "phone" ? "text-[13px]" : "text-[15px]")}>
+      <span className={cn("flex shrink-0 items-baseline whitespace-nowrap font-normal leading-none", size === "phone" ? "text-[13px]" : "text-[15px]")}>
         <span style={{ color: "#9DBC22" }}>TriggerPoint</span>
         <span className="ml-[0.4em] text-[0.45em] uppercase tracking-normal" style={{ color: "#748D5B" }}>
           GLOBAL
