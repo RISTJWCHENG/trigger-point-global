@@ -78,6 +78,7 @@ export function toDetail(row: Record<string, unknown>): MarketDetail {
     resolutionNote: "",
     updates: [],
     bookmarked: false,
+    hasAlert: false,
     holdings: [],
     points: [],
     comments: [],

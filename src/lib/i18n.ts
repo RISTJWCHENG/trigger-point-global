@@ -267,6 +267,7 @@ export const copy = {
     oldest: "Oldest",
     mostLiked: "Most liked",
     addComment: "Add a comment",
+    predictionPlaceholder: "What is your prediction?",
     signInComment: "Sign in to comment",
     posting: "Posting",
     post: "Post",

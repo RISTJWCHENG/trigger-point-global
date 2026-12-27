@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "./lang";
 import { cn, formatDateTime, formatPercent, formatTp } from "@/lib/format";
+import { chartTimeTicks, type ChartFrame } from "@/lib/chart-axis";
 import { formatScalarValue, scalarTicks } from "@/lib/scalar";
 import type { AnswerView, PointView } from "@/lib/types";
 
 const COLORS = ["var(--action)", "var(--yes)", "var(--no)", "#8C7355", "#5E7388", "#6E6A62", "#4F5E56", "#7A6A78"];
 export const CHART_FRAMES = ["1H", "6H", "1D", "1W", "1M", "ALL"] as const;
-export type ChartFrame = (typeof CHART_FRAMES)[number];
+export type { ChartFrame };
 const WINDOWS: Record<ChartFrame, number> = {
   "1H": 3_600_000,
   "6H": 6 * 3_600_000,
@@ -69,13 +70,27 @@ export function ProbChart({
   const [graph, setGraph] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [markerHover, setMarkerHover] = useState<number | null>(null);
-  const width = 640;
-  const height = 236;
-  const pad = { l: 8, r: 78, t: 18, b: 22 };
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(640);
+  const height = 248;
+  useLayoutEffect(() => {
+    const node = hostRef.current;
+    if (!node) return;
+    const sync = () => {
+      const next = Math.round(node.getBoundingClientRect().width);
+      if (next > 0) setWidth(next);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const pad = { l: 0, r: 0, t: 14, b: 28 };
   const scalar = scale.kind === "scalar" ? scale : null;
   const yMin = scalar ? scalar.low : 0;
   const yMax = scalar ? scalar.high : 1;
   const ySpan = Math.max(1e-9, yMax - yMin);
+  const showLive = type === "BINARY";
 
   function setFrame(next: ChartFrame) {
     if (!frameProp) setInnerFrame(next);
@@ -98,21 +113,29 @@ export function ProbChart({
 
   const t0 = shown[0]?.t ?? 0;
   const t1 = shown[shown.length - 1]?.t ?? 1;
-  const innerW = width - pad.l - pad.r;
-  const innerH = height - pad.t - pad.b;
-  const xAt = (t: number) => pad.l + ((t1 === t0 ? 0.5 : (t - t0) / (t1 - t0)) * innerW);
-  const yAt = (value: number) => pad.t + (1 - Math.min(1, Math.max(0, (value - yMin) / ySpan))) * innerH;
   const ticks = scalar ? scalarTicks(scalar.low, scalar.high) : [0, 0.25, 0.5, 0.75, 1];
-  const current = series[0]?.values[series[0].values.length - 1] ?? (scalar ? scalar.low : 0);
-  const currentY = yAt(current);
-
-  const hoverPoint = hover === null ? null : shown[Math.max(0, Math.min(shown.length - 1, hover))];
-  const hoverX = hoverPoint ? xAt(hoverPoint.t) : 0;
 
   function formatTick(value: number) {
     if (!scalar) return String(Math.round(value * 100));
     return formatScalarValue(value);
   }
+
+  const current = series[0]?.values[series[0].values.length - 1] ?? (scalar ? scalar.low : 0);
+  const liveLabel = formatTick(current);
+  const axisW = Math.max(36, Math.max(...ticks.map((tick) => formatTick(tick).length), liveLabel.length) * 7 + 10);
+  const plotRight = Math.max(40, width - axisW - 10);
+  const innerW = plotRight - pad.l;
+  const innerH = height - pad.t - pad.b;
+  const xAt = (time: number) => pad.l + ((t1 === t0 ? 0.5 : (time - t0) / (t1 - t0)) * innerW);
+  const yAt = (value: number) => pad.t + (1 - Math.min(1, Math.max(0, (value - yMin) / ySpan))) * innerH;
+  const currentY = yAt(current);
+  const timeTicks = chartTimeTicks(t0, t1, frame);
+  const pillW = Math.max(28, liveLabel.length * 7 + 10);
+  const pillH = 16;
+  const pillY = Math.min(height - pad.b - pillH, Math.max(pad.t, currentY - pillH / 2));
+
+  const hoverPoint = hover === null ? null : shown[Math.max(0, Math.min(shown.length - 1, hover))];
+  const hoverX = hoverPoint ? xAt(hoverPoint.t) : 0;
 
   function formatReadout(value: number) {
     if (!scalar) return formatPercent(value, 1);
@@ -121,8 +144,9 @@ export function ProbChart({
 
   function move(event: React.PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = (event.clientX - rect.left) / rect.width;
-    const target = t0 + Math.min(1, Math.max(0, ratio)) * (t1 - t0);
+    const svgX = ((event.clientX - rect.left) / rect.width) * width;
+    const ratio = innerW <= 0 ? 0 : Math.min(1, Math.max(0, (svgX - pad.l) / innerW));
+    const target = t0 + ratio * (t1 - t0);
     let best = 0;
     let bestDist = Infinity;
     shown.forEach((point, index) => {
@@ -166,32 +190,40 @@ export function ProbChart({
           ))}
         </div>
       </div>
-      <div className="relative">
+      <div className="relative" ref={hostRef}>
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-[236px] w-full touch-none"
+          width={width}
+          height={height}
+          preserveAspectRatio="none"
+          className="h-[248px] w-full touch-none"
           role="img"
           aria-label={heading || scalar ? `${heading || "Expected value"} history` : "Probability history"}
           data-testid="price-chart"
           onPointerMove={move}
           onPointerLeave={() => setHover(null)}
         >
-          {ticks.map((tick) => (
-            <g key={tick}>
-              <line x1={pad.l} x2={width - pad.r} y1={yAt(tick)} y2={yAt(tick)} stroke="var(--line)" strokeWidth="1" />
-              <text
-                x={width - 4}
-                y={yAt(tick) + 3}
-                textAnchor="end"
-                fill="var(--muted)"
-                fontSize="11"
-                opacity={1}
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                {formatTick(tick)}
-              </text>
-            </g>
-          ))}
+          {ticks.map((tick) => {
+            const y = yAt(tick);
+            const covered = showLive && Math.abs(y - currentY) < 10;
+            return (
+              <g key={tick}>
+                <line x1={pad.l} x2={plotRight} y1={y} y2={y} stroke="var(--line)" strokeWidth="1" />
+                {!covered && (
+                  <text
+                    x={width}
+                    y={y + 3}
+                    textAnchor="end"
+                    fill="var(--muted)"
+                    fontSize="11"
+                    style={{ fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {formatTick(tick)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
           {type === "BINARY" && series[0] && (
             <path
               d={`${series[0].values
@@ -213,36 +245,57 @@ export function ProbChart({
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <line
-            x1={pad.l}
-            x2={width - pad.r}
-            y1={currentY}
-            y2={currentY}
-            stroke="var(--figure)"
-            strokeWidth="1"
-            strokeDasharray="3 4"
-            opacity="0.7"
-          />
-          <g data-testid="chart-live-pill">
-            <rect
-              x={width - pad.r - 46}
-              y={Math.min(height - pad.b - 16, Math.max(pad.t, currentY - 8))}
-              width="42"
-              height="16"
-              rx="4"
-              fill="var(--figure)"
-            />
+          {showLive && series[0] && (
+            <>
+              <line
+                x1={pad.l}
+                x2={plotRight}
+                y1={currentY}
+                y2={currentY}
+                stroke="var(--figure)"
+                strokeWidth="1"
+                strokeDasharray="3 4"
+                opacity="0.7"
+              />
+              <circle
+                cx={xAt(t1)}
+                cy={currentY}
+                r="3.2"
+                fill="var(--figure)"
+                stroke="var(--card)"
+                strokeWidth="1.4"
+                data-testid="chart-live-dot"
+              />
+              <g data-testid="chart-live-pill">
+                <rect x={width - pillW} y={pillY} width={pillW} height={pillH} rx="4" fill="var(--figure)" />
+                <text
+                  x={width - pillW / 2}
+                  y={pillY + 11.5}
+                  textAnchor="middle"
+                  fill="var(--card)"
+                  fontSize="10"
+                  style={{ fontVariantNumeric: "tabular-nums" }}
+                >
+                  {liveLabel}
+                </text>
+              </g>
+            </>
+          )}
+          {timeTicks.map((tick) => (
             <text
-              x={width - pad.r - 25}
-              y={Math.min(height - pad.b - 5, Math.max(pad.t + 11, currentY + 3.5))}
-              textAnchor="middle"
-              fill="var(--card)"
+              key={`${tick.t}-${tick.label}`}
+              x={xAt(tick.t)}
+              y={height - 8}
+              textAnchor={tick.anchor}
+              fill="var(--muted)"
               fontSize="10"
+              opacity="0.85"
+              data-testid="chart-time-tick"
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
-              {formatTick(current)}
+              {tick.label}
             </text>
-          </g>
+          ))}
           {graph &&
             markers
               .filter((marker) => marker.t >= t0 && marker.t <= t1)
@@ -253,8 +306,8 @@ export function ProbChart({
                   cy={yAt(marker.p)}
                   r="4.5"
                   data-testid="position-marker"
-                  fill={marker.side === "SELL" ? "var(--card)" : marker.outcome === "NO" ? "var(--no)" : "var(--yes)"}
-                  stroke={marker.outcome === "NO" ? "var(--no)" : "var(--yes)"}
+                  fill={marker.side === "SELL" ? "var(--card)" : marker.outcome === "NO" || marker.outcome === "Lower" ? "var(--no)" : "var(--yes)"}
+                  stroke={marker.outcome === "NO" || marker.outcome === "Lower" ? "var(--no)" : "var(--yes)"}
                   strokeWidth="1.6"
                   onPointerEnter={() => setMarkerHover(index)}
                   onPointerLeave={() => setMarkerHover(null)}
