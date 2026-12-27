@@ -14,6 +14,11 @@ describe("mobile dock gestures", () => {
     expect(inDockEdgeZone(272, 360)).toBe(true);
   });
 
+  it("treats the left 88px as the left-handed thumb trigger zone", () => {
+    expect(inDockEdgeZone(88, 390, "left")).toBe(true);
+    expect(inDockEdgeZone(89, 390, "left")).toBe(false);
+  });
+
   it("opens only on a clearly horizontal left swipe of at least 36px", () => {
     expect(isDockOpenSwipe(-36, 0)).toBe(true);
     expect(isDockOpenSwipe(-40, 20)).toBe(true);
@@ -22,12 +27,26 @@ describe("mobile dock gestures", () => {
     expect(isDockOpenSwipe(40, 0)).toBe(false);
   });
 
+  it("opens the left dock on a clearly horizontal right swipe of at least 36px", () => {
+    expect(isDockOpenSwipe(36, 0, "left")).toBe(true);
+    expect(isDockOpenSwipe(40, 20, "left")).toBe(true);
+    expect(isDockOpenSwipe(35, 0, "left")).toBe(false);
+    expect(isDockOpenSwipe(-40, 0, "left")).toBe(false);
+  });
+
   it("closes on a clearly horizontal right swipe of at least 30px", () => {
     expect(isDockCloseSwipe(30, 0)).toBe(true);
     expect(isDockCloseSwipe(36, 10)).toBe(true);
     expect(isDockCloseSwipe(29, 0)).toBe(false);
     expect(isDockCloseSwipe(40, 30)).toBe(false);
     expect(isDockCloseSwipe(-40, 0)).toBe(false);
+  });
+
+  it("closes the left dock on a clearly horizontal left swipe of at least 30px", () => {
+    expect(isDockCloseSwipe(-30, 0, "left")).toBe(true);
+    expect(isDockCloseSwipe(-36, 10, "left")).toBe(true);
+    expect(isDockCloseSwipe(-29, 0, "left")).toBe(false);
+    expect(isDockCloseSwipe(40, 0, "left")).toBe(false);
   });
 
   it("treats a strip as horizontally scrollable when content exceeds the box", () => {

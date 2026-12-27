@@ -32,7 +32,7 @@ Round 45 restyles the comment list as Manifold-style bubbles with curved reply c
 
 Round 46 keeps market action popovers inside a phone viewport, preloads Internet Identity so a mobile tap can open the window, honours `?next=` after replica sign-in, and pads the phone chrome for the home indicator.
 
-Round 47 replaces the phone bottom tab bar with a right-edge vertical navigation dock.
+Round 47 replaces the phone bottom tab bar with a right-edge vertical navigation dock, and lets the phone More menu switch that chrome to Left or Bottom.
 
 ## Known gaps
 

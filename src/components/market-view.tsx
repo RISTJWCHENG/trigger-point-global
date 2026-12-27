@@ -106,7 +106,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   const delta = chartDelta(framed, Boolean(scalar));
 
   return (
-    <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_minmax(0,332px)] lg:px-8 lg:pb-10">
+    <div className="mobile-market-page mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_minmax(0,332px)] lg:px-8 lg:pb-10">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12px] text-secondary">
@@ -235,7 +235,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
 
       {market.type !== "POLL" && !market.resolution && (
         <div
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas px-4 pt-3 lg:hidden"
+          className="mobile-trade-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas px-4 pt-3 lg:hidden"
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
           data-testid="mobile-trade-bar"
         >

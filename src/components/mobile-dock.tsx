@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "./lang";
+import { useMobileNav } from "./mobile-nav";
 import { cn } from "@/lib/format";
 import {
   inDockEdgeZone,
@@ -11,6 +12,7 @@ import {
   isDockCloseSwipe,
   isDockOpenSwipe,
   isHorizontallyScrollableSize,
+  type DockSide,
 } from "@/lib/mobile-dock";
 
 const ITEMS = [
@@ -48,18 +50,57 @@ function isPhone() {
   return window.matchMedia("(max-width: 1023px)").matches;
 }
 
-export function MobileDock() {
+function activePath(pathname: string, match: string) {
+  if (match === "/") return pathname === "/";
+  return pathname === match || pathname.startsWith(`${match}/`);
+}
+
+export function MobileNavChrome() {
+  const { position } = useMobileNav();
+  if (position === "bottom") return <MobileBottomBar />;
+  return <MobileDock side={position} />;
+}
+
+function MobileBottomBar() {
+  const pathname = usePathname();
+  const { t } = useI18n();
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
+      data-testid="mobile-bottom-bar"
+    >
+      {ITEMS.map((item) => (
+        <Link
+          key={item.test}
+          href={item.href}
+          data-testid={`mobile-nav-${item.test}`}
+          className={cn(
+            "flex flex-col items-center justify-center gap-1 text-[10px]",
+            activePath(pathname, item.match) ? "text-ink" : "text-muted",
+          )}
+        >
+          <item.icon />
+          {t(item.key)}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function MobileDock({ side }: { side: DockSide }) {
   const pathname = usePathname();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
+  const sideRef = useRef(side);
   const handleRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   openRef.current = open;
+  sideRef.current = side;
 
   useEffect(() => {
     setOpen(false);
-  }, [pathname]);
+  }, [pathname, side]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -94,7 +135,7 @@ export function MobileDock() {
         tracking = false;
         return;
       }
-      tracking = fromHandle || inDockEdgeZone(touch.clientX, window.innerWidth);
+      tracking = fromHandle || inDockEdgeZone(touch.clientX, window.innerWidth, sideRef.current);
     }
 
     function onMove(event: TouchEvent) {
@@ -102,13 +143,13 @@ export function MobileDock() {
       const touch = event.touches[0];
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
-      if (!openRef.current && isDockOpenSwipe(dx, dy)) {
+      if (!openRef.current && isDockOpenSwipe(dx, dy, sideRef.current)) {
         event.preventDefault();
         tracking = false;
         setOpen(true);
         return;
       }
-      if (openRef.current && closing && isDockCloseSwipe(dx, dy)) {
+      if (openRef.current && closing && isDockCloseSwipe(dx, dy, sideRef.current)) {
         event.preventDefault();
         tracking = false;
         setOpen(false);
@@ -132,13 +173,8 @@ export function MobileDock() {
     };
   }, []);
 
-  function active(match: string) {
-    if (match === "/") return pathname === "/";
-    return pathname === match || pathname.startsWith(`${match}/`);
-  }
-
   return (
-    <div className="lg:hidden" data-testid="mobile-dock-root">
+    <div className="lg:hidden" data-testid="mobile-dock-root" data-side={side}>
       {open && (
         <button
           type="button"
@@ -152,7 +188,7 @@ export function MobileDock() {
       <button
         ref={handleRef}
         type="button"
-        className={cn("mobile-dock-handle", open && "is-open")}
+        className={cn("mobile-dock-handle", side === "left" && "is-left", open && "is-open")}
         aria-label={t("openNavigation")}
         aria-expanded={open}
         aria-controls="mobile-nav-dock"
@@ -165,13 +201,13 @@ export function MobileDock() {
       <nav
         ref={dockRef}
         id="mobile-nav-dock"
-        className={cn("mobile-dock", open && "is-open")}
+        className={cn("mobile-dock", side === "left" && "is-left", open && "is-open")}
         aria-label={t("openNavigation")}
         aria-hidden={!open}
         data-testid="mobile-dock"
       >
         {ITEMS.map((item) => {
-          const on = active(item.match);
+          const on = activePath(pathname, item.match);
           return (
             <Link
               key={item.test}

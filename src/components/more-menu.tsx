@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ThemeSwitch } from "./theme-switch";
+import { NavigationSwitch } from "./mobile-nav";
 import { useI18n } from "./lang";
 import { cn } from "@/lib/format";
 
@@ -60,6 +61,7 @@ export const MoreMenuPanel = forwardRef<
       <div className="mt-2 border-t border-line pt-2">
         <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
       </div>
+      <NavigationSwitch className="mt-2 border-t border-line pt-2" />
       <div className="mt-2 border-t border-line pt-2">
         <Link href="/developers" className="block rounded-lg px-2.5 py-1 text-[11px] text-muted hover:text-ink" onClick={onNavigate}>
           {t("apiReference")}

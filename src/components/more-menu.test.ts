@@ -42,6 +42,10 @@ describe("More menu", () => {
     expect(guest).toContain("Atelier");
     expect(guest).toContain("Stone");
     expect(guest).toContain("Charcoal");
+    expect(guest).toContain("Navigation");
+    expect(guest).toContain("Right");
+    expect(guest).toContain("Left");
+    expect(guest).toContain("Bottom");
     expect(guest).toContain('href="/developers"');
     expect(guest).toContain("API reference");
     expect(guest).toContain("Play-money markets. TP has no cash value.");
