@@ -36,6 +36,7 @@ function base(partial: Partial<MarketDetail> & Pick<MarketDetail, "type">): Mark
     resolutionNote: "",
     updates: [],
     bookmarked: false,
+    hasAlert: false,
     holdings: [],
     points: [],
     comments: [],

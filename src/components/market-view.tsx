@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./avatar";
 import { CommentThread } from "./comment-thread";
 import { BetPanel } from "./bet-panel";
@@ -18,7 +18,7 @@ import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { cn, formatClose, formatDateTime, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
-import { formatScalarMeasure, formatScalarValue, scalarChartValue, scalarLongProb, scalarTicks } from "@/lib/scalar";
+import { formatScalarMeasure, formatScalarValue, scalarChartValue, scalarLongProb, scalarTicks, tradeOutcomeLabel } from "@/lib/scalar";
 import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
@@ -172,7 +172,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
                         t: new Date(trade.createdAt).getTime(),
                         p: scalar ? scalarChartValue(trade.probAfter, undefined, scalar.low, scalar.high) : trade.probAfter,
                         side: trade.side,
-                        outcome: trade.outcome,
+                        outcome: tradeOutcomeLabel(market.type, trade.outcome),
                         amount: trade.amount,
                       }))
                   : []
@@ -368,7 +368,7 @@ function KeyMetrics({ market }: { market: MarketDetail }) {
     { label: "Depth & Spread", value: `${label} · ${(spread * 100).toFixed(1)} pts`, test: "confidence" },
     {
       label: "Largest Fill",
-      value: largest ? `${formatTp(largest.amount)} TP ${largest.side.toLowerCase()} ${largest.outcome}` : brief.largest ? `${formatTp(brief.largest.amount)} TP` : "—",
+      value: largest ? `${formatTp(largest.amount)} TP ${largest.side.toLowerCase()} ${tradeOutcomeLabel(market.type, largest.outcome)}` : brief.largest ? `${formatTp(brief.largest.amount)} TP` : "—",
       hint: largest ? relativeTime(largest.createdAt) : "No fills yet",
       test: "market-brief",
     },
@@ -705,10 +705,10 @@ function IndependentBoard({
 }) {
   const ranked = [...market.answers].sort((a, b) => b.probability - a.probability);
   return (
-    <section className="surface mt-4 divide-y divide-line" data-testid="independent-board">
+    <section className="surface mt-4 divide-y divide-line overflow-hidden" data-testid="independent-board">
       <p className="px-4 py-3 text-sm text-secondary">Each answer is its own YES/NO market. More than one can resolve YES.</p>
       {ranked.map((answer) => (
-        <div key={answer.id} className={cn("flex items-center gap-3 px-4 py-3", selected === answer.id && "bg-pill")}>
+        <div key={answer.id} className={cn("flex items-center gap-3 px-4 py-3 hover:bg-pill", selected === answer.id && "bg-pill")}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="truncate font-medium">{answer.text}</span>
@@ -744,9 +744,13 @@ function OutcomeBoard({
   const { t } = useI18n();
   const ranked = [...market.answers].sort((a, b) => b.probability - a.probability);
   return (
-    <section className="surface mt-4 divide-y divide-line" data-testid="outcome-board">
+    <section className="surface mt-4 divide-y divide-line overflow-hidden" data-testid="outcome-board">
       {ranked.map((answer) => (
-        <div key={answer.id} className={cn("flex items-center gap-3 px-4 py-3", selected === answer.id && "bg-pill")}>
+        <div
+          key={answer.id}
+          data-testid={`outcome-row-${answer.id}`}
+          className={cn("flex items-center gap-3 px-4 py-3 hover:bg-pill", selected === answer.id && "bg-pill")}
+        >
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="truncate font-medium">{answer.text}</span>
@@ -790,10 +794,33 @@ function Actions({
   const [manage, setManage] = useState<"note" | "close" | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [saved, setSaved] = useState(market.bookmarked);
+  const [alertSet, setAlertSet] = useState(market.hasAlert);
   const [reportOpen, setReportOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [reason, setReason] = useState("criteria");
   const [reportNote, setReportNote] = useState("");
-  const tool = "inline-flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-pill hover:text-ink";
+  const moreRef = useRef<HTMLDivElement>(null);
+  const tool = "inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-muted hover:bg-pill hover:text-ink";
+
+  useEffect(() => {
+    setAlertSet(market.hasAlert);
+  }, [market.hasAlert, market.slug]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    function onPointer(event: MouseEvent) {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMoreOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
 
   async function bookmark() {
     if (!user) {
@@ -864,15 +891,54 @@ function Actions({
           </button>
         </form>
       )}
-      <div className="relative flex items-center gap-0.5 rounded-full border border-line bg-card/80 p-0.5" data-testid="market-toolbar">
+      <div className="relative flex items-center gap-0.5" data-testid="market-toolbar">
         <button type="button" onClick={() => void bookmark()} className={cn(tool, saved && "bg-pill text-ink")} aria-label={saved ? t("saved") : t("saveName")} title={saved ? t("saved") : t("saveName")}>
           <BookmarkIcon filled={saved} />
         </button>
-        <button type="button" data-testid="report-open" onClick={() => setReportOpen((value) => !value)} className={tool} aria-label={t("report")} title={t("report")}>
-          <FlagIcon />
-        </button>
+        {market.type !== "POLL" && (
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="alert-open"
+              onClick={() => {
+                setMoreOpen(false);
+                setShareOpen(false);
+                onAlertOpen(!alertOpen);
+              }}
+              className={cn(tool, (alertOpen || alertSet) && "bg-pill text-ink")}
+              aria-label="Price alert"
+              title="Price alert"
+            >
+              <AlertBellIcon />
+            </button>
+            {alertOpen && (
+              <div className="absolute right-0 z-30 mt-2">
+                <AlertForm
+                  slug={market.slug}
+                  signedIn={Boolean(user)}
+                  scalar={market.type === "SCALAR" ? market.scalar : null}
+                  onSaved={() => {
+                    setAlertSet(true);
+                    onAlertOpen(false);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
         <div className="relative">
-          <button type="button" data-testid="share-open" onClick={() => setShareOpen((value) => !value)} className={tool} aria-label={t("share")} title={t("share")}>
+          <button
+            type="button"
+            data-testid="share-open"
+            onClick={() => {
+              setMoreOpen(false);
+              onAlertOpen(false);
+              setShareOpen((value) => !value);
+            }}
+            className={cn(tool, shareOpen && "bg-pill text-ink")}
+            aria-label={t("share")}
+            title={t("share")}
+          >
             <ShareIcon />
           </button>
           {shareOpen && (
@@ -896,37 +962,73 @@ function Actions({
             </div>
           )}
         </div>
-        {market.type !== "POLL" && (
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="alert-open"
-              onClick={() => onAlertOpen(!alertOpen)}
-              className={cn(tool, alertOpen && "bg-pill text-ink")}
-              aria-label="Price alert"
-              title="Price alert"
-            >
-              <AlertBellIcon />
-            </button>
-            {alertOpen && (
-              <div className="absolute right-0 z-30 mt-2">
-                <AlertForm slug={market.slug} signedIn={Boolean(user)} scalar={market.type === "SCALAR" ? market.scalar : null} onSaved={() => onAlertOpen(false)} />
-              </div>
-            )}
-          </div>
-        )}
+        <div className="relative" ref={moreRef}>
+          <button
+            type="button"
+            data-testid="market-more"
+            onClick={() => {
+              setShareOpen(false);
+              onAlertOpen(false);
+              setMoreOpen((value) => !value);
+            }}
+            className={cn(tool, moreOpen && "bg-pill text-ink")}
+            aria-label={t("more")}
+            title={t("more")}
+            aria-expanded={moreOpen}
+          >
+            <MoreDotsIcon />
+          </button>
+          {moreOpen && (
+            <div className="absolute right-0 z-30 mt-1 w-40 rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="market-more-menu">
+              <button
+                type="button"
+                data-testid="report-open"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setReportOpen((value) => !value);
+                }}
+                className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill"
+              >
+                {t("report")}
+              </button>
+              {canResolve && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="edit-market"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setManage("note");
+                    }}
+                    className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill"
+                  >
+                    Update
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="extend-close"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setManage("close");
+                    }}
+                    className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-pill"
+                  >
+                    Close time
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
         {canResolve && (
-          <>
-            <button type="button" data-testid="edit-market" onClick={() => setManage("note")} className="ml-1 h-8 rounded-full px-2.5 text-xs text-secondary hover:bg-pill hover:text-ink">
-              Update
-            </button>
-            <button type="button" data-testid="extend-close" onClick={() => setManage("close")} className="h-8 rounded-full px-2.5 text-xs text-secondary hover:bg-pill hover:text-ink">
-              Close time
-            </button>
-            <button type="button" data-testid="resolve-open" onClick={() => setOpen(true)} className="btn-primary h-8 rounded-full px-3 text-xs">
-              Resolve
-            </button>
-          </>
+          <button
+            type="button"
+            data-testid="resolve-open"
+            onClick={() => setOpen(true)}
+            className="ml-1 h-7 rounded-[6px] px-2 text-xs text-secondary hover:bg-pill hover:text-ink"
+          >
+            Resolve
+          </button>
         )}
       </div>
       {open && <ResolveModal market={market} onClose={() => setOpen(false)} />}
@@ -1182,7 +1284,7 @@ function Activity({ market }: { market: MarketDetail }) {
               </Link>
               {trade.user.isBot && <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-secondary">BOT</span>}
               <span className="text-secondary">
-                {trade.side === "SUBSIDY" ? "added liquidity" : `${trade.side === "BUY" ? "bought" : "sold"} ${trade.outcome}`}
+                {trade.side === "SUBSIDY" ? "added liquidity" : `${trade.side === "BUY" ? "bought" : "sold"} ${tradeOutcomeLabel(market.type, trade.outcome)}`}
               </span>
             </div>
             <div className="mt-1 pl-7 text-xs text-muted">{formatDateTime(trade.createdAt)}</div>
@@ -1204,15 +1306,17 @@ function Activity({ market }: { market: MarketDetail }) {
 
 function Holders({ market }: { market: MarketDetail }) {
   if (market.holders.length === 0) return <p className="text-sm text-secondary">No open positions.</p>;
-  if (market.type === "BINARY") {
-    const yes = market.holders.filter((holder) => holder.side === "YES");
-    const no = market.holders.filter((holder) => holder.side === "NO");
+  if (market.type === "BINARY" || market.type === "SCALAR") {
+    const yesSide = market.type === "SCALAR" ? "Higher" : "YES";
+    const noSide = market.type === "SCALAR" ? "Lower" : "NO";
+    const yes = market.holders.filter((holder) => holder.side === yesSide);
+    const no = market.holders.filter((holder) => holder.side === noSide);
     return (
       <div data-testid="holders-panel">
         <p className="mb-3 text-sm text-secondary">Top holders, largest open position first.</p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <HolderColumn title="YES" rows={yes} tone="yes" />
-          <HolderColumn title="NO" rows={no} tone="no" />
+          <HolderColumn title={yesSide} rows={yes} tone="yes" />
+          <HolderColumn title={noSide} rows={no} tone="no" />
         </div>
       </div>
     );
@@ -1406,23 +1510,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function BookmarkIcon({ filled }: { filled: boolean }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" aria-hidden>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" aria-hidden>
       <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.5L6 20V5a1 1 0 0 1 1-1Z" />
-    </svg>
-  );
-}
-
-function FlagIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-      <path d="M6 4v16M6 5h10l-1.5 3.5L16 12H6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
 function ShareIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
       <circle cx="6" cy="12" r="2.2" />
       <circle cx="17" cy="6.5" r="2.2" />
       <circle cx="17" cy="17.5" r="2.2" />
@@ -1433,9 +1529,19 @@ function ShareIcon() {
 
 function AlertBellIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
       <path d="M6 16h12l-1.2-2.2a6 6 0 0 1-.8-3V9a4 4 0 1 0-8 0v1.8a6 6 0 0 1-.8 3L6 16Z" />
       <path d="M10 16a2 2 0 0 0 4 0" />
+    </svg>
+  );
+}
+
+function MoreDotsIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <circle cx="6" cy="12" r="1.35" />
+      <circle cx="12" cy="12" r="1.35" />
+      <circle cx="18" cy="12" r="1.35" />
     </svg>
   );
 }

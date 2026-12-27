@@ -164,7 +164,7 @@ function CommentItem({
         </Link>
         {comment.user.isBot && <BotBadge />}
         {comment.badge && (
-          <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-medium", comment.badge === "NO" ? "bg-noTint text-no" : "bg-yesTint text-yes")}>
+          <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-medium", comment.badge === "NO" || comment.badge === "Lower" ? "bg-noTint text-no" : "bg-yesTint text-yes")}>
             {comment.badge}
           </span>
         )}

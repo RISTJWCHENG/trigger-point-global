@@ -5,7 +5,7 @@ import { quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { aggregateOrderBook } from "./order-book";
 import { formatPercent, formatTp } from "./format";
 import { relatedMarkets } from "./related";
-import { parseScalarNote } from "./scalar";
+import { parseScalarNote, tradeOutcomeLabel } from "./scalar";
 import { brierScore } from "./desk";
 import { tallyPoll } from "./polls";
 import type {
@@ -325,6 +325,7 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
         orderBy: { limitProb: "desc" },
       },
       bookmarks: { where: { userId: viewerId ?? "__none__" }, select: { userId: true } },
+      priceAlerts: { where: { userId: viewerId ?? "__none__", active: true }, select: { id: true } },
       pollVotes: { select: { userId: true, answerId: true } },
       updates: { orderBy: { createdAt: "desc" } },
       disputes: { include: { user: { select: creatorSelect } }, orderBy: { createdAt: "desc" } },
@@ -358,7 +359,7 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
       mine: comment.userId === viewerId,
       user: comment.user,
       badge: badgeFor(card.type, positions, card.answers, comment.userId),
-      tradeNote: tradeNoteFor(comment.userId, market.trades, market.limitOrders),
+      tradeNote: tradeNoteFor(comment.userId, market.trades, market.limitOrders, card.type),
       replies: [],
     });
   }
@@ -440,6 +441,7 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
       createdAt: update.createdAt.toISOString(),
     })),
     bookmarked: market.bookmarks.length > 0,
+    hasAlert: market.priceAlerts.length > 0,
     holdings: mine.map((position) => ({
       answerId: position.answerId,
       sharesYes: position.sharesYes,
@@ -502,15 +504,16 @@ function tradeNoteFor(
   userId: string,
   trades: { userId: string; side: string; outcome: string; amount: number; createdAt: Date }[],
   orders: { userId: string; outcome: string; limitProb: number; remaining: number; createdAt: Date }[],
+  marketType: string,
 ) {
   const trade = trades.find((item) => item.userId === userId && item.side !== "SUBSIDY");
   const order = orders.find((item) => item.userId === userId && item.remaining > 0);
   const tradeFirst = trade && (!order || trade.createdAt.getTime() >= order.createdAt.getTime());
   if (trade && tradeFirst) {
     const verb = trade.side === "BUY" ? "bought" : "sold";
-    return `${verb} ${stakeLabel(trade.amount)} TP ${trade.outcome}`;
+    return `${verb} ${stakeLabel(trade.amount)} TP ${tradeOutcomeLabel(marketType, trade.outcome)}`;
   }
-  if (order) return `opened a ${stakeLabel(order.remaining)} TP ${order.outcome} at ${formatPercent(order.limitProb)} order`;
+  if (order) return `opened a ${stakeLabel(order.remaining)} TP ${tradeOutcomeLabel(marketType, order.outcome)} at ${formatPercent(order.limitProb)} order`;
   return null;
 }
 

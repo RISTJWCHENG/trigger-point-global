@@ -2,6 +2,12 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 43
+
+The market chart starts at the left edge of the main column and ends 10px before the right-hand tick labels. Binary and scalar charts put the live value pill on that right rail, with a small dot at the end of the line. Categorical and independent charts stay clear of interior badges. Three to five UTC time labels sit on the baseline, with Now at the right when the series is live.
+
+Categorical and independent outcome lists clip hover and selected rows to the rounded container. The market toolbar is a row of borderless 28px ghost icons: bookmark, price alert, share, and a More menu for Report. Creator Update and Close time sit in that menu; Resolve stays a compact text button. A scalar largest fill, activity row, holder column, and comment badge names Higher or Lower.
+
 ## Round 42
 
 The market page main column is an editorial desk. Save, Report, Share, and the price alert sit on the metadata row. The hero figure uses tabular numbers, a separate unit, and a timeframe delta. The chart puts ticks on the right, draws a live value line, and shows a hover crosshair. Scalar charts and alerts use the market unit. Volume, liquidity, depth, and the largest fill sit in a hairline metrics strip. The scalar expected-value block is a tick-marked settlement ruler. Resolution criteria are editorial prose under a hairline, not a boxed card.

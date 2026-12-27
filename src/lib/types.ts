@@ -98,6 +98,7 @@ export type MarketDetail = MarketCard & {
   resolutionNote: string;
   updates: { id: string; kind: string; body: string; createdAt: string }[];
   bookmarked: boolean;
+  hasAlert: boolean;
   holdings: HoldingView[];
   points: PointView[];
   comments: CommentView[];

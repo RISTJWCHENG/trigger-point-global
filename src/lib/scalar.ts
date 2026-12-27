@@ -89,3 +89,7 @@ export function scalarSideLabel(outcome: string): string {
   if (outcome === "NO" || outcome === "Lower" || outcome === "SHORT") return "Lower";
   return outcome;
 }
+
+export function tradeOutcomeLabel(marketType: string, outcome: string): string {
+  return marketType === "SCALAR" ? scalarSideLabel(outcome) : outcome;
+}

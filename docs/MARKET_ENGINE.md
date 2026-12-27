@@ -36,7 +36,7 @@ Each answer is its own binary submarket (`src/lib/independent.ts`). The weight s
 
 ## Scalar
 
-A scalar market is a binary pool whose YES side is Higher and whose NO side is Lower (`src/lib/scalar.ts`). The displayed estimate is `low + long × (high − low)`. Bounds live in `resolutionNote` as `label|unit|low|high` on the Next desk, and as `bound-low` / `bound-high` answers on the replica. The market-page chart plots that estimate on a `low`–`high` axis. A price alert typed in the market unit is converted back to the long price before it is stored.
+A scalar market is a binary pool whose YES side is Higher and whose NO side is Lower (`src/lib/scalar.ts`). The displayed estimate is `low + long × (high − low)`. Bounds live in `resolutionNote` as `label|unit|low|high` on the Next desk, and as `bound-low` / `bound-high` answers on the replica. The market-page chart plots that estimate on a `low`–`high` axis. A price alert typed in the market unit is converted back to the long price before it is stored. Trade copy on that page names Higher and Lower.
 
 Price of outcome `i` (`multiProbabilities`):
 

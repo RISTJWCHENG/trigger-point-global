@@ -132,6 +132,7 @@ export function detailFromCard(card: MarketCard): MarketDetail {
     resolutionNote: "",
     updates: [],
     bookmarked: false,
+    hasAlert: false,
     holdings: [],
     points: card.spark.length
       ? card.spark.map((p, index) => ({ t: index, p, snapshot: { YES: p } }))
