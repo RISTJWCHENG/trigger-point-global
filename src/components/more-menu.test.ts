@@ -12,6 +12,10 @@ vi.mock("next/link", () => {
   };
 });
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+}));
+
 const signedOut = null;
 const signedIn = { name: "Elena Voss", username: "elena", theme: "atelier" };
 
@@ -45,7 +49,8 @@ describe("More menu", () => {
     expect(guest).toContain("Navigation");
     expect(guest).toContain("Right");
     expect(guest).toContain("Left");
-    expect(guest).toContain("Bottom");
+    expect(guest).not.toContain("Bottom");
+    expect(guest).not.toContain('data-testid="more-menu-nav"');
     expect(guest).toContain('href="/developers"');
     expect(guest).toContain("API reference");
     expect(guest).toContain("Play-money markets. TP has no cash value.");
@@ -68,6 +73,34 @@ describe("More menu", () => {
     expect(member).not.toContain("Create account");
     expect(member).toContain("API reference");
     expect(member).toContain("Play-money markets. TP has no cash value.");
+    expect(member).not.toContain('data-testid="more-menu-nav"');
+
+    const phone = renderToStaticMarkup(
+      createElement(MoreMenuPanel, {
+        user: signedOut,
+        menuId: "more-phone",
+        variant: "icon",
+        onSignOut: () => undefined,
+        onNavigate: () => undefined,
+        onEscape: () => undefined,
+      }),
+    );
+    expect(phone).toContain('data-testid="more-menu-nav"');
+    expect(phone).toContain('data-testid="more-nav-home"');
+    expect(phone).toContain('data-testid="more-nav-topics"');
+    expect(phone).toContain('data-testid="more-nav-create"');
+    expect(phone).toContain('data-testid="more-nav-board"');
+    expect(phone).toContain('data-testid="more-nav-portfolio"');
+    expect(phone).toContain("Home");
+    expect(phone).toContain("Topics");
+    expect(phone).toContain("Create");
+    expect(phone).toContain("Board");
+    expect(phone).toContain("Portfolio");
+    expect(phone).toContain("Atelier");
+    expect(phone).toContain("Right");
+    expect(phone).toContain("Left");
+    expect(phone).not.toContain("Bottom");
+    expect(phone).not.toContain('data-testid="mobile-nav-pos-bottom"');
   });
 });
 

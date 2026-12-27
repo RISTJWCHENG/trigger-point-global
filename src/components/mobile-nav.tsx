@@ -13,7 +13,6 @@ import { cn } from "@/lib/format";
 const OPTIONS = [
   { id: "right", label: "Right" },
   { id: "left", label: "Left" },
-  { id: "bottom", label: "Bottom" },
 ] as const;
 
 const MobileNavContext = createContext<{
@@ -59,7 +58,7 @@ export function NavigationSwitch({ className }: { className?: string }) {
         role="radiogroup"
         aria-label="Navigation"
         data-testid="mobile-nav-switcher"
-        className="theme-seg"
+        className="theme-seg cols-2"
         onKeyDown={(event) => {
           if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();

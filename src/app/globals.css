@@ -744,6 +744,10 @@ input[type="range"] {
   background: var(--pill);
 }
 
+.theme-seg.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .theme-seg button {
   border: 0;
   background: transparent;
@@ -884,32 +888,6 @@ input[type="range"] {
 .mobile-dock.is-left .mobile-dock-indicator {
   right: auto;
   left: 2px;
-}
-
-html[data-mobile-nav="bottom"] .mobile-main {
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
-}
-
-html[data-mobile-nav="bottom"] .mobile-market-page {
-  padding-bottom: calc(9rem + env(safe-area-inset-bottom));
-}
-
-html[data-mobile-nav="bottom"] .mobile-trade-bar {
-  bottom: calc(4rem + env(safe-area-inset-bottom));
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
-}
-
-html[data-mobile-nav="bottom"] .mobile-filters-panel {
-  bottom: calc(4rem + env(safe-area-inset-bottom));
-  max-height: calc(100dvh - 8.5rem - env(safe-area-inset-bottom));
-}
-
-@media (min-width: 1024px) {
-  html[data-mobile-nav="bottom"] .mobile-main,
-  html[data-mobile-nav="bottom"] .mobile-market-page {
-    padding-bottom: 2.5rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

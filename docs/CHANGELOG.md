@@ -8,6 +8,8 @@ A phone swipe on a market card stays on the feed even when the thumb travels in 
 
 The phone edge is clear at rest. The short vertical handle and pill are gone in Right and Left modes, and no invisible edge button sits over market cards. Swipe inward from the edge to open the dock; tap outside, swipe back, Escape, or a route change closes it.
 
+The phone `•••` menu lists Home, Topics, Create, Board, and Portfolio with icons, highlights the current page, and closes after a tap. The Bottom tab bar and the Bottom navigation option are gone. A saved `bottom` preference maps to Right. The Navigation segment is Right or Left. Mobile pages and the market Trade bar sit on the bottom safe area with no reserved tab-bar space. The desktop sidebar More menu is unchanged.
+
 ## Round 49
 
 Reply connectors on the market comment list are a 1.75px SVG elbow that ends in a small open chevron, with a 3px gap before the 16px reply avatar. The trunk still runs from the parent avatar through every reply. Hovering or focusing a reply draws the theme accent from the parent down the trunk, around the curve, and into the chevron, then retracts on leave. Reduced motion keeps the colour change and drops the travel. Atelier, Stone, and Charcoal each set `--accent` for that stroke.

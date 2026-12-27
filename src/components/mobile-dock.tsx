@@ -81,7 +81,7 @@ export function MobileNavChrome() {
   return (
     <>
       <MobileSwipeClickGuard />
-      {position === "bottom" ? <MobileBottomBar /> : <MobileDock side={position} />}
+      <MobileDock side={position} />
     </>
   );
 }
@@ -232,32 +232,6 @@ function MobileSwipeClickGuard() {
   }, []);
 
   return null;
-}
-
-function MobileBottomBar() {
-  const pathname = usePathname();
-  const { t } = useI18n();
-  return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
-      data-testid="mobile-bottom-bar"
-    >
-      {ITEMS.map((item) => (
-        <Link
-          key={item.test}
-          href={item.href}
-          data-testid={`mobile-nav-${item.test}`}
-          className={cn(
-            "flex flex-col items-center justify-center gap-1 text-[10px]",
-            activePath(pathname, item.match) ? "text-ink" : "text-muted",
-          )}
-        >
-          <item.icon />
-          {t(item.key)}
-        </Link>
-      ))}
-    </nav>
-  );
 }
 
 function MobileDock({ side }: { side: DockSide }) {
