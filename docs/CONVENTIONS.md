@@ -32,7 +32,7 @@ Edit `prisma/schema.prisma`. Add the relation on both sides. Run `npx prisma gen
 
 ## Add a theme token
 
-Add the variable under `[data-theme="atelier"]`, `[data-theme="stone"]`, and `[data-theme="charcoal"]` in `src/app/globals.css`. Use it through Tailwind's existing color names (`bg-canvas`, `text-ink`). Comment bubbles use `--comment-bubble`, `--comment-embed`, and `--comment-thread`. Do not introduce a new theme id unless all three existing themes stay intact.
+Add the variable under `[data-theme="atelier"]`, `[data-theme="stone"]`, and `[data-theme="charcoal"]` in `src/app/globals.css`. Use it through Tailwind's existing color names (`bg-canvas`, `text-ink`). Comment bubbles use `--comment-bubble`, `--comment-embed`, and `--comment-thread`. Reply-connector hover uses `--accent`. Do not introduce a new theme id unless all three existing themes stay intact.
 
 ## Add a filter
 

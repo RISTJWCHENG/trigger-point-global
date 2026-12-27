@@ -36,6 +36,8 @@ Round 47 replaces the phone bottom tab bar with a right-edge vertical navigation
 
 Round 48 stops a phone swipe on a market card from opening that market, and narrows the side docks to icon-only buttons.
 
+Round 49 adds a small open chevron to each comment reply connector and a hover stroke that draws the theme accent from the parent down to that reply.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

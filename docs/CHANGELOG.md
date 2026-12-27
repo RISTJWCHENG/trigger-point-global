@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 49
+
+Reply connectors on the market comment list are a 1.75px SVG elbow that ends in a small open chevron, with a 3px gap before the 16px reply avatar. The trunk still runs from the parent avatar through every reply. Hovering or focusing a reply draws the theme accent from the parent down the trunk, around the curve, and into the chevron, then retracts on leave. Reduced motion keeps the colour change and drops the travel. Atelier, Stone, and Charcoal each set `--accent` for that stroke.
+
 ## Round 48
 
 A left swipe on a phone market card or its Trade button no longer opens that market. The trailing click after a horizontal swipe is swallowed, so the feed stays on `/` and the side dock can still open from the thumb zone. A tap on the card or Trade still opens `/market/<slug>`. Touchmove is cancelled only when the event is cancelable.
