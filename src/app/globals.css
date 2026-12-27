@@ -180,9 +180,13 @@ body {
   background: var(--comment-embed);
 }
 
-.comment-thread-line {
-  background: var(--comment-thread);
-  border-color: var(--comment-thread);
+.comment-thread-trunk {
+  background: var(--line);
+}
+
+.comment-thread-elbow {
+  background: transparent;
+  border-color: var(--line);
 }
 
 .comment-composer-input,

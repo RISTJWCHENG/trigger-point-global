@@ -268,7 +268,7 @@ function CommentThreadBlock({
             <div className="relative mt-3 flex items-start gap-1">
               <div className="flex shrink-0 items-start">
                 <div
-                  className="comment-thread-line -mt-3 ml-4 h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent"
+                  className="comment-thread-elbow -mt-3 ml-[15px] h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent"
                   aria-hidden
                 />
                 {user ? <Avatar name={user.name} color={user.avatarColor} size={16} /> : <BlankAvatar size={16} />}
@@ -407,17 +407,17 @@ function CommentRow({
     <div
       id={`comment-${comment.id}`}
       data-testid={`comment-${comment.id}`}
-      className={cn("relative flex items-start", parent ? "gap-2" : "gap-1")}
+      className={cn("relative flex items-stretch", parent ? "gap-2" : "gap-1")}
     >
-      {!parent && !last && <div className="comment-thread-line absolute bottom-[-12px] left-4 top-0 w-0.5" aria-hidden />}
+      {!parent && !last && <div className="comment-thread-trunk absolute bottom-[-12px] left-[15px] top-0 w-0.5" aria-hidden />}
       {parent ? (
-        <div className="relative w-8 shrink-0 self-start">
+        <div className="relative w-8 shrink-0">
           <Avatar name={comment.user.name} color={comment.user.avatarColor} size={32} />
-          {showTrunk && <div className="comment-thread-line absolute bottom-[-12px] left-4 top-8 w-0.5" aria-hidden />}
+          {showTrunk && <div className="comment-thread-trunk absolute bottom-[-12px] left-[15px] top-8 w-0.5" aria-hidden />}
         </div>
       ) : (
-        <div className="flex shrink-0 items-start">
-          <div className="comment-thread-line -mt-3 ml-4 h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent" aria-hidden />
+        <div className="flex shrink-0 items-start self-start">
+          <div className="comment-thread-elbow -mt-3 ml-[15px] h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent" aria-hidden />
           <Avatar name={comment.user.name} color={comment.user.avatarColor} size={16} />
         </div>
       )}
