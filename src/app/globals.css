@@ -163,6 +163,31 @@ body {
   outline-offset: 2px;
 }
 
+.comment-composer-input,
+.comment-composer-input:focus,
+.comment-composer-input:focus-visible,
+textarea.comment-composer-input,
+textarea.comment-composer-input:focus,
+textarea.comment-composer-input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  background-color: transparent;
+}
+
+[data-theme="charcoal"] textarea.comment-composer-input,
+[data-theme="charcoal"] textarea.comment-composer-input:focus,
+[data-theme="charcoal"] textarea.comment-composer-input:focus-visible,
+[data-theme="charcoal"] .feature textarea.comment-composer-input {
+  background-color: transparent;
+  border-color: transparent;
+  border-width: 0;
+  outline: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -645,4 +670,22 @@ input[type="range"] {
 [data-theme="charcoal"] .theme-seg button[aria-checked="true"] {
   background: #343a40;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* Composer textarea stays flush with the outer box: no inner fill, border, or focus ring. */
+textarea.comment-composer-input,
+textarea.comment-composer-input:focus,
+textarea.comment-composer-input:focus-visible,
+[data-theme="atelier"] textarea.comment-composer-input,
+[data-theme="stone"] textarea.comment-composer-input,
+[data-theme="charcoal"] textarea.comment-composer-input,
+[data-theme="charcoal"] textarea.comment-composer-input:focus,
+[data-theme="charcoal"] textarea.comment-composer-input:focus-visible,
+[data-theme="charcoal"] .feature textarea.comment-composer-input,
+[data-theme="atelier"] .feature textarea.comment-composer-input {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
 }

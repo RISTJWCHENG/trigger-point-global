@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 44
+
+The market comment composer matches the Manifold comment box: a 32px avatar sits to the left of one rounded field, the signed-in account shows its colored initial, and a signed-out visitor sees a muted silhouette. The textarea has no inner border or focus ring. A filled plus opens the same insert menu, and a filled send arrow posts. Comment order is a right-aligned “Sort by: Newest” menu under the box, with Newest, Oldest, and Most liked.
+
 ## Round 43
 
 The market chart starts at the left edge of the main column and ends 10px before the right-hand tick labels. Binary and scalar charts put the live value pill on that right rail, with a small dot at the end of the line. Categorical and independent charts stay clear of interior badges. Three to five UTC time labels sit on the baseline, with Now at the right when the series is live.

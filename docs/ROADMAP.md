@@ -26,6 +26,8 @@ Round 42 restyles the market-page main column, keeps the shell from shifting whe
 
 Round 43 flushes the market chart to the column edges, moves the live value onto the right rail, clips outcome-row highlights to the rounded list, replaces the pill toolbar with ghost icons, and puts comments in one inline composer.
 
+Round 44 puts a 32px avatar beside the comment box, drops the inner textarea focus ring, uses filled plus and send icons, and moves comment order to a “Sort by” menu under the box.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

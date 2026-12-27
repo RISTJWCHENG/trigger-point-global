@@ -197,7 +197,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         {market.type === "POLL" && <PollBoard market={market} signedIn={Boolean(user)} />}
         <Description text={market.description} />
         {market.type === "BINARY" && <OrderBook book={market.orderBook} />}
-        <Tabs market={market} signedIn={Boolean(user)} />
+        <Tabs market={market} signedIn={Boolean(user)} user={user} />
         {market.related.length > 0 && (
           <section className="mt-6" data-testid="related-markets">
             <h2 className="text-sm font-medium text-ink">Related markets</h2>
@@ -1212,7 +1212,7 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
   );
 }
 
-function Tabs({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
+function Tabs({ market, signedIn, user }: { market: MarketDetail; signedIn: boolean; user: Session | null }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<"comments" | "activity" | "holders" | "about">("comments");
   const tabs = [
@@ -1236,7 +1236,7 @@ function Tabs({ market, signedIn }: { market: MarketDetail; signedIn: boolean })
         ))}
       </div>
       <div className="pt-4">
-        {tab === "comments" && <Comments market={market} signedIn={signedIn} />}
+        {tab === "comments" && <Comments market={market} signedIn={signedIn} user={user} />}
         {tab === "activity" && <Activity market={market} />}
         {tab === "holders" && <Holders market={market} />}
         {tab === "about" && <About market={market} />}
@@ -1245,8 +1245,8 @@ function Tabs({ market, signedIn }: { market: MarketDetail; signedIn: boolean })
   );
 }
 
-function Comments({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
-  return <CommentThread market={market} signedIn={signedIn} />;
+function Comments({ market, signedIn, user }: { market: MarketDetail; signedIn: boolean; user: Session | null }) {
+  return <CommentThread market={market} signedIn={signedIn} user={user} />;
 }
 
 function Activity({ market }: { market: MarketDetail }) {
