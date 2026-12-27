@@ -34,6 +34,8 @@ Round 46 keeps market action popovers inside a phone viewport, preloads Internet
 
 Round 47 replaces the phone bottom tab bar with a right-edge vertical navigation dock, and lets the phone More menu switch that chrome to Left or Bottom.
 
+Round 48 stops a phone swipe on a market card from opening that market, and narrows the side docks to icon-only buttons.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
