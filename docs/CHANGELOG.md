@@ -2,6 +2,12 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 50
+
+A phone swipe on a market card stays on the feed even when the thumb travels in a diagonal arc or recoils before lift-off. Peak horizontal travel of 10px arms click suppression, `touchend` cancels the synthetic click when the event is cancelable, and pointer drags on a phone-width viewport are guarded the same way. The suppression window is 650ms and clears on the next touch or pointer down so a follow-up tap still opens `/market/<slug>`. The right and left thumb zones are 112px, and a slightly diagonal inward swipe can still open the dock.
+
+The phone edge is clear at rest. The short vertical handle and pill are gone in Right and Left modes, and no invisible edge button sits over market cards. Swipe inward from the edge to open the dock; tap outside, swipe back, Escape, or a route change closes it.
+
 ## Round 49
 
 Reply connectors on the market comment list are a 1.75px SVG elbow that ends in a small open chevron, with a 3px gap before the 16px reply avatar. The trunk still runs from the parent avatar through every reply. Hovering or focusing a reply draws the theme accent from the parent down the trunk, around the curve, and into the chevron, then retracts on leave. Reduced motion keeps the colour change and drops the travel. Atelier, Stone, and Charcoal each set `--accent` for that stroke.

@@ -1,3 +1,4 @@
+import { readFileSync } from "fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   armSwipeClickSuppression,
@@ -9,29 +10,33 @@ import {
   isDockOpenSwipe,
   isEarlyDockCancel,
   isHorizontallyScrollableSize,
+  isSwipeDrag,
   isTapGesture,
+  nextGestureMax,
   resetSwipeClickSuppression,
   shouldSuppressClickAfterSwipe,
+  swipeClickSuppressionArmed,
   SWIPE_CLICK_SUPPRESS_MS,
 } from "./mobile-dock";
 
 describe("mobile dock gestures", () => {
-  it("treats the right 88px as the thumb trigger zone", () => {
-    expect(inDockEdgeZone(302, 390)).toBe(true);
-    expect(inDockEdgeZone(301, 390)).toBe(false);
-    expect(inDockEdgeZone(272, 360)).toBe(true);
+  it("treats the right 112px as the thumb trigger zone", () => {
+    expect(inDockEdgeZone(278, 390)).toBe(true);
+    expect(inDockEdgeZone(277, 390)).toBe(false);
+    expect(inDockEdgeZone(248, 360)).toBe(true);
   });
 
-  it("treats the left 88px as the left-handed thumb trigger zone", () => {
-    expect(inDockEdgeZone(88, 390, "left")).toBe(true);
-    expect(inDockEdgeZone(89, 390, "left")).toBe(false);
+  it("treats the left 112px as the left-handed thumb trigger zone", () => {
+    expect(inDockEdgeZone(112, 390, "left")).toBe(true);
+    expect(inDockEdgeZone(113, 390, "left")).toBe(false);
   });
 
   it("opens only on a clearly horizontal left swipe of at least 36px", () => {
     expect(isDockOpenSwipe(-36, 0)).toBe(true);
     expect(isDockOpenSwipe(-40, 20)).toBe(true);
+    expect(isDockOpenSwipe(-40, 32)).toBe(true);
     expect(isDockOpenSwipe(-35, 0)).toBe(false);
-    expect(isDockOpenSwipe(-40, 30)).toBe(false);
+    expect(isDockOpenSwipe(-40, 36)).toBe(false);
     expect(isDockOpenSwipe(40, 0)).toBe(false);
   });
 
@@ -46,7 +51,7 @@ describe("mobile dock gestures", () => {
     expect(isDockCloseSwipe(30, 0)).toBe(true);
     expect(isDockCloseSwipe(36, 10)).toBe(true);
     expect(isDockCloseSwipe(29, 0)).toBe(false);
-    expect(isDockCloseSwipe(40, 30)).toBe(false);
+    expect(isDockCloseSwipe(40, 36)).toBe(false);
     expect(isDockCloseSwipe(-40, 0)).toBe(false);
   });
 
@@ -60,6 +65,15 @@ describe("mobile dock gestures", () => {
   it("treats a strip as horizontally scrollable when content exceeds the box", () => {
     expect(isHorizontallyScrollableSize(420, 390)).toBe(true);
     expect(isHorizontallyScrollableSize(392, 390)).toBe(false);
+  });
+
+  it("leaves the phone edge clear, with no handle or pill chrome", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const dock = readFileSync("src/components/mobile-dock.tsx", "utf8");
+    expect(css).not.toContain("mobile-dock-handle");
+    expect(css).not.toContain("mobile-dock-pill");
+    expect(dock).not.toContain("mobile-dock-handle");
+    expect(dock).not.toContain("mobile-dock-pill");
   });
 
   it("blocks gestures that start on fields, sliders, or charts", () => {
@@ -76,35 +90,59 @@ describe("horizontal swipe click suppression", () => {
     resetSwipeClickSuppression();
   });
 
-  it("treats a 14px mostly-horizontal drag as a click-suppressing swipe", () => {
+  it("treats a 10px peak horizontal drag as a click-suppressing swipe", () => {
+    expect(isSwipeDrag(10)).toBe(true);
+    expect(isSwipeDrag(9)).toBe(false);
     expect(isClearHorizontalSwipe(-14, 0)).toBe(true);
     expect(isClearHorizontalSwipe(16, 8)).toBe(true);
-    expect(isClearHorizontalSwipe(-13, 0)).toBe(false);
-    expect(isClearHorizontalSwipe(-20, 18)).toBe(false);
   });
 
   it("keeps a short tap below the 10px slop", () => {
     expect(isTapGesture(0, 0)).toBe(true);
-    expect(isTapGesture(9, -9)).toBe(true);
+    expect(isTapGesture(9, 9)).toBe(true);
+    expect(isTapGesture(3, 4)).toBe(true);
     expect(isTapGesture(10, 0)).toBe(false);
     expect(isTapGesture(0, 10)).toBe(false);
   });
 
+  it("tracks peak horizontal travel through a diagonal arc or recoil", () => {
+    expect(nextGestureMax(100, 76, 0)).toBe(24);
+    expect(nextGestureMax(100, 94, 22)).toBe(22);
+  });
+
+  it("suppresses diagonal, recoil, and short phone drags, and keeps a normal tap", () => {
+    expect(
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 24, dx: -24, dy: 24 }),
+    ).toBe(true);
+    expect(
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 16, dx: -16, dy: -18 }),
+    ).toBe(true);
+    expect(
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 22, dx: -6, dy: 1 }),
+    ).toBe(true);
+    expect(
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 11, dx: -11, dy: 2 }),
+    ).toBe(true);
+    expect(
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 3, dx: -3, dy: 4 }),
+    ).toBe(false);
+  });
+
   it("suppresses a phone swipe on a card, and always suppresses a dock swipe", () => {
     expect(
-      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, dx: -18, dy: 2 }),
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 18, dx: -18, dy: 2 }),
     ).toBe(true);
     expect(
-      shouldSuppressClickAfterSwipe({ dockSwipe: true, phone: true, blockedControl: true, dx: -4, dy: 0 }),
+      shouldSuppressClickAfterSwipe({ dockSwipe: true, phone: true, blockedControl: true, maxAbsDx: 4, dx: -4, dy: 0 }),
     ).toBe(true);
     expect(
-      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, dx: -6, dy: 1 }),
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: false, maxAbsDx: 6, dx: -6, dy: 1 }),
     ).toBe(false);
     expect(
-      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: true, dx: -24, dy: 0 }),
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: true, blockedControl: true, maxAbsDx: 24, dx: -24, dy: 0 }),
     ).toBe(false);
     expect(
-      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: false, blockedControl: false, dx: -24, dy: 0 }),
+      shouldSuppressClickAfterSwipe({ dockSwipe: false, phone: false, blockedControl: false, maxAbsDx: 24, dx: -24, dy: 0 }),
     ).toBe(false);
   });
 
@@ -120,9 +158,14 @@ describe("horizontal swipe click suppression", () => {
     expect(isEarlyDockCancel(-12, 0, "left", true)).toBe(true);
   });
 
+  it("uses a 650ms suppression window", () => {
+    expect(SWIPE_CLICK_SUPPRESS_MS).toBe(650);
+  });
+
   it("swallows one click inside the suppression window, then lets later clicks through", () => {
     const start = 1_000;
     armSwipeClickSuppression(start, SWIPE_CLICK_SUPPRESS_MS);
+    expect(swipeClickSuppressionArmed(start + 20)).toBe(true);
     expect(consumeSwipeClickSuppression(start + 20)).toBe(true);
     expect(consumeSwipeClickSuppression(start + 40)).toBe(false);
   });

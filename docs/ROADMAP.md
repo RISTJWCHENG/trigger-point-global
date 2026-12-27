@@ -38,6 +38,8 @@ Round 48 stops a phone swipe on a market card from opening that market, and narr
 
 Round 49 adds a small open chevron to each comment reply connector and a hover stroke that draws the theme accent from the parent down to that reply.
 
+Round 50 hardens phone swipe click suppression for diagonal and recoil drags, and removes the resting edge handle so the dock opens only by an inward swipe.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
