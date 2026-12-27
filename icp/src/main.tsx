@@ -22,6 +22,7 @@ import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIden
 import { applyCardActivity, cachedMarket, loadMarketCore, loadMarketSocial, prefetchMarket, text, toCard, whoText } from "./market-load";
 import {
   feedCacheKey,
+  peekDetail,
   peekFeed,
   peekLeaders,
   peekNotes,
@@ -61,6 +62,26 @@ async function handleApi(url: string, init?: RequestInit) {
     return Response.json({ ok: true });
   }
   if (url.startsWith("/api/search/recent")) return Response.json({ ok: true });
+  const preview = url.match(/^\/api\/markets\/([^/]+)\/preview$/);
+  if (preview && method === "GET") {
+    const detail = peekDetail(preview[1]) ?? (await loadMarketCore(preview[1]));
+    if (!detail) return Response.json({ error: "Market not found" }, { status: 404 });
+    return Response.json(detail);
+  }
+  const like = url.match(/^\/api\/comments\/([^/]+)\/like$/);
+  if (like && method === "POST") {
+    if (!currentIdentity()) return Response.json({ error: "Sign in first" }, { status: 401 });
+    let stored: Record<string, boolean> = {};
+    try {
+      stored = JSON.parse(localStorage.getItem("tpg-comment-likes") || "{}") as Record<string, boolean>;
+    } catch {
+      stored = {};
+    }
+    const liked = !stored[like[1]];
+    stored[like[1]] = liked;
+    localStorage.setItem("tpg-comment-likes", JSON.stringify(stored));
+    return Response.json({ liked, likes: liked ? 1 : 0 });
+  }
   if (url.startsWith("/api/search")) {
     const q = new URL(url, "http://desk.local").searchParams.get("q") || "";
     try {

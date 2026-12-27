@@ -105,6 +105,23 @@ export function formatDateTime(iso: string | Date | number): string {
   });
 }
 
+/** Compact comment age: just now, 5m, 1h, 3d, 1mo, 1y. */
+export function formatCommentTime(iso: string | Date | number, now = Date.now()): string {
+  const then = typeof iso === "number" ? iso : new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const diff = Math.max(0, now - then);
+  if (diff < 45_000) return "just now";
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 60) return `${Math.max(1, minutes)}m`;
+  const hours = Math.floor(diff / 3_600_000);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(diff / 86_400_000);
+  if (days < 30) return `${days}d`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months}mo`;
+  return `${Math.max(1, Math.floor(days / 365))}y`;
+}
+
 export function formatDay(iso: string | Date): string {
   const date = typeof iso === "string" ? new Date(iso) : iso;
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

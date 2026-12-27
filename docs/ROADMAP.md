@@ -28,6 +28,8 @@ Round 43 flushes the market chart to the column edges, moves the live value onto
 
 Round 44 puts a 32px avatar beside the comment box, drops the inner textarea focus ring, uses filled plus and send icons, and moves comment order to a “Sort by” menu under the box.
 
+Round 45 restyles the comment list as Manifold-style bubbles with curved reply connectors, inline trade phrases, compact timestamps, a heart, and embedded market preview cards.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

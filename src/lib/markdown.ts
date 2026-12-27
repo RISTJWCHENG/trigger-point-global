@@ -2,6 +2,7 @@ export type Inline =
   | { type: "text"; text: string }
   | { type: "bold"; text: string }
   | { type: "italic"; text: string }
+  | { type: "strike"; text: string }
   | { type: "link"; text: string; href: string }
   | { type: "image"; alt: string; href: string };
 
@@ -32,8 +33,9 @@ export function parseInlines(source: string): Inline[] {
     const image = rest.match(IMAGE);
     const bold = rest.match(/^\*\*([^*]+)\*\*/);
     const italic = rest.match(/^\*([^*]+)\*/);
+    const strike = rest.match(/^~~([^~]+)~~/);
     const link = rest.match(LINK);
-    if (image && image.index !== undefined && image.index > 0 && !(bold && bold.index === 0) && !(italic && italic.index === 0) && !(link && link.index === 0)) {
+    if (image && image.index !== undefined && image.index > 0 && !(bold && bold.index === 0) && !(italic && italic.index === 0) && !(strike && strike.index === 0) && !(link && link.index === 0)) {
       inlines.push({ type: "text", text: rest.slice(0, image.index) });
       rest = rest.slice(image.index);
       continue;
@@ -46,6 +48,7 @@ export function parseInlines(source: string): Inline[] {
     const starts = [
       bold ? { kind: "bold" as const, index: 0, match: bold } : null,
       italic ? { kind: "italic" as const, index: 0, match: italic } : null,
+      strike ? { kind: "strike" as const, index: 0, match: strike } : null,
       link && link.index === 0 ? { kind: "link" as const, index: 0, match: link } : null,
     ].filter((item) => item && item.match.index === 0);
     if (link && link.index !== undefined && link.index > 0 && starts.length === 0) {
@@ -56,6 +59,11 @@ export function parseInlines(source: string): Inline[] {
     if (bold && bold.index === 0) {
       inlines.push({ type: "bold", text: bold[1] });
       rest = rest.slice(bold[0].length);
+      continue;
+    }
+    if (strike && strike.index === 0) {
+      inlines.push({ type: "strike", text: strike[1] });
+      rest = rest.slice(strike[0].length);
       continue;
     }
     if (italic && italic.index === 0) {
@@ -69,7 +77,7 @@ export function parseInlines(source: string): Inline[] {
       rest = rest.slice(link[0].length);
       continue;
     }
-    const next = rest.slice(1).search(/[*[!]/);
+    const next = rest.slice(1).search(/[*[!~]/);
     const take = next === -1 ? rest.length : next + 1;
     inlines.push({ type: "text", text: rest.slice(0, take) });
     rest = rest.slice(take);
@@ -102,8 +110,17 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
       blocks.push({ type: "ul", items });
       continue;
     }
+    if (/^\d+\.\s+/.test(line.trim())) {
+      const items: Inline[][] = [];
+      while (index < lines.length && /^\d+\.\s+/.test(lines[index].trim())) {
+        items.push(parseInlines(lines[index].trim().replace(/^\d+\.\s+/, "")));
+        index += 1;
+      }
+      blocks.push({ type: "ol", items });
+      continue;
+    }
     const paragraph: string[] = [];
-    while (index < lines.length && lines[index].trim() && !lines[index].match(/^#{2,3}\s/) && !lines[index].trim().startsWith("- ")) {
+    while (index < lines.length && lines[index].trim() && !lines[index].match(/^#{2,3}\s/) && !lines[index].trim().startsWith("- ") && !/^\d+\.\s+/.test(lines[index].trim())) {
       paragraph.push(lines[index].trim());
       index += 1;
     }

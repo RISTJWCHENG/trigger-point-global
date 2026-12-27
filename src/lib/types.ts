@@ -54,6 +54,7 @@ export type CommentView = {
   user: Creator;
   badge: string | null;
   tradeNote: string | null;
+  isCreator?: boolean;
   replies: CommentView[];
 };
 

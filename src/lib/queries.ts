@@ -306,6 +306,14 @@ function badgeFor(
   return answers.find((answer) => answer.id === best.answerId)?.text ?? null;
 }
 
+export async function getMarketPreview(slug: string): Promise<MarketCard | null> {
+  const market = await prisma.market.findUnique({
+    where: { slug },
+    include: marketInclude,
+  });
+  return market ? toCard(market) : null;
+}
+
 export async function getMarket(slug: string, viewerId?: string | null): Promise<MarketDetail | null> {
   const market = await prisma.market.findUnique({
     where: { slug },
@@ -360,6 +368,7 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
       user: comment.user,
       badge: badgeFor(card.type, positions, card.answers, comment.userId),
       tradeNote: tradeNoteFor(comment.userId, market.trades, market.limitOrders, card.type),
+      isCreator: comment.userId === market.creatorId,
       replies: [],
     });
   }

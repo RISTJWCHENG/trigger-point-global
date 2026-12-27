@@ -39,6 +39,9 @@
   --bar-4: #b7b0e4;
   --bar-5: #9ecf96;
   --bar-6: #7ec9bf;
+  --comment-bubble: #ecece6;
+  --comment-embed: #f8f8f4;
+  --comment-thread: #dadad1;
 }
 
 [data-theme="stone"] {
@@ -77,6 +80,9 @@
   --bar-4: #b9b6e0;
   --bar-5: #a8cda0;
   --bar-6: #8ec9c0;
+  --comment-bubble: #f1efea;
+  --comment-embed: #ffffff;
+  --comment-thread: #e6e3dc;
 }
 
 [data-theme="charcoal"] {
@@ -115,6 +121,9 @@
   --bar-4: #433c6e;
   --bar-5: #2a4e36;
   --bar-6: #1a4e48;
+  --comment-bubble: #24282c;
+  --comment-embed: #1b1e21;
+  --comment-thread: #3a4046;
 }
 
 @font-face {
@@ -161,6 +170,23 @@ body {
 :focus-visible {
   outline: 2px solid var(--action);
   outline-offset: 2px;
+}
+
+.comment-bubble {
+  background: var(--comment-bubble);
+}
+
+.comment-embed {
+  background: var(--comment-embed);
+}
+
+.comment-thread-trunk {
+  background: var(--line);
+}
+
+.comment-thread-elbow {
+  background: transparent;
+  border-color: var(--line);
 }
 
 .comment-composer-input,

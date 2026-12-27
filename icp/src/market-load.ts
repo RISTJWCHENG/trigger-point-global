@@ -1,9 +1,11 @@
 import { chartHistory } from "@/lib/chart-history";
+import { avatarColorForKey, badgeFromShares, flattenCommentThreads, tradeNoteFromActivity } from "@/lib/comment-enrich";
+import { holdingNote } from "@/lib/comment-note";
 import { binarySpark } from "@/lib/sparkline";
 import { SCALAR_HIGH_ID, SCALAR_LOW_ID, scalarBoundsFromAnswers } from "@/lib/scalar";
-import type { MarketCard as Card, MarketDetail } from "@/lib/types";
+import type { CommentView, MarketCard as Card, MarketDetail } from "@/lib/types";
 import { anonymousActors, currentIdentity, ids, readActors } from "./agent";
-import { peekDetail, saveActivity, saveDetail, seedMarket } from "./replica-cache";
+import { peekActivity, peekDetail, peekMarketRow, saveActivity, saveDetail, saveMarketRow, seedMarket } from "./replica-cache";
 
 export function num(value: unknown) {
   if (typeof value === "bigint") return Number(value);
@@ -211,31 +213,72 @@ export function applyCardActivity(card: Card, row: Record<string, unknown>, extr
   return { ...card, type: kind, answers, probability: leader?.probability ?? card.probability };
 }
 
-function commentsFrom(rows: Record<string, unknown>[]) {
+function shareAmount(rows: unknown, principal: string) {
+  if (!Array.isArray(rows)) return 0;
+  const hit = rows.find((row) => whoText((row as { user?: unknown }).user) === principal);
+  return Number((hit as { amount?: number } | undefined)?.amount ?? 0);
+}
+
+function commentsFrom(rows: Record<string, unknown>[], detail: MarketDetail) {
   const me = currentIdentity()?.getPrincipal().toText() || "";
-  const nodes = rows.map((item) => ({
-    id: text(item.id),
-    body: text(item.body),
-    createdAt: new Date(Number(item.at)).toISOString(),
-    editedAt: null,
-    deleted: false,
-    likes: 0,
-    liked: false,
-    mine: text(item.author) === me,
-    user: { username: text(item.author).slice(0, 11), name: text(item.author).slice(0, 11), avatarColor: "#3d4f63" },
-    badge: null,
-    tradeNote: null,
-    replies: [] as never[],
-    parent: text(item.parent),
+  const tail = (peekActivity(detail.slug) || {}) as Activity;
+  const marketRow = peekMarketRow(detail.slug) || {};
+  const trades = (tail.trades || []).map((trade) => ({
+    user: whoText(trade.user),
+    name: text(trade.name),
+    side: text(trade.side),
+    outcome: text(trade.outcome),
+    amount: Number(trade.amount),
+    at: Number(trade.at),
   }));
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const roots = [];
-  for (const node of nodes) {
-    const parent = node.parent ? byId.get(node.parent) : undefined;
-    if (parent) parent.replies.push(node);
-    else roots.push(node);
+  const orders = (tail.orders || []).map((order) => ({
+    user: whoText(order.user),
+    outcome: text(order.outcome),
+    limitProb: Number(order.limit_prob),
+    remaining: Number(order.remaining),
+    status: text(order.status),
+  }));
+  const books = (tail.books || []).map((book) => ({
+    user: whoText(book.user),
+    side: text(book.side),
+    shares: Number(book.shares),
+  }));
+  const nameOf = (principal: string) => trades.find((trade) => trade.user === principal && trade.name)?.name || principal.slice(0, 11);
+  let likes: Record<string, boolean> = {};
+  try {
+    likes = JSON.parse(localStorage.getItem("tpg-comment-likes") || "{}") as Record<string, boolean>;
+  } catch {
+    likes = {};
   }
-  return roots;
+  const nodes = rows.map((item) => {
+    const author = text(item.author);
+    const badge = badgeFromShares(
+      detail.type,
+      shareAmount(marketRow.shares_yes, author),
+      shareAmount(marketRow.shares_no, author),
+      books.filter((book) => book.user === author),
+      detail.answers,
+    );
+    const tradeNote = tradeNoteFromActivity(author, trades, orders, detail.type) ?? holdingNote(badge);
+    const liked = Boolean(likes[text(item.id)]);
+    return {
+      id: text(item.id),
+      body: text(item.body),
+      createdAt: new Date(Number(item.at)).toISOString(),
+      editedAt: null,
+      deleted: false,
+      likes: liked ? 1 : 0,
+      liked,
+      mine: author === me,
+      user: { username: author.slice(0, 11), name: nameOf(author), avatarColor: avatarColorForKey(author) },
+      badge,
+      tradeNote,
+      isCreator: author === detail.creatorId || author === whoText(marketRow.creator),
+      replies: [] as CommentView[],
+      parent: text(item.parent),
+    };
+  });
+  return flattenCommentThreads(nodes);
 }
 
 export async function loadMarketCore(slug: string): Promise<MarketDetail | null> {
@@ -246,6 +289,7 @@ export async function loadMarketCore(slug: string): Promise<MarketDetail | null>
   ]);
   if (!row[0]) return null;
   saveActivity(slug, tail);
+  saveMarketRow(slug, row[0]);
   const detail = toDetail({ ...row[0], kind: tail.kind });
   applyActivity(detail, row[0], tail);
   const previous = peekDetail(slug);
@@ -262,7 +306,7 @@ export async function loadMarketSocial(slug: string, detail: MarketDetail): Prom
   const wantsTally = (detail.type === "MULTIPLE" || detail.type === "NUMERIC" || detail.type === "INDEPENDENT" || detail.type === "POLL") && detail.answers.length > 0;
   const tally = wantsTally ? (social.poll_tally(slug, detail.answers.map((answer) => answer.id)) as Promise<[string, number][]>) : Promise.resolve([] as [string, number][]);
   const [rows, votes] = await Promise.all([comments, tally]);
-  next.comments = commentsFrom(rows);
+  next.comments = commentsFrom(rows, next);
   for (const [id, count] of votes) {
     const answer = next.answers.find((item) => item.id === id);
     if (answer) answer.votes = Number(count);

@@ -7,13 +7,30 @@ import { Avatar, BlankAvatar } from "./avatar";
 import { CommentComposer } from "./comment-composer";
 import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
+import { holdingNote, splitTradeNote } from "@/lib/comment-note";
 import { parseMarkdown } from "@/lib/markdown";
 import { useI18n } from "./lang";
-import { cn, formatDateTime } from "@/lib/format";
+import { cn, formatCommentTime, formatDateTime } from "@/lib/format";
 import type { CommentView, MarketDetail } from "@/lib/types";
 
+const LIKE_KEY = "tpg-comment-likes";
+
 function BotBadge() {
-  return <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-secondary">BOT</span>;
+  return <span className="ml-1.5 rounded-full bg-pill px-2 py-0.5 text-[12px] font-medium text-secondary">Bot</span>;
+}
+
+function readLocalLikes(): Record<string, boolean> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LIKE_KEY) || "{}") as unknown;
+    return raw && typeof raw === "object" ? (raw as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalLike(id: string, liked: boolean) {
+  const next = { ...readLocalLikes(), [id]: liked };
+  localStorage.setItem(LIKE_KEY, JSON.stringify(next));
 }
 
 export function CommentThread({
@@ -64,11 +81,6 @@ export function CommentThread({
     if (sort === "liked") return copy.sort((a, b) => b.likes - a.likes || b.createdAt.localeCompare(a.createdAt));
     return copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [market.comments, sort]);
-
-  function startReply(id: string, username: string) {
-    setReplyTo({ id, username });
-    setBody((current) => (current.startsWith(`@${username}`) ? current : `@${username} ${current}`.trimStart()));
-  }
 
   async function submit() {
     if (!signedIn) {
@@ -160,28 +172,163 @@ export function CommentThread({
           </div>
         )}
       </div>
-      <div className="mt-5 space-y-5">
+      <div className="mt-3 flex flex-col gap-3">
         {roots.length === 0 && <p className="text-sm text-secondary">{t("noComments")}</p>}
         {roots.map((comment) => (
-          <CommentItem key={comment.id} comment={comment} signedIn={signedIn} slug={market.slug} onReply={startReply} />
+          <CommentThreadBlock
+            key={comment.id}
+            comment={comment}
+            signedIn={signedIn}
+            slug={market.slug}
+            user={user}
+          />
         ))}
       </div>
     </div>
   );
 }
 
-function CommentItem({
+function CommentThreadBlock({
   comment,
   signedIn,
   slug,
-  onReply,
-  nested = false,
+  user,
 }: {
   comment: CommentView;
   signedIn: boolean;
   slug: string;
-  onReply: (id: string, username: string) => void;
-  nested?: boolean;
+  user: { name: string; avatarColor: string } | null;
+}) {
+  const router = useRouter();
+  const [expanded, setExpanded] = useState(true);
+  const [replyTo, setReplyTo] = useState<{ username: string } | null>(null);
+  const [replyBody, setReplyBody] = useState("");
+  const [replyPending, setReplyPending] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const replies = comment.replies;
+  const showReplies = expanded && (replies.length > 0 || Boolean(replyTo));
+
+  function startReply(username: string) {
+    if (!signedIn) {
+      router.push(`/signin?next=/market/${slug}`);
+      return;
+    }
+    setExpanded(true);
+    setReplyTo({ username });
+    setReplyBody((current) => (current.startsWith(`@${username}`) ? current : `@${username} ${current}`.trimStart()));
+  }
+
+  async function submitReply() {
+    if (!signedIn) {
+      router.push(`/signin?next=/market/${slug}`);
+      return;
+    }
+    setReplyPending(true);
+    setReplyError(null);
+    try {
+      await postJson(`/api/markets/${slug}/comments`, { body: replyBody, parentId: comment.id });
+      setReplyBody("");
+      setReplyTo(null);
+      router.refresh();
+    } catch (caught) {
+      setReplyError(caught instanceof Error ? caught.message : "Could not post");
+    } finally {
+      setReplyPending(false);
+    }
+  }
+
+  return (
+    <article className="relative">
+      <CommentRow
+        comment={comment}
+        signedIn={signedIn}
+        slug={slug}
+        parent
+        showTrunk={showReplies}
+        replyCount={replies.length}
+        expanded={expanded}
+        onToggleReplies={() => setExpanded((open) => !open)}
+        onReply={startReply}
+      />
+      {showReplies && (
+        <div className="flex flex-col">
+          {replies.map((reply, index) => (
+            <div key={reply.id} className="relative mt-3">
+              <CommentRow
+                comment={reply}
+                signedIn={signedIn}
+                slug={slug}
+                parent={false}
+                last={index === replies.length - 1 && !replyTo}
+                onReply={startReply}
+              />
+            </div>
+          ))}
+          {replyTo && (
+            <div className="relative mt-3 flex items-start gap-1">
+              <div className="flex shrink-0 items-start">
+                <div
+                  className="comment-thread-elbow -mt-3 ml-[15px] h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent"
+                  aria-hidden
+                />
+                {user ? <Avatar name={user.name} color={user.avatarColor} size={16} /> : <BlankAvatar size={16} />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 flex items-center justify-between text-xs text-secondary">
+                  Replying to @{replyTo.username}
+                  <button
+                    type="button"
+                    className="text-ink"
+                    onClick={() => {
+                      setReplyTo(null);
+                      setReplyBody("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="flex items-start">
+                  <CommentComposer
+                    value={replyBody}
+                    onChange={setReplyBody}
+                    onSubmit={() => void submitReply()}
+                    placeholder="Write a reply"
+                    pending={replyPending}
+                    signedIn={signedIn}
+                  />
+                </div>
+                {replyError ? <p className="mt-2 text-sm text-no">{replyError}</p> : null}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function CommentRow({
+  comment,
+  signedIn,
+  slug,
+  parent,
+  last = false,
+  showTrunk = false,
+  replyCount = 0,
+  expanded = true,
+  onToggleReplies,
+  onReply,
+}: {
+  comment: CommentView;
+  signedIn: boolean;
+  slug: string;
+  parent: boolean;
+  last?: boolean;
+  showTrunk?: boolean;
+  replyCount?: number;
+  expanded?: boolean;
+  onToggleReplies?: () => void;
+  onReply: (username: string) => void;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -189,15 +336,48 @@ function CommentItem({
   const [likes, setLikes] = useState(comment.likes);
   const [liked, setLiked] = useState(comment.liked);
   const [gone, setGone] = useState(comment.deleted);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuBox = useRef<HTMLDivElement>(null);
+  const phrase = comment.tradeNote ?? holdingNote(comment.badge);
+
+  useEffect(() => {
+    const stored = readLocalLikes()[comment.id];
+    if (typeof stored === "boolean" && stored !== comment.liked) {
+      setLiked(stored);
+      setLikes(Math.max(0, comment.likes + (stored ? 1 : -1)));
+    }
+  }, [comment.id, comment.liked, comment.likes]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointer(event: MouseEvent) {
+      if (menuBox.current && !menuBox.current.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   async function like() {
-    if (!signedIn) {
-      router.push(`/signin?next=/market/${slug}`);
-      return;
+    if (!signedIn) return;
+    const nextLiked = !liked;
+    const nextLikes = Math.max(0, likes + (nextLiked ? 1 : -1));
+    setLiked(nextLiked);
+    setLikes(nextLikes);
+    try {
+      const result = await postJson<{ liked: boolean; likes: number }>(`/api/comments/${comment.id}/like`, {});
+      setLiked(result.liked);
+      setLikes(result.likes);
+      writeLocalLike(comment.id, result.liked);
+    } catch {
+      writeLocalLike(comment.id, nextLiked);
     }
-    const result = await postJson<{ liked: boolean; likes: number }>(`/api/comments/${comment.id}/like`, {});
-    setLiked(result.liked);
-    setLikes(result.likes);
   }
 
   async function save() {
@@ -209,77 +389,224 @@ function CommentItem({
   async function remove() {
     await postJson(`/api/comments/${comment.id}`, {}, "DELETE");
     setGone(true);
+    setMenuOpen(false);
     router.refresh();
   }
 
+  async function copyLink() {
+    const url = `${window.location.origin}${window.location.pathname}#comment-${comment.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.location.hash = `comment-${comment.id}`;
+    }
+    setMenuOpen(false);
+  }
+
   return (
-    <article data-testid={`comment-${comment.id}`}>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Avatar name={comment.user.name} color={comment.user.avatarColor} size={nested ? 20 : 24} />
-        <Link href={`/profile/${comment.user.username}`} className="font-medium text-ink hover:underline">
-          {comment.user.name}
-        </Link>
-        {comment.user.isBot && <BotBadge />}
-        {comment.badge && (
-          <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-medium", comment.badge === "NO" || comment.badge === "Lower" ? "bg-noTint text-no" : "bg-yesTint text-yes")}>
-            {comment.badge}
-          </span>
-        )}
-        {comment.tradeNote && (
-          <span className="text-xs text-secondary" data-testid="trade-note-badge">
-            {comment.tradeNote}
-          </span>
-        )}
-        <span className="text-xs text-muted">{formatDateTime(comment.createdAt)}</span>
-        {comment.editedAt && !gone && <span className="text-xs text-muted">(edited)</span>}
-      </div>
-      {gone ? (
-        <p className="mt-1.5 text-sm text-muted">This comment was deleted.</p>
-      ) : editing ? (
-        <div className="mt-2">
-          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} className="field min-h-20" data-testid="comment-edit" />
-          <div className="mt-2 flex gap-2">
-            <button type="button" className="btn-primary h-8 px-3 text-xs" onClick={() => void save()}>
-              Save
-            </button>
-            <button type="button" className="btn-ghost h-8 px-3 text-xs" onClick={() => setEditing(false)}>
-              Cancel
-            </button>
-          </div>
+    <div
+      id={`comment-${comment.id}`}
+      data-testid={`comment-${comment.id}`}
+      className={cn("relative flex items-stretch", parent ? "gap-2" : "gap-1")}
+    >
+      {!parent && !last && <div className="comment-thread-trunk absolute bottom-[-12px] left-[15px] top-0 w-0.5" aria-hidden />}
+      {parent ? (
+        <div className="relative w-8 shrink-0">
+          <Avatar name={comment.user.name} color={comment.user.avatarColor} size={32} />
+          {showTrunk && <div className="comment-thread-trunk absolute bottom-[-12px] left-[15px] top-8 w-0.5" aria-hidden />}
         </div>
       ) : (
-        <RichText blocks={parseMarkdown(comment.body)} />
+        <div className="flex shrink-0 items-start self-start">
+          <div className="comment-thread-elbow -mt-3 ml-[15px] h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent" aria-hidden />
+          <Avatar name={comment.user.name} color={comment.user.avatarColor} size={16} />
+        </div>
       )}
-      {!gone && (
-        <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-secondary">
-          <button type="button" onClick={() => void like()} data-testid="comment-like" className={cn("hover:text-ink", liked && "text-ink")}>
-            {liked ? "Liked" : "Like"} · {likes}
-          </button>
-          {!nested && (
-            <button type="button" onClick={() => onReply(comment.id, comment.user.username)} className="hover:text-ink">
-              Reply
+      <div className="comment-bubble min-w-0 flex-1 rounded-r-lg rounded-bl-lg px-3 pb-1 pt-1.5">
+        <div className="flex min-h-5 items-start justify-between gap-2 text-[14px] leading-5">
+          <div className="flex min-w-0 flex-wrap items-center">
+            <Link
+              href={`/profile/${comment.user.username}`}
+              className="max-w-[200px] truncate font-semibold text-secondary hover:underline"
+            >
+              {comment.user.name}
+            </Link>
+            {comment.isCreator && <CreatorBadge />}
+            {comment.user.isBot && <BotBadge />}
+            {phrase && <TradePhrase note={phrase} />}
+            <a
+              href={`#comment-${comment.id}`}
+              title={formatDateTime(comment.createdAt)}
+              className="mx-1 shrink-0 text-[14px] text-muted hover:underline"
+            >
+              {formatCommentTime(comment.createdAt)}
+            </a>
+            {comment.editedAt && !gone && <span className="text-[14px] text-muted">(edited)</span>}
+          </div>
+          <div className="relative shrink-0" ref={menuBox}>
+            <button
+              type="button"
+              aria-label="Comment menu"
+              data-testid="comment-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+              className="inline-flex h-4 w-4 items-center justify-center text-muted hover:text-ink"
+            >
+              <DotsIcon />
             </button>
-          )}
-          {comment.mine && (
-            <>
-              <button type="button" data-testid="comment-edit-open" onClick={() => setEditing(true)} className="hover:text-ink">
-                Edit
-              </button>
-              <button type="button" data-testid="comment-delete" onClick={() => void remove()} className="hover:text-ink">
-                Delete
-              </button>
-            </>
-          )}
+            {menuOpen && (
+              <div className="absolute right-0 top-full z-20 mt-1 min-w-[8.5rem] rounded-lg border border-line bg-card py-1 shadow-sheet" data-testid="comment-menu-panel">
+                <button type="button" className="block w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-pill" onClick={() => void copyLink()}>
+                  Copy link
+                </button>
+                {signedIn && !gone && (
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-pill"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onReply(comment.user.username);
+                    }}
+                  >
+                    Reply
+                  </button>
+                )}
+                {comment.mine && !gone && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="comment-edit-open"
+                      className="block w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-pill"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setEditing(true);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="comment-delete"
+                      className="block w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-pill"
+                      onClick={() => void remove()}
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      )}
-      {comment.replies.length > 0 && (
-        <div className="mt-3 space-y-3 border-l border-line pl-4">
-          {comment.replies.map((reply) => (
-            <CommentItem key={reply.id} comment={reply} signedIn={signedIn} slug={slug} onReply={onReply} nested />
-          ))}
-        </div>
-      )}
-    </article>
+        {gone ? (
+          <p className="mt-1 text-[14px] leading-[1.625] text-muted">This comment was deleted.</p>
+        ) : editing ? (
+          <div className="mt-2">
+            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} className="field min-h-20" data-testid="comment-edit" />
+            <div className="mt-2 flex gap-2">
+              <button type="button" className="btn-primary h-8 px-3 text-xs" onClick={() => void save()}>
+                Save
+              </button>
+              <button type="button" className="btn-ghost h-8 px-3 text-xs" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <RichText blocks={parseMarkdown(comment.body)} variant="comment" />
+        )}
+        {!gone && (
+          <div className="flex min-h-9 items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              {parent && replyCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="comment-replies-toggle"
+                  onClick={onToggleReplies}
+                  className="inline-flex items-center gap-1 text-[14px] text-muted hover:text-ink"
+                >
+                  <TriangleIcon expanded={expanded} />
+                  {replyCount === 1 ? "1 reply" : `${replyCount} replies`}
+                </button>
+              )}
+              {signedIn && (
+                <button type="button" onClick={() => onReply(comment.user.username)} className="text-[14px] text-muted hover:text-ink">
+                  Reply
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void like()}
+              disabled={!signedIn}
+              data-testid="comment-like"
+              className={cn(
+                "inline-flex min-w-[60px] items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[14px] text-muted",
+                liked && "text-no",
+                !signedIn && "cursor-default opacity-70",
+              )}
+            >
+              <HeartIcon filled={liked} />
+              {likes > 0 ? <span>{likes}</span> : null}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TradePhrase({ note }: { note: string }) {
+  return (
+    <span className="ml-1 text-[14px] font-normal text-secondary" data-testid="trade-note-badge">
+      {splitTradeNote(note).map((part, index) => {
+        if (part.kind === "amount") return <span key={index} className="font-medium text-ink">{part.text}</span>;
+        if (part.kind === "yes") return <span key={index} className="text-yes">{part.text}</span>;
+        if (part.kind === "no") return <span key={index} className="text-no">{part.text}</span>;
+        return <span key={index}>{part.text}</span>;
+      })}
+    </span>
+  );
+}
+
+function CreatorBadge() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" className="ml-1 shrink-0 text-[#c4a15a]" aria-label="Market creator" data-testid="comment-creator-badge">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        d="M8 2.2v11.2M3.2 5.2h9.6M4.4 5.2 3 8.6h2.8L4.4 5.2Zm7.2 0L10.2 8.6H13L11.6 5.2ZM5.2 13.4h5.6"
+      />
+    </svg>
+  );
+}
+
+function TriangleIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <svg width="8" height="8" viewBox="0 0 8 8" className={cn("shrink-0 transition-transform", expanded ? "" : "-rotate-90")} aria-hidden>
+      <path fill="currentColor" d="M1.1 2.2h5.8L4 6.4 1.1 2.2Z" />
+    </svg>
+  );
+}
+
+function HeartIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 20.25s-7.5-4.35-7.5-9.15A4.35 4.35 0 0 1 12 7.1a4.35 4.35 0 0 1 7.5 4c0 4.8-7.5 9.15-7.5 9.15Z"
+      />
+    </svg>
+  );
+}
+
+function DotsIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+      <circle cx="3" cy="8" r="1.35" />
+      <circle cx="8" cy="8" r="1.35" />
+      <circle cx="13" cy="8" r="1.35" />
+    </svg>
   );
 }
 
