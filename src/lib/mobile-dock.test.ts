@@ -7,15 +7,23 @@ import {
   isClearHorizontalSwipe,
   isDockBlockedTag,
   isDockCloseSwipe,
+  isDockInwardSwipe,
   isDockOpenSwipe,
   isEarlyDockCancel,
+  isEarlyOpenDockCancel,
   isHorizontallyScrollableSize,
   isSwipeDrag,
   isTapGesture,
   nextGestureMax,
+  noteSwipeGestureResult,
+  openDockSwipeAction,
   resetSwipeClickSuppression,
+  shouldAllowClickThroughSuppression,
+  shouldArmSuppressionOnCancel,
   shouldSuppressClickAfterSwipe,
   swipeClickSuppressionArmed,
+  swipeGestureWasTap,
+  SWIPE_CANCEL_DX,
   SWIPE_CLICK_SUPPRESS_MS,
 } from "./mobile-dock";
 
@@ -76,12 +84,40 @@ describe("mobile dock gestures", () => {
     expect(dock).not.toContain("mobile-dock-pill");
   });
 
+  it("disables native backdrop gestures while the menu is open", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toMatch(/\.mobile-dock-backdrop\s*\{[^}]*touch-action:\s*none;/s);
+  });
+
   it("blocks gestures that start on fields, sliders, or charts", () => {
     expect(isDockBlockedTag("INPUT", null)).toBe(true);
     expect(isDockBlockedTag("textarea", null)).toBe(true);
     expect(isDockBlockedTag("SELECT", null)).toBe(true);
     expect(isDockBlockedTag("DIV", "slider")).toBe(true);
     expect(isDockBlockedTag("BUTTON", null)).toBe(false);
+  });
+});
+
+describe("open dock repeated swipes", () => {
+  it("keeps the right dock open on a second or third left swipe", () => {
+    expect(isDockInwardSwipe(-36, 0)).toBe(true);
+    expect(openDockSwipeAction(-40, 8, "right")).toBe("keep");
+    expect(openDockSwipeAction(-48, 4, "right")).toBe("keep");
+    expect(openDockSwipeAction(40, 0, "right")).toBe("close");
+  });
+
+  it("keeps the left dock open on a second right swipe", () => {
+    expect(isDockInwardSwipe(36, 0, "left")).toBe(true);
+    expect(openDockSwipeAction(40, 8, "left")).toBe("keep");
+    expect(openDockSwipeAction(-40, 0, "left")).toBe("close");
+  });
+
+  it("cancels early horizontal movement in either direction while the menu is open", () => {
+    expect(isEarlyOpenDockCancel(-10, 0, "right")).toBe(true);
+    expect(isEarlyOpenDockCancel(12, 0, "right")).toBe(true);
+    expect(isEarlyOpenDockCancel(10, 0, "left")).toBe(true);
+    expect(isEarlyOpenDockCancel(-12, 0, "left")).toBe(true);
+    expect(isEarlyOpenDockCancel(-9, 0, "right")).toBe(false);
   });
 });
 
@@ -162,17 +198,89 @@ describe("horizontal swipe click suppression", () => {
     expect(SWIPE_CLICK_SUPPRESS_MS).toBe(650);
   });
 
-  it("swallows one click inside the suppression window, then lets later clicks through", () => {
+  it("keeps swallowing clicks for the rest of the suppression window", () => {
     const start = 1_000;
     armSwipeClickSuppression(start, SWIPE_CLICK_SUPPRESS_MS);
     expect(swipeClickSuppressionArmed(start + 20)).toBe(true);
     expect(consumeSwipeClickSuppression(start + 20)).toBe(true);
-    expect(consumeSwipeClickSuppression(start + 40)).toBe(false);
+    expect(consumeSwipeClickSuppression(start + 40)).toBe(true);
+    expect(swipeClickSuppressionArmed(start + 40)).toBe(true);
+  });
+
+  it("does not let a later synthetic click through after one swallowed click", () => {
+    const start = 3_000;
+    armSwipeClickSuppression(start, SWIPE_CLICK_SUPPRESS_MS);
+    expect(consumeSwipeClickSuppression(start + 10)).toBe(true);
+    expect(consumeSwipeClickSuppression(start + 320)).toBe(true);
   });
 
   it("expires the suppression window without swallowing a later click", () => {
     const start = 2_000;
     armSwipeClickSuppression(start, SWIPE_CLICK_SUPPRESS_MS);
     expect(consumeSwipeClickSuppression(start + SWIPE_CLICK_SUPPRESS_MS + 1)).toBe(false);
+  });
+
+  it("lets a genuine tap inside the open dock through immediately after a swipe", () => {
+    noteSwipeGestureResult(true);
+    expect(
+      shouldAllowClickThroughSuppression({ armed: true, tap: true, insideDock: true, onBackdrop: false }),
+    ).toBe(true);
+    expect(swipeGestureWasTap()).toBe(true);
+  });
+
+  it("blocks a trailing or ghost click on a market card after an open-menu swipe", () => {
+    noteSwipeGestureResult(false);
+    expect(
+      shouldAllowClickThroughSuppression({ armed: true, tap: false, insideDock: false, onBackdrop: true }),
+    ).toBe(false);
+    expect(
+      shouldAllowClickThroughSuppression({ armed: true, tap: false, insideDock: false, onBackdrop: false }),
+    ).toBe(false);
+  });
+
+  it("lets a backdrop tap close the menu, then blocks the delayed ghost click", () => {
+    expect(
+      shouldAllowClickThroughSuppression({ armed: true, tap: true, insideDock: false, onBackdrop: true }),
+    ).toBe(true);
+    noteSwipeGestureResult(false);
+    expect(
+      shouldAllowClickThroughSuppression({ armed: true, tap: false, insideDock: false, onBackdrop: false }),
+    ).toBe(false);
+  });
+
+  it("arms suppression when a cancelled gesture started on the open menu or moved sideways", () => {
+    expect(SWIPE_CANCEL_DX).toBe(6);
+    expect(
+      shouldArmSuppressionOnCancel({
+        startedWhileOpen: true,
+        startedOnBackdrop: false,
+        maxAbsDx: 0,
+        suppressThisGesture: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldArmSuppressionOnCancel({
+        startedWhileOpen: false,
+        startedOnBackdrop: true,
+        maxAbsDx: 1,
+        suppressThisGesture: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldArmSuppressionOnCancel({
+        startedWhileOpen: false,
+        startedOnBackdrop: false,
+        maxAbsDx: 6,
+        suppressThisGesture: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldArmSuppressionOnCancel({
+        startedWhileOpen: false,
+        startedOnBackdrop: false,
+        maxAbsDx: 5,
+        suppressThisGesture: false,
+      }),
+    ).toBe(false);
   });
 });

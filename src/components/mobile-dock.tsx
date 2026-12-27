@@ -10,18 +10,21 @@ import { cn, formatTp } from "@/lib/format";
 import { mobileLayoutHint } from "@/lib/mobile-layout";
 import {
   armSwipeClickSuppression,
-  consumeSwipeClickSuppression,
-  resetSwipeClickSuppression,
   inDockEdgeZone,
   isDockBlockedTag,
-  isDockCloseSwipe,
   isDockOpenSwipe,
   isEarlyDockCancel,
+  isEarlyOpenDockCancel,
   isHorizontallyScrollableSize,
   isTapGesture,
   nextGestureMax,
+  noteSwipeGestureResult,
+  openDockSwipeAction,
+  shouldAllowClickThroughSuppression,
+  shouldArmSuppressionOnCancel,
   shouldSuppressClickAfterSwipe,
   swipeClickSuppressionArmed,
+  swipeGestureWasTap,
   type DockSide,
 } from "@/lib/mobile-dock";
 
@@ -81,6 +84,18 @@ function cancelIfPossible(event: Event) {
   if (event.cancelable) event.preventDefault();
 }
 
+function dockIsOpen() {
+  return Boolean(document.getElementById("mobile-nav-dock")?.classList.contains("is-open"));
+}
+
+function targetInsideDock(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest("#mobile-nav-dock"));
+}
+
+function targetOnBackdrop(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest(".mobile-dock-backdrop"));
+}
+
 function activePath(pathname: string, match: string) {
   if (match === "/") return pathname === "/";
   return pathname === match || pathname.startsWith(`${match}/`);
@@ -130,9 +145,10 @@ function MobileSwipeClickGuard() {
     let blocked = false;
     let input: "touch" | "pointer" | null = null;
     let suppressThisGesture = false;
+    let startedWhileOpen = false;
+    let startedOnBackdrop = false;
 
     function begin(clientX: number, clientY: number, target: EventTarget | null, kind: "touch" | "pointer") {
-      resetSwipeClickSuppression();
       if (!isPhone()) {
         active = false;
         input = null;
@@ -146,6 +162,8 @@ function MobileSwipeClickGuard() {
       active = true;
       input = kind;
       suppressThisGesture = false;
+      startedWhileOpen = dockIsOpen();
+      startedOnBackdrop = targetOnBackdrop(target);
     }
 
     function track(clientX: number, clientY: number) {
@@ -168,14 +186,18 @@ function MobileSwipeClickGuard() {
       }
     }
 
-    function finish(event: Event, clientX: number, clientY: number) {
+    function finish(event: Event, clientX: number, clientY: number, cancelled: boolean) {
       if (!active) return;
       track(clientX, clientY);
       active = false;
       input = null;
+      const tap = isTapGesture(maxAbsDx, maxAbsDy);
+      noteSwipeGestureResult(tap && !cancelled);
       const suppress =
         suppressThisGesture ||
-        (!isTapGesture(maxAbsDx, maxAbsDy) &&
+        startedWhileOpen ||
+        startedOnBackdrop ||
+        (!tap &&
           shouldSuppressClickAfterSwipe({
             dockSwipe: false,
             phone: isPhone(),
@@ -184,9 +206,22 @@ function MobileSwipeClickGuard() {
             dx: clientX - startX,
             dy: clientY - startY,
           }));
+      if (cancelled) {
+        if (
+          shouldArmSuppressionOnCancel({
+            startedWhileOpen,
+            startedOnBackdrop,
+            maxAbsDx,
+            suppressThisGesture,
+          })
+        ) {
+          armSwipeClickSuppression();
+        }
+        return;
+      }
       if (!suppress) return;
       armSwipeClickSuppression();
-      cancelIfPossible(event);
+      if (!tap) cancelIfPossible(event);
     }
 
     function onTouchStart(event: TouchEvent) {
@@ -195,7 +230,6 @@ function MobileSwipeClickGuard() {
           active = false;
           input = null;
         }
-        resetSwipeClickSuppression();
         return;
       }
       const touch = event.touches[0];
@@ -215,7 +249,13 @@ function MobileSwipeClickGuard() {
     function onTouchEnd(event: TouchEvent) {
       if (!active || input !== "touch") return;
       const touch = event.changedTouches[0];
-      finish(event, touch?.clientX ?? lastX, touch?.clientY ?? lastY);
+      finish(event, touch?.clientX ?? lastX, touch?.clientY ?? lastY, false);
+    }
+
+    function onTouchCancel(event: TouchEvent) {
+      if (!active || input !== "touch") return;
+      const touch = event.changedTouches[0];
+      finish(event, touch?.clientX ?? lastX, touch?.clientY ?? lastY, true);
     }
 
     function onPointerDown(event: PointerEvent) {
@@ -231,34 +271,50 @@ function MobileSwipeClickGuard() {
 
     function onPointerUp(event: PointerEvent) {
       if (!active || input !== "pointer") return;
-      finish(event, event.clientX, event.clientY);
+      finish(event, event.clientX, event.clientY, false);
+    }
+
+    function onPointerCancel(event: PointerEvent) {
+      if (!active || input !== "pointer") return;
+      finish(event, event.clientX, event.clientY, true);
     }
 
     function onClick(event: MouseEvent) {
-      if (!consumeSwipeClickSuppression()) return;
+      if (
+        shouldAllowClickThroughSuppression({
+          armed: swipeClickSuppressionArmed(),
+          tap: swipeGestureWasTap(),
+          insideDock: targetInsideDock(event.target),
+          onBackdrop: targetOnBackdrop(event.target),
+        })
+      ) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
     }
 
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: false });
-    window.addEventListener("touchcancel", onTouchEnd, { passive: false });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("pointerup", onPointerUp, { passive: false });
-    window.addEventListener("pointercancel", onPointerUp, { passive: false });
+    const capturePassive = { capture: true, passive: true } as const;
+    const captureActive = { capture: true, passive: false } as const;
+    window.addEventListener("touchstart", onTouchStart, capturePassive);
+    window.addEventListener("touchmove", onTouchMove, capturePassive);
+    window.addEventListener("touchend", onTouchEnd, captureActive);
+    window.addEventListener("touchcancel", onTouchCancel, captureActive);
+    window.addEventListener("pointerdown", onPointerDown, capturePassive);
+    window.addEventListener("pointermove", onPointerMove, capturePassive);
+    window.addEventListener("pointerup", onPointerUp, captureActive);
+    window.addEventListener("pointercancel", onPointerCancel, captureActive);
     window.addEventListener("click", onClick, true);
     return () => {
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", onTouchEnd);
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("touchstart", onTouchStart, { capture: true });
+      window.removeEventListener("touchmove", onTouchMove, { capture: true });
+      window.removeEventListener("touchend", onTouchEnd, { capture: true });
+      window.removeEventListener("touchcancel", onTouchCancel, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      window.removeEventListener("pointermove", onPointerMove, { capture: true });
+      window.removeEventListener("pointerup", onPointerUp, { capture: true });
+      window.removeEventListener("pointercancel", onPointerCancel, { capture: true });
       window.removeEventListener("click", onClick, true);
     };
   }, []);
@@ -282,7 +338,6 @@ function MobileDock({
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
   const sideRef = useRef(side);
-  const dockRef = useRef<HTMLElement | null>(null);
   openRef.current = open;
   sideRef.current = side;
 
@@ -301,8 +356,9 @@ function MobileDock({
   useEffect(() => {
     let startX = 0;
     let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
     let tracking = false;
-    let closing = false;
     let dockSwipe = false;
     let input: "touch" | "pointer" | null = null;
 
@@ -312,12 +368,11 @@ function MobileDock({
         input = null;
         return;
       }
-      startX = clientX;
-      startY = clientY;
-      closing = openRef.current && Boolean(dockRef.current?.contains(target as Node));
+      startX = lastX = clientX;
+      startY = lastY = clientY;
       input = kind;
       if (openRef.current) {
-        tracking = closing;
+        tracking = true;
         return;
       }
       if (gestureBlocked(target)) {
@@ -329,33 +384,55 @@ function MobileDock({
 
     function moveGesture(event: Event, clientX: number, clientY: number) {
       if (!tracking) return;
+      lastX = clientX;
+      lastY = clientY;
       const dx = clientX - startX;
       const dy = clientY - startY;
-      const closingNow = openRef.current && closing;
-      if (isEarlyDockCancel(dx, dy, sideRef.current, closingNow)) {
-        cancelIfPossible(event);
-      }
-      if (!openRef.current && isDockOpenSwipe(dx, dy, sideRef.current)) {
+      if (openRef.current) {
+        if (isEarlyOpenDockCancel(dx, dy, sideRef.current)) {
+          cancelIfPossible(event);
+        }
+        const action = openDockSwipeAction(dx, dy, sideRef.current);
+        if (!action) return;
         cancelIfPossible(event);
         tracking = false;
         dockSwipe = true;
         armSwipeClickSuppression();
-        setOpen(true);
+        noteSwipeGestureResult(false);
+        if (action === "close") setOpen(false);
         return;
       }
-      if (openRef.current && closing && isDockCloseSwipe(dx, dy, sideRef.current)) {
+      if (isEarlyDockCancel(dx, dy, sideRef.current, false)) {
+        cancelIfPossible(event);
+      }
+      if (isDockOpenSwipe(dx, dy, sideRef.current)) {
         cancelIfPossible(event);
         tracking = false;
         dockSwipe = true;
         armSwipeClickSuppression();
-        setOpen(false);
+        noteSwipeGestureResult(false);
+        setOpen(true);
       }
     }
 
-    function endGesture() {
-      if (dockSwipe) armSwipeClickSuppression();
+    function endGesture(event?: Event) {
+      if (tracking && openRef.current) {
+        const dx = lastX - startX;
+        const dy = lastY - startY;
+        const action = openDockSwipeAction(dx, dy, sideRef.current);
+        if (action) {
+          if (event) cancelIfPossible(event);
+          dockSwipe = true;
+          armSwipeClickSuppression();
+          noteSwipeGestureResult(false);
+          if (action === "close") setOpen(false);
+        }
+      }
+      if (dockSwipe) {
+        if (event) cancelIfPossible(event);
+        armSwipeClickSuppression();
+      }
       tracking = false;
-      closing = false;
       dockSwipe = false;
       input = null;
     }
@@ -380,6 +457,16 @@ function MobileDock({
       moveGesture(event, touch.clientX, touch.clientY);
     }
 
+    function onTouchEnd(event: TouchEvent) {
+      if (input === "pointer") return;
+      const touch = event.changedTouches[0];
+      if (touch) {
+        lastX = touch.clientX;
+        lastY = touch.clientY;
+      }
+      endGesture(event);
+    }
+
     function onPointerDown(event: PointerEvent) {
       if (tracking || input === "touch") return;
       if (!event.isPrimary) return;
@@ -391,24 +478,26 @@ function MobileDock({
       moveGesture(event, event.clientX, event.clientY);
     }
 
-    function onPointerEnd() {
+    function onPointerEnd(event: PointerEvent) {
       if (input === "touch") return;
-      endGesture();
+      lastX = event.clientX;
+      lastY = event.clientY;
+      endGesture(event);
     }
 
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend", endGesture);
-    window.addEventListener("touchcancel", endGesture);
+    window.addEventListener("touchend", onTouchEnd, { passive: false });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: false });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("pointermove", onPointerMove, { passive: false });
-    window.addEventListener("pointerup", onPointerEnd);
-    window.addEventListener("pointercancel", onPointerEnd);
+    window.addEventListener("pointerup", onPointerEnd, { passive: false });
+    window.addEventListener("pointercancel", onPointerEnd, { passive: false });
     return () => {
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend", endGesture);
-      window.removeEventListener("touchcancel", endGesture);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerEnd);
@@ -425,20 +514,16 @@ function MobileDock({
           aria-label={t("closeNavigation")}
           data-testid="mobile-dock-backdrop"
           onClick={() => {
-            if (swipeClickSuppressionArmed()) {
-              consumeSwipeClickSuppression();
-              return;
-            }
+            if (!swipeGestureWasTap()) return;
             setOpen(false);
+            armSwipeClickSuppression();
+            noteSwipeGestureResult(false);
           }}
         />
       )}
 
       {mode === "minimal" ? (
         <div
-          ref={(node) => {
-            dockRef.current = node;
-          }}
           id="mobile-nav-dock"
           role="dialog"
           className={cn("mobile-drawer", side === "left" && "is-left", open && "is-open")}
@@ -505,9 +590,6 @@ function MobileDock({
         </div>
       ) : (
         <nav
-          ref={(node) => {
-            dockRef.current = node;
-          }}
           id="mobile-nav-dock"
           className={cn("mobile-dock", side === "left" && "is-left", open && "is-open")}
           aria-label={t("openNavigation")}

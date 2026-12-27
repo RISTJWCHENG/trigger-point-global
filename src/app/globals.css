@@ -787,6 +787,7 @@ input[type="range"] {
   border: 0;
   background: rgb(0 0 0 / 0.08);
   opacity: 1;
+  touch-action: none;
   transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 

@@ -8,8 +8,10 @@ export const SWIPE_CLICK_DX = 10;
 export const SWIPE_CLICK_RATIO = 1.2;
 export const SWIPE_CLICK_SUPPRESS_MS = 650;
 export const TAP_SLOP_PX = 10;
+export const SWIPE_CANCEL_DX = 6;
 
 export type DockSide = "right" | "left";
+export type OpenDockSwipeAction = "keep" | "close";
 
 /** Thumb zone on the dock edge. */
 export function inDockEdgeZone(clientX: number, innerWidth: number, side: DockSide = "right", edgePx = DOCK_EDGE_PX) {
@@ -26,10 +28,22 @@ export function isDockOpenSwipe(dx: number, dy: number, side: DockSide = "right"
   return side === "left" ? dx >= DOCK_OPEN_DX : dx <= -DOCK_OPEN_DX;
 }
 
+/** Inward swipe while the dock is already open. Same direction as opening. */
+export function isDockInwardSwipe(dx: number, dy: number, side: DockSide = "right") {
+  return isDockOpenSwipe(dx, dy, side);
+}
+
 /** Swipe that should close the dock. `dx` is currentX − startX. */
 export function isDockCloseSwipe(dx: number, dy: number, side: DockSide = "right") {
   if (!isHorizontalSwipe(dx, dy)) return false;
   return side === "left" ? dx <= -DOCK_CLOSE_DX : dx >= DOCK_CLOSE_DX;
+}
+
+/** While the menu is open, an inward swipe keeps it open and an outward swipe closes it. */
+export function openDockSwipeAction(dx: number, dy: number, side: DockSide = "right"): OpenDockSwipeAction | null {
+  if (isDockInwardSwipe(dx, dy, side)) return "keep";
+  if (isDockCloseSwipe(dx, dy, side)) return "close";
+  return null;
 }
 
 export function isHorizontallyScrollableSize(scrollWidth: number, clientWidth: number) {
@@ -73,6 +87,11 @@ export function isEarlyDockCancel(dx: number, dy: number, side: DockSide = "righ
   return isDockSwipeDirection(dx, side, closing);
 }
 
+/** While the menu is open, cancel early horizontal movement in either direction. */
+export function isEarlyOpenDockCancel(dx: number, dy: number, side: DockSide = "right") {
+  return isEarlyDockCancel(dx, dy, side, false) || isEarlyDockCancel(dx, dy, side, true);
+}
+
 export function shouldSuppressClickAfterSwipe(input: {
   dockSwipe: boolean;
   phone: boolean;
@@ -88,20 +107,52 @@ export function shouldSuppressClickAfterSwipe(input: {
   return false;
 }
 
+export function shouldArmSuppressionOnCancel(input: {
+  startedWhileOpen: boolean;
+  startedOnBackdrop: boolean;
+  maxAbsDx: number;
+  suppressThisGesture: boolean;
+}) {
+  if (input.startedWhileOpen || input.startedOnBackdrop || input.suppressThisGesture) return true;
+  return input.maxAbsDx >= SWIPE_CANCEL_DX;
+}
+
+/**
+ * While suppression is armed, only a genuine tap on the open dock/drawer or its
+ * backdrop may proceed. Card clicks, trailing swipe clicks, and ghost clicks stay blocked.
+ */
+export function shouldAllowClickThroughSuppression(input: {
+  armed: boolean;
+  tap: boolean;
+  insideDock: boolean;
+  onBackdrop: boolean;
+}) {
+  if (!input.armed) return true;
+  return input.tap && (input.insideDock || input.onBackdrop);
+}
+
 let swipeClickSuppressUntil = 0;
+let lastGestureWasTap = true;
 
 export function armSwipeClickSuppression(now = Date.now(), windowMs = SWIPE_CLICK_SUPPRESS_MS) {
   swipeClickSuppressUntil = now + windowMs;
 }
 
-/** Swallow at most one click while the suppression window is open. */
+export function noteSwipeGestureResult(tap: boolean) {
+  lastGestureWasTap = tap;
+}
+
+export function swipeGestureWasTap() {
+  return lastGestureWasTap;
+}
+
+/** True while the suppression window is open. Does not consume the window. */
 export function consumeSwipeClickSuppression(now = Date.now()) {
   if (swipeClickSuppressUntil === 0) return false;
   if (now > swipeClickSuppressUntil) {
     swipeClickSuppressUntil = 0;
     return false;
   }
-  swipeClickSuppressUntil = 0;
   return true;
 }
 
@@ -111,4 +162,5 @@ export function swipeClickSuppressionArmed(now = Date.now()) {
 
 export function resetSwipeClickSuppression() {
   swipeClickSuppressUntil = 0;
+  lastGestureWasTap = true;
 }
