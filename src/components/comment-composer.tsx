@@ -189,11 +189,14 @@ export function CommentComposer({
             <PlusCircleIcon />
           </button>
           <button
-            type="submit"
+            type="button"
             disabled={pending || empty}
             data-testid="comment-submit"
             aria-label="Post comment"
             title="Post comment"
+            onClick={() => {
+              if (!empty && !pending) onSubmit();
+            }}
             className={cn(
               "inline-flex h-5 w-5 items-center justify-center",
               empty || pending ? "text-muted" : "text-action hover:opacity-80",

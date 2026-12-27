@@ -129,8 +129,8 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
             onAlertOpen={setAlertOpen}
           />
         </div>
-        <div className="mt-4 flex items-start justify-between gap-4">
-          <h1 className="break-words text-[28px] font-medium leading-[1.18] tracking-tight text-ink">{market.question}</h1>
+        <div className="mt-4 flex min-w-0 items-start justify-between gap-3 sm:gap-4">
+          <h1 className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-[28px] font-medium leading-[1.18] tracking-tight text-ink">{market.question}</h1>
           <div className="shrink-0 text-right">
             <div className="figure num text-[40px] font-medium leading-none tracking-tight tabular-nums" data-testid="market-probability">
               {scalar ? formatScalarValue(Number(headline)) : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
