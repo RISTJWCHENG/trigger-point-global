@@ -5,6 +5,7 @@ import { quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { aggregateOrderBook } from "./order-book";
 import { formatPercent, formatTp } from "./format";
 import { relatedMarkets } from "./related";
+import { parseScalarNote } from "./scalar";
 import { brierScore } from "./desk";
 import { tallyPoll } from "./polls";
 import type {
@@ -90,6 +91,10 @@ function toCard(market: MarketRecord): MarketCard {
 
 function scalarOf(market: MarketRecord): MarketCard["scalar"] {
   if (market.type !== "SCALAR") return null;
+  const stored = parseScalarNote(market.resolutionNote);
+  if (stored) {
+    return { ...stored, estimate: market.probability };
+  }
   const [label, unit] = (market.resolutionNote || "Value|").split("|");
   return {
     low: market.poolYes ?? 0,
@@ -289,11 +294,11 @@ function badgeFor(
 ) {
   const mine = positions.filter((position) => position.userId === userId);
   if (type === "POLL") return null;
-  if (type === "BINARY") {
+  if (type === "BINARY" || type === "SCALAR") {
     const position = mine[0];
     if (!position) return null;
-    if (position.sharesYes > 0.01 && position.sharesYes >= position.sharesNo) return "YES";
-    if (position.sharesNo > 0.01) return "NO";
+    if (position.sharesYes > 0.01 && position.sharesYes >= position.sharesNo) return type === "SCALAR" ? "Higher" : "YES";
+    if (position.sharesNo > 0.01) return type === "SCALAR" ? "Lower" : "NO";
     return null;
   }
   const best = mine.filter((position) => position.shares > 0.01).sort((a, b) => b.shares - a.shares)[0];
@@ -371,13 +376,24 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
 
   const holders = positions
     .flatMap((position) => {
-      if (card.type === "BINARY") {
+      if (card.type === "BINARY" || card.type === "SCALAR") {
         const rows = [];
         if (position.sharesYes > 0.01) {
-          rows.push({ user: position.user, side: "YES", shares: position.sharesYes, answerId: "" });
+          rows.push({ user: position.user, side: card.type === "SCALAR" ? "Higher" : "YES", shares: position.sharesYes, answerId: "" });
         }
         if (position.sharesNo > 0.01) {
-          rows.push({ user: position.user, side: "NO", shares: position.sharesNo, answerId: "" });
+          rows.push({ user: position.user, side: card.type === "SCALAR" ? "Lower" : "NO", shares: position.sharesNo, answerId: "" });
+        }
+        return rows;
+      }
+      if (card.type === "INDEPENDENT") {
+        const answer = card.answers.find((item) => item.id === position.answerId);
+        const rows = [];
+        if (position.sharesYes > 0.01) {
+          rows.push({ user: position.user, side: `${answer?.text ?? "Answer"} YES`, shares: position.sharesYes, answerId: position.answerId });
+        }
+        if (position.sharesNo > 0.01) {
+          rows.push({ user: position.user, side: `${answer?.text ?? "Answer"} NO`, shares: position.sharesNo, answerId: position.answerId });
         }
         return rows;
       }
@@ -547,13 +563,13 @@ function positionRows(positions: PositionWithMarket[]): { open: PositionRow[]; s
       resolved: Boolean(market.resolution),
     };
     const answers = [...market.answers].sort((a, b) => a.sortIndex - b.sortIndex);
-    if (cardBase.type === "BINARY") {
+    if (cardBase.type === "BINARY" || cardBase.type === "SCALAR") {
       const pool = { yes: market.poolYes, no: market.poolNo, p: market.p };
       if (position.sharesYes > 0.01 && !market.resolution) {
         const mark = quoteBinarySell(pool, "YES", position.sharesYes);
         open.push({
           ...cardBase,
-          side: "YES",
+          side: cardBase.type === "SCALAR" ? "Higher" : "YES",
           outcome: "YES",
           answerId: "",
           shares: position.sharesYes,
@@ -566,13 +582,39 @@ function positionRows(positions: PositionWithMarket[]): { open: PositionRow[]; s
         const mark = quoteBinarySell(pool, "NO", position.sharesNo);
         open.push({
           ...cardBase,
-          side: "NO",
+          side: cardBase.type === "SCALAR" ? "Lower" : "NO",
           outcome: "NO",
           answerId: "",
           shares: position.sharesNo,
           mark,
           cost: position.costBasisNo,
           pnl: mark - position.costBasisNo,
+        });
+      }
+    } else if (cardBase.type === "INDEPENDENT" && !market.resolution) {
+      const answer = answers.find((item) => item.id === position.answerId);
+      if (position.sharesYes > 0.01) {
+        open.push({
+          ...cardBase,
+          side: `${answer?.text ?? "Answer"} YES`,
+          outcome: "YES",
+          answerId: position.answerId,
+          shares: position.sharesYes,
+          mark: position.sharesYes * (answer?.probability ?? 0),
+          cost: position.costBasisYes,
+          pnl: position.sharesYes * (answer?.probability ?? 0) - position.costBasisYes,
+        });
+      }
+      if (position.sharesNo > 0.01) {
+        open.push({
+          ...cardBase,
+          side: `${answer?.text ?? "Answer"} NO`,
+          outcome: "NO",
+          answerId: position.answerId,
+          shares: position.sharesNo,
+          mark: position.sharesNo * (1 - (answer?.probability ?? 0)),
+          cost: position.costBasisNo,
+          pnl: position.sharesNo * (1 - (answer?.probability ?? 0)) - position.costBasisNo,
         });
       }
     } else if (position.shares > 0.01 && !market.resolution) {

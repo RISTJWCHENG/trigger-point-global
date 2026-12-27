@@ -37,7 +37,7 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
         <span className="flex shrink-0 items-center gap-1 text-ink">
           <ClockIcon />
           <span className="font-normal">{daysLeft(market.closeAt)}</span>
-          <span className="font-medium text-muted">({closePhrase(market.closeAt, t("closes"), t("closed"))})</span>
+          <span className="font-normal text-muted">({closePhrase(market.closeAt, t("closes"), t("closed"))})</span>
         </span>
       </div>
 

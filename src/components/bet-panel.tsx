@@ -5,21 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { QUICK_AMOUNTS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
-import { buyBinary, buyMulti, sellBinary, sellMulti } from "@/lib/cpmm";
 import { cn, formatCents, formatPercent, formatShares, formatSignedTp, formatTp, resolutionLabel } from "@/lib/format";
+import { previewBuy, previewSell, type TradePreview } from "@/lib/trade-preview";
+import { formatScalarValue, scalarEstimate, scalarSideLabel } from "@/lib/scalar";
 import type { MarketDetail } from "@/lib/types";
 import { useI18n } from "./lang";
 import { marketPhase, priceImpactPoints } from "@/lib/lifecycle";
 
-type Preview = {
-  shares: number;
-  before: number;
-  after: number;
-  cost: number;
-  payout: number;
-  proceeds?: number;
-  pnl?: number;
-};
+type Preview = TradePreview;
 
 export function BetPanel({
   market,
@@ -38,7 +31,7 @@ export function BetPanel({
   signedIn: boolean;
   selectedAnswerId?: string;
   onSelectAnswer?: (id: string) => void;
-  onOptimistic?: (patch: { probability: number; answerId?: string } | null) => void;
+  onOptimistic?: (patch: { probability: number; answerId?: string; answers?: { id: string; probability: number }[]; estimate?: number } | null) => void;
   blocked?: boolean;
   initialOutcome?: "YES" | "NO";
 }) {
@@ -73,79 +66,52 @@ export function BetPanel({
   useEffect(() => setShownWallet(balance), [balance]);
   useEffect(() => setShownFast(tradingBalance), [tradingBalance]);
 
+  const binaryLike = market.type === "BINARY" || market.type === "SCALAR";
   const binaryHolding = market.holdings.find((holding) => holding.answerId === "") ?? null;
   const answerHolding = market.holdings.find((holding) => holding.answerId === answerId) ?? null;
-  const heldShares =
-    market.type === "BINARY"
+  const heldShares = binaryLike
+    ? outcome === "YES"
+      ? binaryHolding?.sharesYes ?? 0
+      : binaryHolding?.sharesNo ?? 0
+    : market.type === "INDEPENDENT"
       ? outcome === "YES"
-        ? binaryHolding?.sharesYes ?? 0
-        : binaryHolding?.sharesNo ?? 0
+        ? answerHolding?.sharesYes ?? 0
+        : answerHolding?.sharesNo ?? 0
       : answerHolding?.shares ?? 0;
-  const heldBasis =
-    market.type === "BINARY"
+  const heldBasis = binaryLike
+    ? outcome === "YES"
+      ? binaryHolding?.costBasisYes ?? 0
+      : binaryHolding?.costBasisNo ?? 0
+    : market.type === "INDEPENDENT"
       ? outcome === "YES"
-        ? binaryHolding?.costBasisYes ?? 0
-        : binaryHolding?.costBasisNo ?? 0
+        ? answerHolding?.costBasisYes ?? 0
+        : answerHolding?.costBasisNo ?? 0
       : answerHolding?.costBasisYes ?? 0;
 
   const stake = Number(amount);
   const selling = shareText === "" ? 0 : Number(shareText);
 
   const preview = useMemo(() => {
-    try {
-      if (market.resolution || (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY")) return null;
-      if (side === "BUY") {
-        if (!(stake >= 1)) return null;
-        if (market.type === "BINARY") {
-          const trade = buyBinary({ yes: market.poolYes, no: market.poolNo, p: market.p }, outcome, stake);
-          return { shares: trade.shares, before: trade.probBefore, after: trade.probAfter, cost: stake, payout: trade.shares } satisfies Preview;
-        }
-        const index = market.answers.findIndex((answer) => answer.id === answerId);
-        if (index < 0) return null;
-        const trade = buyMulti({ pools: market.answers.map((answer) => answer.pool) }, index, stake);
-        return {
-          shares: trade.shares,
-          before: trade.probsBefore[index],
-          after: trade.probsAfter[index],
-          cost: stake,
-          payout: trade.shares,
-        } satisfies Preview;
-      }
-      if (!(selling > 0) || !(heldShares > 0)) return null;
-      const shares = Math.min(selling, heldShares);
-      if (market.type === "BINARY") {
-        const trade = sellBinary({ yes: market.poolYes, no: market.poolNo, p: market.p }, outcome, shares);
-        const avg = heldShares > 0 ? heldBasis / heldShares : 0;
-        return {
-          shares,
-          before: trade.probBefore,
-          after: trade.probAfter,
-          cost: avg * shares,
-          payout: trade.proceeds,
-          proceeds: trade.proceeds,
-          pnl: trade.proceeds - avg * shares,
-        } satisfies Preview;
-      }
-      const index = market.answers.findIndex((answer) => answer.id === answerId);
-      if (index < 0) return null;
-      const trade = sellMulti({ pools: market.answers.map((answer) => answer.pool) }, index, shares);
-      const avg = heldShares > 0 ? heldBasis / heldShares : 0;
-      return {
-        shares,
-        before: trade.probsBefore[index],
-        after: trade.probsAfter[index],
-        cost: avg * shares,
-        payout: trade.proceeds,
-        proceeds: trade.proceeds,
-        pnl: trade.proceeds - avg * shares,
-      } satisfies Preview;
-    } catch {
-      return null;
-    }
+    if (market.resolution || (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY")) return null;
+    if (side === "BUY") return previewBuy(market, { stake, outcome, answerId });
+    return previewSell(market, { shares: selling, outcome, answerId, heldShares, heldBasis });
   }, [answerId, heldBasis, heldShares, market, orderType, outcome, selling, side, stake]);
 
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type);
-  const payoutLabel = market.type === "BINARY" ? (outcome === "YES" ? t("payoutYes") : t("payoutNo")) : t("payoutChosen");
+  const payoutLabel =
+    market.type === "SCALAR"
+      ? outcome === "YES"
+        ? "Payout if Higher"
+        : "Payout if Lower"
+      : market.type === "INDEPENDENT"
+        ? outcome === "YES"
+          ? "Payout if this answer is YES"
+          : "Payout if this answer is NO"
+        : market.type === "BINARY"
+          ? outcome === "YES"
+            ? t("payoutYes")
+            : t("payoutNo")
+          : "Payout if this answer wins";
 
   async function moveFast() {
     const amount = Number(fastAmount);
@@ -170,15 +136,15 @@ export function BetPanel({
     }
     if (busy.current) return;
     busy.current = true;
-    const marketOrder = !(side === "BUY" && orderType === "LIMIT" && market.type !== "POLL");
+    const marketOrder = !(side === "BUY" && orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT");
     const snapshot = { wallet: shownWallet, fast: shownFast };
     if (!marketOrder) setPending(true);
     try {
       if (!marketOrder) {
         const result = await postJson<{ status: string; remaining: number; probability: number }>(`/api/markets/${market.slug}/limit`, {
           amount: stake,
-          outcome: market.type === "BINARY" ? outcome : undefined,
-          answerId: market.type === "BINARY" ? undefined : answerId,
+          outcome: binaryLike ? outcome : undefined,
+          answerId: binaryLike ? undefined : answerId,
           limitProb: limitPct / 100,
         });
         setNote(
@@ -193,18 +159,37 @@ export function BetPanel({
         if (useFast) setShownFast((shownFast ?? 0) - stake);
         else if (shownWallet !== null) setShownWallet(shownWallet - stake);
         setStatus("pending");
-        setPositionPreview(`Position preview · ${formatShares(preview.shares)} ${market.type === "BINARY" ? outcome : "chosen"}`);
-        onOptimistic?.({ probability: preview.after, answerId: market.type === "BINARY" ? undefined : answerId });
+        setPositionPreview(`Position preview · ${formatShares(preview.shares)} ${binaryLike ? (market.type === "SCALAR" ? (outcome === "YES" ? "Higher" : "Lower") : outcome) : market.type === "INDEPENDENT" ? `${market.answers.find((answer) => answer.id === answerId)?.text ?? "answer"} ${outcome}` : "chosen"}`);
+        onOptimistic?.({
+          probability: preview.after,
+          answerId: binaryLike ? undefined : answerId,
+          answers: preview.answersAfter,
+          estimate: preview.estimateAfter,
+        });
         const result = await postJson<{ shares: number; probAfter: number; outcome: string; balance: number | null; tradingBalance: number | null }>(
           `/api/markets/${market.slug}/bet`,
-          { amount: stake, outcome: market.type === "BINARY" ? outcome : undefined, answerId: market.type === "BINARY" ? undefined : answerId, before: preview.before },
+          {
+            amount: stake,
+            outcome: binaryLike || market.type === "INDEPENDENT" ? outcome : undefined,
+            answerId: binaryLike ? undefined : answerId,
+            before: preview.before,
+          },
         );
         if (typeof result.balance === "number") setShownWallet(result.balance);
         if (typeof result.tradingBalance === "number") setShownFast(result.tradingBalance);
-        setPositionPreview(`Position · ${formatShares(result.shares)} ${result.outcome}`);
+        setPositionPreview(`Position · ${formatShares(result.shares)} ${market.type === "SCALAR" ? scalarSideLabel(result.outcome) : result.outcome}`);
         setStatus("confirmed");
-        onOptimistic?.({ probability: result.probAfter, answerId: market.type === "BINARY" ? undefined : answerId });
-        setNote(`Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`);
+        onOptimistic?.({
+          probability: result.probAfter,
+          answerId: binaryLike ? undefined : answerId,
+          answers: preview.answersAfter,
+          estimate: market.type === "SCALAR" && market.scalar ? scalarEstimate(result.probAfter, market.scalar.low, market.scalar.high) : undefined,
+        });
+        setNote(
+          market.type === "SCALAR" && market.scalar
+            ? `Filled ${formatShares(result.shares)} ${scalarSideLabel(result.outcome)} · now ${formatScalarValue(scalarEstimate(result.probAfter, market.scalar.low, market.scalar.high))}${market.scalar.unit}`
+            : `Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`,
+        );
         const posted = comment.trim();
         setAmount("50");
         if (posted) {
@@ -218,16 +203,26 @@ export function BetPanel({
         if (shownFast !== null && preview.proceeds) setShownFast(shownFast + preview.proceeds);
         setStatus("pending");
         setPositionPreview(`Selling ${formatShares(shares)} · about ${formatTp(preview.proceeds ?? preview.payout)} TP`);
-        onOptimistic?.({ probability: preview.after, answerId: market.type === "BINARY" ? undefined : answerId });
+        onOptimistic?.({
+          probability: preview.after,
+          answerId: binaryLike ? undefined : answerId,
+          answers: preview.answersAfter,
+          estimate: preview.estimateAfter,
+        });
         const result = await postJson<{ amount: number; probAfter: number; realizedPnl: number; tradingBalance?: number | null }>(`/api/markets/${market.slug}/sell`, {
           shares,
-          outcome: market.type === "BINARY" ? outcome : undefined,
-          answerId: market.type === "BINARY" ? undefined : answerId,
+          outcome: binaryLike || market.type === "INDEPENDENT" ? outcome : undefined,
+          answerId: binaryLike ? undefined : answerId,
         });
         if (typeof result.tradingBalance === "number") setShownFast(result.tradingBalance);
         setPositionPreview(`Sold · ${formatTp(result.amount)} TP`);
         setStatus("confirmed");
-        onOptimistic?.({ probability: result.probAfter, answerId: market.type === "BINARY" ? undefined : answerId });
+        onOptimistic?.({
+          probability: result.probAfter,
+          answerId: binaryLike ? undefined : answerId,
+          answers: preview.answersAfter,
+          estimate: market.type === "SCALAR" && market.scalar ? scalarEstimate(result.probAfter, market.scalar.low, market.scalar.high) : undefined,
+        });
         setNote(`Sold for ${formatTp(result.amount)} TP · ${formatSignedTp(result.realizedPnl)} realized`);
         setShareText("");
       }
@@ -289,11 +284,15 @@ export function BetPanel({
             onClick={() => {
               setSide(item);
               setError(null);
-              if (item === "SELL" && market.type !== "BINARY") {
-                const held = market.holdings.find((holding) => holding.shares > 0.01);
+              if (item === "SELL" && !binaryLike) {
+                const held = market.holdings.find((holding) => holding.shares > 0.01 || holding.sharesYes > 0.01 || holding.sharesNo > 0.01);
                 if (held) setAnswerId(held.answerId);
+                if (held && market.type === "INDEPENDENT") {
+                  if (held.sharesYes <= 0.01 && held.sharesNo > 0.01) setOutcome("NO");
+                  if (held.sharesNo <= 0.01 && held.sharesYes > 0.01) setOutcome("YES");
+                }
               }
-              if (item === "SELL" && market.type === "BINARY") {
+              if (item === "SELL" && binaryLike) {
                 const holding = market.holdings.find((itemHolding) => itemHolding.answerId === "");
                 if (holding && holding.sharesYes <= 0.01 && holding.sharesNo > 0.01) setOutcome("NO");
                 if (holding && holding.sharesNo <= 0.01 && holding.sharesYes > 0.01) setOutcome("YES");
@@ -306,7 +305,30 @@ export function BetPanel({
         ))}
       </div>
 
-      {market.type === "BINARY" ? (
+      {market.type === "SCALAR" && market.scalar ? (
+        <div className="mt-3 rounded-lg bg-pill px-3 py-2" data-testid="scalar-desk">
+          <div className="text-[11px] uppercase tracking-wide text-muted">Expected value</div>
+          <div className="mt-1 flex items-center justify-between gap-3 text-sm">
+            <span className="font-medium">{market.scalar.label}</span>
+            <span className="num">{formatScalarValue(market.scalar.estimate)}{market.scalar.unit}</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card">
+            <div
+              className="h-full rounded-full bg-action"
+              style={{ width: `${Math.max(2, Math.min(100, ((market.scalar.estimate - market.scalar.low) / Math.max(1e-9, market.scalar.high - market.scalar.low)) * 100))}%` }}
+            />
+          </div>
+          <div className="mt-1 flex justify-between text-[11px] text-muted">
+            <span>{formatScalarValue(market.scalar.low)}{market.scalar.unit}</span>
+            <span>{formatScalarValue(market.scalar.high)}{market.scalar.unit}</span>
+          </div>
+          <p className="mt-2 text-[11px] leading-snug text-muted">
+            Higher pays (final − {formatScalarValue(market.scalar.low)}) / ({formatScalarValue(market.scalar.high)} − {formatScalarValue(market.scalar.low)}) TP per share. Lower pays the rest.
+          </p>
+        </div>
+      ) : null}
+
+      {binaryLike || market.type === "INDEPENDENT" ? (
         <div className="seg mt-3" role="group" aria-label="Outcome">
           <button
             type="button"
@@ -315,7 +337,14 @@ export function BetPanel({
             onClick={() => setOutcome("YES")}
             className="seg-btn"
           >
-            {t("yes")} {formatCents(market.probability)}
+            {market.type === "SCALAR" ? "Higher" : t("yes")}{" "}
+            {formatCents(
+              market.type === "INDEPENDENT"
+                ? market.answers.find((answer) => answer.id === answerId)?.probability ?? market.probability
+                : market.type === "SCALAR" && market.scalar
+                  ? (market.scalar.estimate - market.scalar.low) / Math.max(1e-9, market.scalar.high - market.scalar.low)
+                  : market.probability,
+            )}
           </button>
           <button
             type="button"
@@ -324,14 +353,30 @@ export function BetPanel({
             onClick={() => setOutcome("NO")}
             className="seg-btn seg-no"
           >
-            {t("no")} {formatCents(1 - market.probability)}
+            {market.type === "SCALAR" ? "Lower" : t("no")}{" "}
+            {formatCents(
+              1 -
+                (market.type === "INDEPENDENT"
+                  ? market.answers.find((answer) => answer.id === answerId)?.probability ?? market.probability
+                  : market.type === "SCALAR" && market.scalar
+                    ? (market.scalar.estimate - market.scalar.low) / Math.max(1e-9, market.scalar.high - market.scalar.low)
+                    : market.probability),
+            )}
           </button>
         </div>
       ) : (
         <SelectedOutcome market={market} answerId={answerId} />
       )}
 
-      {market.type !== "POLL" && side === "BUY" && (
+      {market.type === "INDEPENDENT" && <SelectedOutcome market={market} answerId={answerId} />}
+      {market.type === "MULTIPLE" && (
+        <p className="mt-2 text-[11px] leading-snug text-muted">Single winner: the chosen answer pays 1 TP per share. The others pay 0.</p>
+      )}
+      {market.type === "INDEPENDENT" && (
+        <p className="mt-2 text-[11px] leading-snug text-muted">Multiple winners: each answer resolves YES or NO on its own. Prices do not have to sum to 100%.</p>
+      )}
+
+      {market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" && (
         <div className="seg mt-3" role="group" aria-label="Order type">
           {(["MARKET", "LIMIT"] as const).map((item) => (
             <button
@@ -348,7 +393,7 @@ export function BetPanel({
         </div>
       )}
 
-      {market.type !== "POLL" && side === "BUY" && orderType === "LIMIT" && (
+      {market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" && orderType === "LIMIT" && (
         <label className="mt-3 block text-xs text-secondary">
           Limit · <span className="num text-ink">{limitPct}%</span>
           <input
@@ -361,10 +406,14 @@ export function BetPanel({
             className="mt-1 w-full"
           />
           <span className="mt-1 block text-[11px] text-muted">
-            {market.type === "BINARY"
+            {market.type === "BINARY" || market.type === "SCALAR"
               ? outcome === "YES"
-                ? "Buys YES while the price is below this."
-                : "Buys NO while that price is below this."
+                ? market.type === "SCALAR"
+                  ? "Buys Higher while the long price is below this."
+                  : "Buys YES while the price is below this."
+                : market.type === "SCALAR"
+                  ? "Buys Lower while that price is below this."
+                  : "Buys NO while that price is below this."
               : `Buys ${market.answers.find((answer) => answer.id === answerId)?.text ?? "this answer"} while its price is below this.`}
           </span>
         </label>
@@ -448,8 +497,12 @@ export function BetPanel({
           <Line label={side === "BUY" ? t("avgPrice") : t("proceeds")} value={side === "BUY" ? formatCents(preview.cost / preview.shares) : `${formatTp(preview.proceeds ?? 0)} TP`} />
           <Line label={t("shares")} value={formatShares(preview.shares)} />
           <Line
-            label={t("probability")}
-            value={`${formatPercent(preview.before, 1)} → ${formatPercent(preview.after, 1)}`}
+            label={market.type === "SCALAR" ? "Expected value" : t("probability")}
+            value={
+              market.type === "SCALAR" && market.scalar
+                ? `${formatScalarValue(scalarEstimate(preview.before, market.scalar.low, market.scalar.high))}${market.scalar.unit} → ${formatScalarValue(scalarEstimate(preview.after, market.scalar.low, market.scalar.high))}${market.scalar.unit}`
+                : `${formatPercent(preview.before, 1)} → ${formatPercent(preview.after, 1)}`
+            }
           />
           <Line label={t("priceImpact")} value={`${priceImpactPoints(preview.before, preview.after) > 0 ? "+" : ""}${priceImpactPoints(preview.before, preview.after)} ${t("pts")}`} />
           {side === "BUY" ? (
@@ -488,7 +541,7 @@ export function BetPanel({
             (orderType === "LIMIT" && pending) ||
             (side === "BUY" &&
               (shownFast !== null ? stake > (shownFast ?? 0) + (shownWallet ?? 0) + 1e-6 : shownWallet !== null && stake > shownWallet + 1e-6)) ||
-            (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY" ? !(stake >= 1) : !preview)
+            (orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" ? !(stake >= 1) : !preview)
           }
           onClick={() => void submit()}
           className="btn-primary mt-4 h-11 w-full text-base"
@@ -497,11 +550,13 @@ export function BetPanel({
             ? t("submitting")
             : side === "SELL"
               ? t("sellShares")
-              : orderType === "LIMIT" && market.type !== "POLL"
+              : orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT"
                 ? t("placeLimit")
-                : market.type === "BINARY"
-                  ? `${t("buy")} ${outcome === "YES" ? t("yes") : t("no")}`
-                  : t("buyShares")}
+                : market.type === "SCALAR"
+                  ? `${t("buy")} ${outcome === "YES" ? "Higher" : "Lower"}`
+                  : market.type === "BINARY" || market.type === "INDEPENDENT"
+                    ? `${t("buy")} ${outcome === "YES" ? t("yes") : t("no")}`
+                    : t("buyShares")}
         </button>
       ) : (
         <Link href={`/signin?next=/market/${market.slug}`} className="btn-primary mt-4 h-11 w-full text-base">

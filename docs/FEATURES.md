@@ -14,7 +14,7 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 
 `src/app/market/[slug]/page.tsx` loads `getMarket` and renders `src/components/market-view.tsx`.
 
-- Chart, criteria, order book, and the trade panel (`bet-panel.tsx`).
+- Chart, criteria, order book, and the trade panel (`bet-panel.tsx`). Binary trades YES/NO. Categorical trades one answer and the other prices renormalize. Independent trades YES or NO on the selected answer and leaves sibling prices alone. Scalar trades Higher / Lower and shows the expected value in the market’s unit.
 - Market brief and resolution confidence from `src/lib/brief.ts` (`brief.test.ts`).
 - Probability alert form posts to `/api/markets/[slug]/alert`. Crossing logic is `alertCrossed`.
 - Activity tab filters trades by trader and side. Holders lists the largest open positions. About shows pool facts and the creator's resolution record (`creatorRecord` on `getMarket`).
@@ -24,7 +24,7 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 
 ## Create
 
-`src/app/create/page.tsx` and `src/components/create-form.tsx`. Templates fill a binary, multiple-choice, or numeric draft. Preview shows the question before publish. A matching title warns and blocks publish until "Publish a duplicate anyway" is checked. The server rejects the same title with `duplicate_title` unless `allowDuplicate` is set (`createMarket`).
+`src/app/create/page.tsx` and `src/components/create-form.tsx`. Templates fill a binary, multiple-choice, numeric, independent, or scalar draft. A scalar draft asks for the low bound, high bound, opening estimate, unit, and label. Preview shows the question before publish. A matching title warns and blocks publish until "Publish a duplicate anyway" is checked. The server rejects the same title with `duplicate_title` unless `allowDuplicate` is set (`createMarket`).
 
 ## Portfolio
 
@@ -48,7 +48,7 @@ The command bar keeps recent searches in `localStorage` and, when someone is sig
 
 ## Internet Computer
 
-`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. A buy or sell returns when the pool is committed. If the Fast balance covers the stake, the market shard does not call the ledger. The trade panel shows Fast and Wallet, and a Pending on-chain pill that becomes Confirmed when the receipt arrives. The price on the page follows the local preview and rolls back if the trade fails. The price note and a comment typed with the trade do not hold the submit button. The comment is still posted. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The owner approved a centered shell that matches Manifold’s `max-w-[1440px]` 12-column grid: sidebar 2, feed 7, right rail 3. Wide screens keep equal side margins (240px at 1920). Desktop still shows two cards per row. The rail adds trending topics, markets closing soon, new markets, and top traders. Close dates are UTC. A new account can set a display name and a handle. Choice and numeric cards count the people who still hold shares. Topic names, the trade panel, and the market page are English. Saved searches stay in the browser. Price alerts are stored on the social canister. The price chart replays each trade from the opening pool. A read API key can be created, rotated, and revoked from Settings. The canister stores only a hash. Operators see a cycles warning under 2 trillion. Topic blurbs and the create form are English. A deploy does not upgrade a canister whose code is already current.
+`icp/` rebuilds the home feed, market page, portfolio, create form, and sign-in against the local replica. Binary, categorical, independent, and scalar markets can be created and traded. The market page reads holdings from the tail books. A buy or sell returns when the pool is committed. If the Fast balance covers the stake, the market shard does not call the ledger. The trade panel shows Fast and Wallet, and a Pending on-chain pill that becomes Confirmed when the receipt arrives. The price on the page follows the local preview and rolls back if the trade fails. The price note and a comment typed with the trade do not hold the submit button. The comment is still posted. The components are the same files as the Next app. Canister methods and the shard split are in `docs/ICP_MIGRATION.md`. The owner approved a centered shell that matches Manifold’s `max-w-[1440px]` 12-column grid: sidebar 2, feed 7, right rail 3. Wide screens keep equal side margins (240px at 1920). Desktop still shows two cards per row. The rail adds trending topics, markets closing soon, new markets, and top traders. Close dates are UTC. A new account can set a display name and a handle. Choice and numeric cards count the people who still hold shares. Topic names, the trade panel, and the market page are English. Saved searches stay in the browser. Price alerts are stored on the social canister. The price chart replays each trade from the opening pool. A read API key can be created, rotated, and revoked from Settings. The canister stores only a hash. Operators see a cycles warning under 2 trillion. Topic blurbs and the create form are English. A deploy does not upgrade a canister whose code is already current.
 
 ## Reliability
 

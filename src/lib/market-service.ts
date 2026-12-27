@@ -7,13 +7,16 @@ import { slugify, uid } from "./format";
 import {
   buy,
   createBinaryMarket,
+  createIndependentMarket,
   createMultiMarket,
+  createScalarMarket,
   resolveMarket,
   sell,
   type LedgerMarket,
   type ResolveInput,
   type Wallet,
 } from "./ledger";
+import { formatScalarNote, parseScalarNote, scalarLongProb } from "./scalar";
 import { binaryProbability, quoteBinarySell, quoteMultiSell } from "./cpmm";
 import { subsidizeBinary, subsidizeMulti } from "./liquidity";
 import { fillAnswerLimitOrders, fillLimitOrders, type LimitOrderState } from "./limits";
@@ -31,7 +34,14 @@ function toLedger(market: DbMarket): LedgerMarket {
   const answers = [...market.answers].sort((a, b) => a.sortIndex - b.sortIndex);
   return {
     id: market.id,
-    type: market.type === "MULTIPLE" || market.type === "NUMERIC" ? "MULTIPLE" : "BINARY",
+    type:
+      market.type === "MULTIPLE" || market.type === "NUMERIC"
+        ? "MULTIPLE"
+        : market.type === "INDEPENDENT"
+          ? "INDEPENDENT"
+          : market.type === "SCALAR"
+            ? "SCALAR"
+            : "BINARY",
     poolYes: market.poolYes,
     poolNo: market.poolNo,
     p: market.p,
@@ -48,6 +58,7 @@ function toLedger(market: DbMarket): LedgerMarket {
       pool: answer.pool,
       probability: answer.probability,
     })),
+    scalar: market.type === "SCALAR" ? parseScalarNote(market.resolutionNote) : null,
     positions: market.positions.map((position) => ({
       userId: position.userId,
       answerId: position.answerId,
@@ -123,7 +134,8 @@ export async function createMarket(input: {
   creatorId: string;
   question: string;
   description: string;
-  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC";
+  type: "BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" | "INDEPENDENT" | "SCALAR";
+  scalar?: { low: number; high: number; estimate: number; unit?: string; label?: string };
   topic: string;
   closeAt: Date;
   ante: number;
@@ -175,6 +187,37 @@ export async function createMarket(input: {
         pool: 0,
         probability: 0,
       }));
+    } else if (input.type === "INDEPENDENT") {
+      const answers = (input.answers ?? []).map((answer) => ({ text: answer.text.trim(), probability: answer.probability }));
+      if (answers.length < 2) throw new TradeError("Add at least two answers");
+      if (answers.some((answer) => answer.text.length < 1 || answer.text.length > 80)) {
+        throw new TradeError("Each answer needs 1–80 characters");
+      }
+      const withIds = answers.map((answer) => ({ ...answer, id: uid("ans") }));
+      ledger = createIndependentMarket(id, input.ante, withIds);
+      answerRows = ledger.answers.map((answer, index) => ({
+        id: answer.id,
+        text: answer.text,
+        sortIndex: index,
+        pool: answer.pool,
+        probability: answer.probability,
+      }));
+    } else if (input.type === "SCALAR") {
+      const low = Number(input.scalar?.low);
+      const high = Number(input.scalar?.high);
+      const estimate = Number(input.scalar?.estimate);
+      if (!Number.isFinite(low) || !Number.isFinite(high) || !(high > low)) {
+        throw new TradeError("A scalar market needs a low bound below a high bound");
+      }
+      if (!Number.isFinite(estimate) || estimate <= low || estimate >= high) {
+        throw new TradeError("The opening estimate must sit inside the range");
+      }
+      ledger = createScalarMarket(
+        id,
+        input.ante,
+        { low, high, unit: (input.scalar?.unit ?? "").slice(0, 16), label: (input.scalar?.label ?? "Value").slice(0, 40) },
+        estimate,
+      );
     } else if (input.type === "MULTIPLE" || input.type === "NUMERIC") {
       const answers = (input.answers ?? []).map((answer) => ({ text: answer.text.trim(), probability: answer.probability }));
       if (answers.length < 2) throw new TradeError("Add at least two answers");
@@ -221,6 +264,10 @@ export async function createMarket(input: {
         volume: 0,
         traderCount: 0,
         creatorId: creator.id,
+        resolutionNote:
+          input.type === "SCALAR" && ledger?.scalar
+            ? formatScalarNote(ledger.scalar)
+            : "",
       },
     });
     if (answerRows.length) {
@@ -231,10 +278,13 @@ export async function createMarket(input: {
         data: {
           id: uid("pt"),
           marketId: id,
-          probability: ledger.probability,
+          probability:
+            input.type === "SCALAR" && ledger.scalar
+              ? scalarLongProb(ledger.probability, ledger.scalar.low, ledger.scalar.high)
+              : ledger.probability,
           snapshot:
-            input.type === "BINARY"
-              ? JSON.stringify({ YES: ledger.probability })
+            input.type === "BINARY" || input.type === "SCALAR"
+              ? JSON.stringify({ YES: input.type === "SCALAR" && ledger.scalar ? scalarLongProb(ledger.probability, ledger.scalar.low, ledger.scalar.high) : ledger.probability })
               : JSON.stringify(Object.fromEntries(answerRows.map((answer) => [answer.id, answer.probability]))),
           createdAt: new Date(),
         },
@@ -251,9 +301,6 @@ function assertStake(amount: number, label = "Amount") {
 
 function assertCanTrade(userId: string, market: { creatorId: string; creatorBlocked: boolean; type: string }) {
   if (market.type === "POLL") throw new TradeError("Polls take votes, not trades");
-  if (market.type === "INDEPENDENT" || market.type === "SCALAR") {
-    throw new TradeError("This market shows a price, and settlement is specified, but trading it is not open on this desk yet");
-  }
   if (market.creatorBlocked && userId === market.creatorId) {
     throw new TradeError("The creator has blocked themselves from betting in this market");
   }
@@ -451,7 +498,10 @@ export async function settleMarket(userId: string, slug: string, input: ResolveI
         pot: 0,
         resolution: market.resolution,
         resolutionProb: market.resolutionProb,
-        resolutionNote: note.trim().slice(0, 500),
+        resolutionNote:
+          dbMarket.type === "SCALAR" && parseScalarNote(dbMarket.resolutionNote)
+            ? `${note.trim().slice(0, 400)} ${dbMarket.resolutionNote}`.trim()
+            : note.trim().slice(0, 500),
         resolvedAt: createdAt,
       },
     });
@@ -486,8 +536,8 @@ export async function settleMarket(userId: string, slug: string, input: ResolveI
         marketId: market.id,
         probability: result.probability,
         snapshot:
-          market.type === "BINARY"
-            ? JSON.stringify({ YES: result.probability })
+          market.type === "BINARY" || market.type === "SCALAR"
+            ? JSON.stringify({ YES: market.resolutionProb ?? result.probability })
             : JSON.stringify(Object.fromEntries(market.answers.map((answer) => [answer.id, answer.probability]))),
         createdAt,
       },
@@ -537,6 +587,12 @@ function describeResolution(market: LedgerMarket, question: string) {
   if (market.resolution === "MKT") {
     if (market.type === "MULTIPLE") return `${title} resolved to a split.`;
     return `${title} resolved at ${Math.round((market.resolutionProb ?? market.probability) * 100)}%.`;
+  }
+  if (market.resolution === "SCALAR") {
+    return `${title} resolved at ${market.probability}${market.scalar?.unit ?? ""}.`;
+  }
+  if (market.resolution === "INDEPENDENT") {
+    return `${title} resolved each answer on its own.`;
   }
   const answer = market.answers.find((item) => item.id === market.resolution);
   return answer ? `${title} resolved to ${answer.text}.` : `${title} resolved.`;
@@ -698,7 +754,7 @@ export async function markNotificationsRead(userId: string, id?: string) {
 }
 
 async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
-  if (market.resolution || (market.type !== "BINARY" && market.type !== "MULTIPLE")) return;
+  if (market.resolution || (market.type !== "BINARY" && market.type !== "SCALAR" && market.type !== "MULTIPLE")) return;
   const rows = await tx.limitOrder.findMany({ where: { marketId: market.id, status: "OPEN" } });
   if (!rows.length) return;
   const users = await tx.user.findMany({ where: { id: { in: rows.map((row) => row.userId) } } });
@@ -713,7 +769,7 @@ async function matchLimits(tx: Tx, market: LedgerMarket, slug: string) {
     status: "OPEN",
     createdAt: row.createdAt.getTime(),
   }));
-  const fills = market.type === "BINARY" ? fillLimitOrders(market, wallets, orders) : fillAnswerLimitOrders(market, wallets, orders);
+  const fills = market.type === "BINARY" || market.type === "SCALAR" ? fillLimitOrders(market, wallets, orders) : fillAnswerLimitOrders(market, wallets, orders);
   if (!fills.length) return;
   await saveMarketState(tx, market, 0);
   for (const user of users) {
@@ -789,10 +845,13 @@ export async function placeLimitOrder(
     const dbMarket = await loadOpen(tx, slug);
     if (dbMarket.resolution) throw new TradeError("This market is already resolved");
     if (dbMarket.type === "POLL") throw new TradeError("Limit orders are not available on polls");
+    if (dbMarket.type === "INDEPENDENT") throw new TradeError("Limit orders are not available on independent markets");
     let outcome = "";
     let answerId = "";
-    if (dbMarket.type === "BINARY") {
-      if (input.outcome !== "YES" && input.outcome !== "NO") throw new TradeError("Choose YES or NO");
+    if (dbMarket.type === "BINARY" || dbMarket.type === "SCALAR") {
+      if (input.outcome !== "YES" && input.outcome !== "NO") {
+        throw new TradeError(dbMarket.type === "SCALAR" ? "Choose Higher or Lower" : "Choose YES or NO");
+      }
       outcome = input.outcome;
     } else {
       const answer = dbMarket.answers.find((item) => item.id === input.answerId);
@@ -1308,9 +1367,14 @@ async function snapshotWorth(tx: Tx, userId: string) {
   let marks = 0;
   for (const position of positions) {
     if (position.market.resolution || position.market.type === "POLL") continue;
-    if (position.market.type === "BINARY") {
+    if (position.market.type === "BINARY" || position.market.type === "SCALAR") {
       const pool = { yes: position.market.poolYes, no: position.market.poolNo, p: position.market.p };
       marks += quoteBinarySell(pool, "YES", position.sharesYes) + quoteBinarySell(pool, "NO", position.sharesNo);
+    } else if (position.market.type === "INDEPENDENT") {
+      const answer = position.market.answers.find((row) => row.id === position.answerId);
+      if (answer) {
+        marks += position.sharesYes * answer.probability + position.sharesNo * (1 - answer.probability);
+      }
     } else {
       const answers = [...position.market.answers].sort((a, b) => a.sortIndex - b.sortIndex);
       const index = answers.findIndex((answer) => answer.id === position.answerId);

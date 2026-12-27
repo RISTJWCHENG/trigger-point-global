@@ -1,5 +1,6 @@
 import { binaryProbability, buyBinary, buyMulti, multiProbabilities, type BinaryPool } from "./cpmm";
 import { buy, type LedgerMarket, type TradeFill, type Wallet } from "./ledger";
+import { scalarLongProb } from "./scalar";
 
 export type LimitOrderState = {
   id: string;
@@ -129,11 +130,15 @@ export function fillAnswerLimitOrders(market: LedgerMarket, wallets: Map<string,
  * to the wallet and then runs a normal buy, so balances stay consistent.
  */
 export function fillLimitOrders(market: LedgerMarket, wallets: Map<string, Wallet>, orders: LimitOrderState[]): TradeFill[] {
-  if (market.type !== "BINARY" || market.resolution) return [];
+  if ((market.type !== "BINARY" && market.type !== "SCALAR") || market.resolution) return [];
   const fills: TradeFill[] = [];
   for (let guard = 0; guard < 24; guard++) {
+    const longProb =
+      market.type === "SCALAR" && market.scalar
+        ? scalarLongProb(market.probability, market.scalar.low, market.scalar.high)
+        : market.probability;
     const crossing = orders
-      .filter((order) => limitIsCrossing(market.probability, order))
+      .filter((order) => limitIsCrossing(longProb, order))
       .sort((a, b) => b.limitProb - a.limitProb || a.createdAt - b.createdAt);
     const order = crossing[0];
     if (!order) break;

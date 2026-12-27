@@ -7,6 +7,7 @@ Invariants that matter:
 - A user's cash plus the open pools' `pot` is the play-money supply. Buys, sells, percentage resolutions, and cancellations do not create or destroy TP. Tests in `src/lib/market-service.test.ts` check that.
 - Binary reserves stay positive. `poolYes` and `poolNo` match the ledger after every fill.
 - A multiple-choice or numeric market has at least two `Answer` rows. Numeric markets are multiple-choice markets whose answers are buckets.
+- An independent market has at least two `Answer` rows. Each answer’s `pool` is that submarket’s YES reserve, and the prices do not have to sum to 1.
 - A poll has answers and `PollVote` rows and a zero pot. One vote per user, replaceable.
 - An open `PriceAlert` fires once, when the traded probability crosses the threshold, then `active` becomes false.
 - A user can have one open `MarketReport` per market. A resolver dismisses it. The reporter cannot dismiss their own flag.
@@ -52,7 +53,7 @@ Preferences default to true. `notifyMoves` covers both saved-market moves and pr
 
 ## Market
 
-`id`, unique `slug`, `question`, `description`, `type` (`BINARY`, `MULTIPLE`, `POLL`, `NUMERIC`), `topic` (English label), `closeAt`, `createdAt`, `resolvedAt`, `resolution` (`YES`, `NO`, `MKT`, `ANSWER`, `CANCEL`), `resolutionProb`, `resolutionNote`, `poolYes`, `poolNo`, `p`, `probability`, `pot`, `ante`, `volume`, `traderCount`, `liquidity`, `creatorBlocked`, `creatorId`.
+`id`, unique `slug`, `question`, `description`, `type` (`BINARY`, `MULTIPLE`, `POLL`, `NUMERIC`, `INDEPENDENT`, `SCALAR`), `topic` (English label), `closeAt`, `createdAt`, `resolvedAt`, `resolution` (`YES`, `NO`, `MKT`, `ANSWER`, `CANCEL`, `SCALAR`, `INDEPENDENT`), `resolutionProb`, `resolutionNote`, `poolYes`, `poolNo`, `p`, `probability`, `pot`, `ante`, `volume`, `traderCount`, `liquidity`, `creatorBlocked`, `creatorId`. A scalar market stores `label|unit|low|high` in `resolutionNote` and keeps the expected value on `probability`.
 
 `creatorBlocked` stops the creator from betting. Culture markets use `topic = "Culture"`.
 

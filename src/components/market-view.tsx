@@ -18,6 +18,7 @@ import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { cn, formatClose, formatDateTime, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
+import { formatScalarValue } from "@/lib/scalar";
 import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
@@ -38,7 +39,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   const canResolve = Boolean(user && user.id === market.creatorId && !market.resolution);
   const blocked = Boolean(user && market.creatorBlocked && user.id === market.creatorId);
   const [subsidyOpen, setSubsidyOpen] = useState(false);
-  const [echo, setEcho] = useState<{ probability: number; answerId?: string } | null>(null);
+  const [echo, setEcho] = useState<{ probability: number; answerId?: string; answers?: { id: string; probability: number }[]; estimate?: number } | null>(null);
   const [tradingBalance, setTradingBalance] = useState<number | null>(null);
   useEffect(() => {
     if (!user) {
@@ -60,15 +61,37 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
     };
   }, [user, market.slug, market.probability]);
   const echoedAnswers = useMemo(() => {
+    if (echo?.answers?.length) {
+      return market.answers.map((answer) => {
+        const next = echo.answers?.find((row) => row.id === answer.id);
+        return next ? { ...answer, probability: next.probability } : answer;
+      });
+    }
     if (!echo?.answerId) return market.answers;
     return market.answers.map((answer) => (answer.id === echo.answerId ? { ...answer, probability: echo.probability } : answer));
   }, [echo, market.answers]);
-  const echoedPoints = echo ? [...market.points, { t: Date.now(), p: echo.probability, snapshot: market.points.at(-1)?.snapshot ?? {} }] : market.points;
+  const chartPoints = market.points.map((point) => {
+    if (market.type !== "SCALAR" || !market.scalar) return point;
+    const span = Math.max(1e-9, market.scalar.high - market.scalar.low);
+    const toLong = (value: number) => (value > 1 ? Math.min(1, Math.max(0, (value - market.scalar!.low) / span)) : value);
+    const yes = toLong(point.snapshot.YES ?? point.p);
+    return { ...point, p: toLong(point.p), snapshot: { ...point.snapshot, YES: yes } };
+  });
+  const echoedPoints = echo ? [...chartPoints, { t: Date.now(), p: echo.probability, snapshot: { YES: echo.probability } }] : chartPoints;
   const leader = [...echoedAnswers].sort((a, b) => b.probability - a.probability)[0];
-  const scalar = market.type === "SCALAR" ? market.scalar : null;
+  const scalar = market.type === "SCALAR" && market.scalar
+    ? { ...market.scalar, estimate: echo?.estimate ?? market.scalar.estimate }
+    : null;
   const headline = scalar ? scalar.estimate : echo && market.type === "BINARY" ? echo.probability : market.type !== "BINARY" && leader ? leader.probability : market.probability;
   const headlineLabel = scalar ? scalar.label : market.type !== "BINARY" && leader ? leader.text : "chance";
-  const viewMarket = { ...market, answers: echoedAnswers, probability: typeof headline === "number" ? headline : market.probability };
+  const viewMarket = {
+    ...market,
+    answers: echoedAnswers,
+    probability: market.type === "SCALAR" ? market.probability : typeof headline === "number" && market.type === "BINARY" ? headline : market.probability,
+    scalar,
+    poolYes: market.poolYes,
+    poolNo: market.poolNo,
+  };
 
   return (
     <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-36 lg:grid-cols-[minmax(0,1fr)_332px] lg:px-8 lg:pb-10">
@@ -89,7 +112,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
           <h1 className="break-words text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
           <div className="shrink-0 text-right">
             <div className="figure num text-4xl font-medium leading-none tracking-tight" data-testid="market-probability">
-              {scalar ? `${headline}${scalar.unit}` : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
+              {scalar ? `${formatScalarValue(Number(headline))}${scalar.unit}` : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
             </div>
             <HeadlineCaption label={headlineLabel} />
           </div>
@@ -145,6 +168,10 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         {market.type === "MULTIPLE" && !market.resolution && (
           <OutcomeBoard market={viewMarket} selected={answerId} onSelect={setAnswerId} />
         )}
+        {market.type === "INDEPENDENT" && !market.resolution && (
+          <IndependentBoard market={viewMarket} selected={answerId} onSelect={setAnswerId} />
+        )}
+        {market.type === "SCALAR" && scalar && <ScalarRange scalar={scalar} />}
         {market.type === "NUMERIC" && <Histogram market={viewMarket} selected={answerId} onSelect={setAnswerId} />}
         {market.type === "POLL" && <PollBoard market={market} signedIn={Boolean(user)} />}
         {market.type === "BINARY" && <OrderBook book={market.orderBook} />}
@@ -169,7 +196,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
       <aside className="hidden lg:block">
         <div className="sticky top-6">
           <BetPanel
-            market={market}
+            market={viewMarket}
             balance={user?.balance ?? null}
             tradingBalance={tradingBalance}
             signedIn={Boolean(user)}
@@ -187,8 +214,8 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center gap-3">
             <div>
-              <div className="num text-xl font-medium leading-none">{formatPercent(headline)}</div>
-              <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">chance</div>
+              <div className="num text-xl font-medium leading-none">{scalar ? `${formatScalarValue(Number(headline))}${scalar.unit}` : formatPercent(headline)}</div>
+              <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">{scalar ? "expected" : "chance"}</div>
             </div>
             <button type="button" className="btn-primary h-11 flex-1" onClick={() => setSheet(true)} data-testid="mobile-trade">
               Trade
@@ -207,7 +234,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
               </button>
             </div>
             <BetPanel
-              market={market}
+              market={viewMarket}
               balance={user?.balance ?? null}
               tradingBalance={tradingBalance}
               signedIn={Boolean(user)}
@@ -532,6 +559,66 @@ function Histogram({
   );
 }
 
+function ScalarRange({ scalar }: { scalar: NonNullable<MarketDetail["scalar"]> }) {
+  const span = Math.max(1e-9, scalar.high - scalar.low);
+  const ratio = Math.min(1, Math.max(0, (scalar.estimate - scalar.low) / span));
+  return (
+    <section className="surface mt-4 p-4" data-testid="scalar-range">
+      <h2 className="text-sm font-medium text-ink">Expected value</h2>
+      <p className="mt-1 text-sm text-secondary">
+        {formatScalarValue(scalar.estimate)}
+        {scalar.unit} · range {formatScalarValue(scalar.low)}
+        {scalar.unit} to {formatScalarValue(scalar.high)}
+        {scalar.unit}
+      </p>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-pill">
+        <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(2, ratio * 100)}%` }} />
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        Higher pays (final − {scalar.low}) / ({scalar.high} − {scalar.low}) TP per share. Lower pays the complement.
+      </p>
+    </section>
+  );
+}
+
+function IndependentBoard({
+  market,
+  selected,
+  onSelect,
+}: {
+  market: MarketDetail;
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const ranked = [...market.answers].sort((a, b) => b.probability - a.probability);
+  return (
+    <section className="surface mt-4 divide-y divide-line" data-testid="independent-board">
+      <p className="px-4 py-3 text-sm text-secondary">Each answer is its own YES/NO market. More than one can resolve YES.</p>
+      {ranked.map((answer) => (
+        <div key={answer.id} className={cn("flex items-center gap-3 px-4 py-3", selected === answer.id && "bg-pill")}>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="truncate font-medium">{answer.text}</span>
+              <span className="num shrink-0">{formatPercent(answer.probability, 1)}</span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-pill">
+              <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(1.5, answer.probability * 100)}%` }} />
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid={`answer-${answer.id}`}
+            onClick={() => onSelect(answer.id)}
+            className={cn("btn-yes h-8 shrink-0 px-3 text-xs", selected === answer.id && "ring-1 ring-yes")}
+          >
+            Trade
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function OutcomeBoard({
   market,
   selected,
@@ -705,7 +792,11 @@ function Actions({ market, user, canResolve }: { market: MarketDetail; user: Ses
 
 function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () => void }) {
   const router = useRouter();
-  const [choice, setChoice] = useState(market.type === "BINARY" ? "YES" : market.answers[0]?.id ?? "CANCEL");
+  const [choice, setChoice] = useState(market.type === "BINARY" || market.type === "SCALAR" ? "YES" : market.answers[0]?.id ?? "CANCEL");
+  const [scalarValue, setScalarValue] = useState(String(market.scalar?.estimate ?? ""));
+  const [indep, setIndep] = useState<Record<string, "YES" | "NO">>(
+    Object.fromEntries(market.answers.map((answer) => [answer.id, "NO"])),
+  );
   const [percent, setPercent] = useState(50);
   const [weights, setWeights] = useState<Record<string, string>>(Object.fromEntries(market.answers.map((answer) => [answer.id, ""])));
   const [note, setNote] = useState("");
@@ -720,6 +811,10 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
       if (market.type === "BINARY") {
         if (choice === "MKT") body = { resolution: "MKT", probability: percent / 100, note };
         else body = { resolution: choice, note };
+      } else if (market.type === "SCALAR") {
+        body = choice === "CANCEL" ? { resolution: "CANCEL", note } : { resolution: "SCALAR", value: Number(scalarValue), note };
+      } else if (market.type === "INDEPENDENT") {
+        body = choice === "CANCEL" ? { resolution: "CANCEL", note } : { resolution: "INDEPENDENT", outcomes: indep, note };
       } else if (choice === "CANCEL") {
         body = { resolution: "CANCEL", note };
       } else if (choice === "MKT") {
@@ -761,6 +856,26 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
               {item.label}
             </button>
           ))}
+          {market.type === "SCALAR" && (
+            <>
+              <button type="button" onClick={() => setChoice("SCALAR")} className={cn("rounded-lg border px-3 py-2 text-sm", choice !== "CANCEL" ? "border-action bg-pill text-ink" : "border-line text-secondary")}>
+                Final value
+              </button>
+              <button type="button" data-testid="resolve-cancel" onClick={() => setChoice("CANCEL")} className={cn("rounded-lg border px-3 py-2 text-sm", choice === "CANCEL" ? "border-action bg-pill" : "border-line text-secondary")}>
+                N/A cancel
+              </button>
+            </>
+          )}
+          {market.type === "INDEPENDENT" && (
+            <>
+              <button type="button" onClick={() => setChoice("INDEPENDENT")} className={cn("rounded-lg border px-3 py-2 text-sm", choice !== "CANCEL" ? "border-action bg-pill text-ink" : "border-line text-secondary")}>
+                Mark each answer
+              </button>
+              <button type="button" data-testid="resolve-cancel" onClick={() => setChoice("CANCEL")} className={cn("rounded-lg border px-3 py-2 text-sm", choice === "CANCEL" ? "border-action bg-pill" : "border-line text-secondary")}>
+                N/A cancel
+              </button>
+            </>
+          )}
           {(market.type === "MULTIPLE" || market.type === "NUMERIC") &&
             market.answers.map((answer) => (
               <button
@@ -783,6 +898,33 @@ function ResolveModal({ market, onClose }: { market: MarketDetail; onClose: () =
             </>
           )}
         </div>
+        {market.type === "SCALAR" && choice !== "CANCEL" && (
+          <label className="mt-4 block text-sm text-secondary">
+            Final value
+            <input value={scalarValue} onChange={(event) => setScalarValue(event.target.value)} inputMode="decimal" className="field num mt-1" data-testid="resolve-scalar" />
+          </label>
+        )}
+        {market.type === "INDEPENDENT" && choice !== "CANCEL" && (
+          <div className="mt-4 space-y-2">
+            {market.answers.map((answer) => (
+              <div key={answer.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="truncate text-secondary">{answer.text}</span>
+                <div className="flex gap-1">
+                  {(["YES", "NO"] as const).map((side) => (
+                    <button
+                      key={side}
+                      type="button"
+                      onClick={() => setIndep((current) => ({ ...current, [answer.id]: side }))}
+                      className={cn("rounded-md border px-2 py-1 text-xs", indep[answer.id] === side ? "border-action bg-pill text-ink" : "border-line text-secondary")}
+                    >
+                      {side}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {market.type === "BINARY" && choice === "MKT" && (
           <label className="mt-4 block text-sm text-secondary">
             YES pays {percent}%
@@ -1000,8 +1142,12 @@ function About({ market }: { market: MarketDetail }) {
         {market.type === "POLL"
           ? "Polls do not use a pool. Each person has one changeable vote."
           : market.type === "MULTIPLE"
-            ? "Multiple-choice prices use a fixed-product pool. Outcome odds sum to 100%. There is no trading fee."
-            : "Binary prices use CPMM-1. The weight p is fixed at creation. Buying mints a complete set, then removes shares from the side you bought. There is no trading fee."}
+            ? "Multiple-choice prices use a fixed-product pool. Outcome odds sum to 100%. One answer pays 1 TP per share. There is no trading fee."
+            : market.type === "INDEPENDENT"
+              ? "Each answer is its own YES/NO pool. Prices do not sum to 100%, and more than one answer can resolve YES."
+              : market.type === "SCALAR"
+                ? "Higher and Lower trade a binary pool. The expected value is the low bound plus the long price times the range. There is no trading fee."
+                : "Binary prices use CPMM-1. The weight p is fixed at creation. Buying mints a complete set, then removes shares from the side you bought. There is no trading fee."}
       </p>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <Stat label="Market ID" value={market.id} />

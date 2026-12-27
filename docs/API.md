@@ -25,12 +25,12 @@ Canister methods (router, market shard, ledger shard, social) are listed in `doc
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/markets` | yes | Creates a market. Body: `question`, `description`, `type` (`BINARY`, `MULTIPLE`, `POLL`, `NUMERIC`), `topic` (id or label), `closeAt`, `ante`, optional `probability`, `answers`, `creatorBlocked`, `allowDuplicate`. Duplicate titles return 409 `duplicate_title` unless `allowDuplicate` is true. |
-| POST | `/api/markets/[slug]/bet` | yes | `{ amount, outcome?, answerId? }`. Limit 30/min. Returns shares, amount, outcome, probabilities, balance. |
-| POST | `/api/markets/[slug]/sell` | yes | `{ shares, outcome?, answerId? }`. |
+| POST | `/api/markets` | yes | Creates a market. Body: `question`, `description`, `type` (`BINARY`, `MULTIPLE`, `POLL`, `NUMERIC`, `INDEPENDENT`, `SCALAR`), `topic` (id or label), `closeAt`, `ante`, optional `probability`, `answers`, `scalar` (`low`, `high`, `estimate`, `unit`, `label`), `creatorBlocked`, `allowDuplicate`. Duplicate titles return 409 `duplicate_title` unless `allowDuplicate` is true. |
+| POST | `/api/markets/[slug]/bet` | yes | `{ amount, outcome?, answerId? }`. Independent markets need both `answerId` and `outcome` (`YES` or `NO`). Scalar markets use `YES` for Higher and `NO` for Lower. Limit 30/min. Returns shares, amount, outcome, probabilities, balance. |
+| POST | `/api/markets/[slug]/sell` | yes | `{ shares, outcome?, answerId? }`. Same outcome rules as a bet. |
 | POST | `/api/markets/[slug]/limit` | yes | `{ amount, limitProb, outcome? }` for binary, or `{ amount, limitProb, answerId }` for multiple-choice and numeric. Polls are rejected. |
 | POST | `/api/markets/[slug]/liquidity` | yes | `{ amount }` subsidy. |
-| POST | `/api/markets/[slug]/resolve` | creator | `{ resolution, probability?, answerId?, note? }`. |
+| POST | `/api/markets/[slug]/resolve` | creator | `{ resolution, probability?, answerId?, value?, outcomes?, note? }`. Scalar uses `SCALAR` and `value`. Independent uses `INDEPENDENT` and `outcomes` (`{ answerId: "YES" \| "NO" }`). |
 | POST | `/api/markets/[slug]/manage` | creator | Update text or `closeAt`. |
 | POST | `/api/markets/[slug]/bookmark` | yes | Toggles the save. |
 | POST | `/api/markets/[slug]/comments` | yes | `{ body, parentId? }`. |

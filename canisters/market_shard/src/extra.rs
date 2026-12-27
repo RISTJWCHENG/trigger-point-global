@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::Duration;
-use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_multi, stake_within_answer_limit, stake_within_limit};
+use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_binary, sell_multi, stake_within_answer_limit, stake_within_limit};
 use tpg_engine::holders::count_holders;
 use tpg_engine::name::{display_name, short_principal};
 use tpg_engine::settle::{settle, Holding};
@@ -115,17 +115,87 @@ fn edit_market(slug: &str, edit: impl FnOnce(&mut Market)) {
     MARKETS.with(|map| map.borrow_mut().insert(slug.to_string(), market));
 }
 
+#[allow(dead_code)]
 pub fn is_choice(slug: &str) -> bool {
     let kind = load_tail(slug).kind;
     kind == "MULTIPLE" || kind == "NUMERIC"
 }
 
-/// Independent and scalar markets have a price and a settlement rule. Their pools are not open,
-/// so a buy must not fall through into the binary CPMM.
-pub fn refuse_closed_kind(slug: &str) -> Result<(), String> {
-    let kind = load_tail(slug).kind;
-    if kind == "INDEPENDENT" || kind == "SCALAR" {
-        return Err("trading is not open for this market type".into());
+pub fn kind_of(slug: &str) -> String {
+    load_tail(slug).kind
+}
+
+fn scalar_migrated(tail: &Tail) -> bool {
+    tail.answers.iter().any(|row| row.id == tpg_engine::mechanics::SCALAR_LOW_ID)
+}
+
+fn scalar_bounds(market: &Market, tail: &Tail) -> Result<(f64, f64), String> {
+    if let (Some(low), Some(high)) = (
+        tail.answers.iter().find(|row| row.id == tpg_engine::mechanics::SCALAR_LOW_ID),
+        tail.answers.iter().find(|row| row.id == tpg_engine::mechanics::SCALAR_HIGH_ID),
+    ) {
+        if high.pool > low.pool {
+            return Ok((low.pool, high.pool));
+        }
+    }
+    if market.no > market.yes {
+        return Ok((market.yes, market.no));
+    }
+    Err("scalar bounds must have the high bound above the low bound".into())
+}
+
+/// Older scalar rows stored the bounds on `yes`/`no`. The first trade moves those
+/// bounds into the tail and opens a binary CPMM on the same Market record.
+pub fn prepare_scalar(slug: &str) -> Result<(), String> {
+    let mut tail = load_tail(slug);
+    if tail.kind != "SCALAR" || scalar_migrated(&tail) {
+        return Ok(());
+    }
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return Err("market not found".into());
+    };
+    let (low, high) = scalar_bounds(&market, &tail)?;
+    let long = tpg_engine::mechanics::scalar_long_payout(market.probability, low, high)?;
+    let pool = initial_binary_pool(market.ante.max(1.0), long)?;
+    tail.answers = vec![
+        Answer { id: tpg_engine::mechanics::SCALAR_LOW_ID.into(), text: "Value".into(), pool: low, probability: 0.0 },
+        Answer { id: tpg_engine::mechanics::SCALAR_HIGH_ID.into(), text: String::new(), pool: high, probability: 1.0 },
+    ];
+    save_tail(slug, tail);
+    edit_market(slug, |market| {
+        market.yes = pool.yes;
+        market.no = pool.no;
+        market.p = pool.p;
+        market.probability = tpg_engine::mechanics::scalar_estimate(tpg_engine::cpmm::binary_probability(pool), low, high).unwrap_or(market.probability);
+    });
+    Ok(())
+}
+
+fn ensure_independent_pool(slug: &str, answer_id: &str) -> Result<(), String> {
+    let mut tail = load_tail(slug);
+    if tail.kind != "INDEPENDENT" {
+        return Err("not an independent market".into());
+    }
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return Err("market not found".into());
+    };
+    let count = tail.answers.len().max(1) as f64;
+    let slice = (market.ante / count).max(1.0);
+    let mut changed = false;
+    for answer in &mut tail.answers {
+        if answer.pool > 0.0 {
+            continue;
+        }
+        if answer.id != answer_id && answer.pool > 0.0 {
+            continue;
+        }
+        let pool = tpg_engine::mechanics::initial_independent_pool(slice, answer.probability)?;
+        answer.pool = pool.yes;
+        answer.probability = tpg_engine::cpmm::binary_probability(pool);
+        changed = true;
+    }
+    if changed {
+        save_tail(slug, tail);
     }
     Ok(())
 }
@@ -337,12 +407,21 @@ pub async fn open_market(
         for price in &weights {
             tpg_engine::mechanics::independent_prices(*price)?;
         }
+        let slice = ante / labels.len() as f64;
         let answers = labels
             .into_iter()
             .zip(weights)
             .enumerate()
-            .map(|(index, (text, probability))| Answer { id: format!("a{index}"), text, pool: 0.0, probability })
-            .collect::<Vec<_>>();
+            .map(|(index, (text, probability))| {
+                let pool = tpg_engine::mechanics::initial_independent_pool(slice, probability)?;
+                Ok(Answer {
+                    id: format!("a{index}"),
+                    text,
+                    pool: pool.yes,
+                    probability: tpg_engine::cpmm::binary_probability(pool),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         let probability = answers.iter().map(|row| row.probability).fold(0.0_f64, f64::max);
         (0.0, 0.0, 0.5, probability, answers)
     } else if kind == "SCALAR" {
@@ -351,7 +430,14 @@ pub async fn open_market(
         }
         let (low, high, estimate) = (weights[0], weights[1], weights[2]);
         let long = tpg_engine::mechanics::scalar_long_payout(estimate, low, high)?;
-        (low, high, long, estimate, vec![])
+        let pool = initial_binary_pool(ante, long)?;
+        let label = labels.first().cloned().unwrap_or_else(|| "Value".into());
+        let unit = labels.get(1).cloned().unwrap_or_default();
+        let answers = vec![
+            Answer { id: tpg_engine::mechanics::SCALAR_LOW_ID.into(), text: label, pool: low, probability: 0.0 },
+            Answer { id: tpg_engine::mechanics::SCALAR_HIGH_ID.into(), text: unit, pool: high, probability: 1.0 },
+        ];
+        (pool.yes, pool.no, pool.p, estimate, answers)
     } else {
         return Err("type must be BINARY, MULTIPLE, NUMERIC, INDEPENDENT, or SCALAR".into());
     };
@@ -399,7 +485,7 @@ pub fn recount_choice_traders() {
     let slugs: Vec<String> = MARKETS.with(|map| map.borrow().iter().map(|(slug, _)| slug).collect());
     for slug in slugs {
         let tail = load_tail(&slug);
-        if tail.kind != "MULTIPLE" && tail.kind != "NUMERIC" {
+        if tail.kind != "MULTIPLE" && tail.kind != "NUMERIC" && tail.kind != "INDEPENDENT" && tail.kind != "SCALAR" {
             continue;
         }
         let traders = choice_holders(&tail);
@@ -606,6 +692,181 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
     Ok(receipt)
 }
 
+pub fn sync_scalar_estimate(slug: &str) {
+    let tail = load_tail(slug);
+    if tail.kind != "SCALAR" {
+        return;
+    }
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return;
+    };
+    let Ok((low, high)) = scalar_bounds(&market, &tail) else {
+        return;
+    };
+    let long = tpg_engine::cpmm::binary_probability(crate::pool_of(&market));
+    if let Ok(estimate) = tpg_engine::mechanics::scalar_estimate(long, low, high) {
+        edit_market(slug, |market| market.probability = estimate);
+    }
+}
+
+pub async fn buy_independent(slug: String, raw: String, amount: f64, idem: String) -> Result<String, String> {
+    let (answer, yes) = tpg_engine::mechanics::parse_independent_side(&raw)?;
+    ensure_independent_pool(&slug, &answer)?;
+    let user = caller();
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    let key = format!("{idem}:{slug}");
+    if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_refresh(&slug);
+        return Ok(receipt);
+    }
+    if let Some((snapshot, trading_balance)) = crate::trading::take_buy(&user.to_text(), &slug, amount)? {
+        let applied = apply_independent_buy(&slug, user, &answer, yes, amount);
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return match applied {
+            Ok(text) => {
+                let receipt = stamp_receipt(&text, None, trading_balance);
+                crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+                schedule_refresh(&slug);
+                Ok(receipt)
+            }
+            Err(error) => {
+                crate::trading::restore(snapshot);
+                Err(error)
+            }
+        };
+    }
+    let balance = match charge_user(key.clone(), user, slug.clone(), amount).await {
+        Ok(balance) => balance,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
+    if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_refresh(&slug);
+        return Ok(receipt);
+    }
+    let applied = apply_independent_buy(&slug, user, &answer, yes, amount);
+    let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    match applied {
+        Ok(text) => {
+            let trading_balance = crate::trading::balance_of(&user.to_text());
+            let receipt = stamp_receipt(&text, Some(balance), trading_balance);
+            crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+            schedule_refresh(&slug);
+            Ok(receipt)
+        }
+        Err(error) => {
+            let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
+            Err(error)
+        }
+    }
+}
+
+fn apply_independent_buy(slug: &str, user: Principal, answer: &str, yes: bool, amount: f64) -> Result<String, String> {
+    let mut tail = load_tail(slug);
+    let index = tail.answers.iter().position(|row| row.id == answer).ok_or("Choose an answer")?;
+    let pool = tpg_engine::mechanics::independent_pool(tail.answers[index].pool, tail.answers[index].probability)?;
+    let trade = buy_binary(pool, yes, amount)?;
+    tail.answers[index].pool = trade.pool.yes;
+    tail.answers[index].probability = trade.after;
+    let side = format!("{}:{}", answer, if yes { "YES" } else { "NO" });
+    bump_book(&mut tail, user, &side, trade.shares, amount);
+    push_cap(&mut tail.points, Point { t: ic_cdk::api::time() / 1_000_000, p: trade.after });
+    let trade_id = format!("{slug}:{}", tail.trades.len());
+    let label = format!("{} {}", tail.answers[index].text, if yes { "YES" } else { "NO" });
+    push_cap(
+        &mut tail.trades,
+        TradeRow {
+            id: trade_id,
+            user,
+            name: String::new(),
+            outcome: label.clone(),
+            side: "BUY".into(),
+            amount,
+            shares: trade.shares,
+            before: trade.before,
+            after: trade.after,
+            at: ic_cdk::api::time() / 1_000_000,
+        },
+    );
+    let shown = trade.after;
+    let traders = choice_holders(&tail);
+    save_tail(slug, tail);
+    edit_market(slug, |market| {
+        market.probability = shown;
+        market.volume += amount;
+        market.pot += amount;
+        market.traders = traders;
+        market.version += 1;
+    });
+    Ok(format!("{}|{shown}|{label}", trade.shares))
+}
+
+pub async fn sell_independent(slug: String, raw: String, shares: f64, idem: String) -> Result<String, String> {
+    let (answer, yes) = tpg_engine::mechanics::parse_independent_side(&raw)?;
+    ensure_independent_pool(&slug, &answer)?;
+    let user = caller();
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    let quote = (|| {
+        let tail = load_tail(&slug);
+        let index = tail.answers.iter().position(|row| row.id == answer).ok_or_else(|| "Choose an answer".to_string())?;
+        let side = format!("{}:{}", answer, if yes { "YES" } else { "NO" });
+        let held = tail.books.iter().find(|book| book.user == user && book.side == side).map(|book| book.shares).unwrap_or(0.0);
+        if held + 1e-9 < shares {
+            return Err("You don't have those shares".into());
+        }
+        let pool = tpg_engine::mechanics::independent_pool(tail.answers[index].pool, tail.answers[index].probability)?;
+        let trade = sell_binary(pool, yes, shares)?;
+        Ok((index, side, trade))
+    })();
+    let (index, side, trade) = match quote {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
+    let key = format!("sell:{idem}:{slug}");
+    if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_refresh(&slug);
+        return Ok(receipt);
+    }
+    let (_snapshot, trading_balance) = match crate::trading::take_sale(&user.to_text(), &slug, trade.proceeds) {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+    };
+    let mut tail = load_tail(&slug);
+    tail.answers[index].pool = trade.pool.yes;
+    tail.answers[index].probability = trade.after;
+    if let Some(book) = tail.books.iter_mut().find(|book| book.user == user && book.side == side) {
+        book.shares = (book.shares - shares).max(0.0);
+        book.invested -= trade.proceeds;
+    }
+    let shown = trade.after;
+    let proceeds = trade.proceeds;
+    let traders = choice_holders(&tail);
+    save_tail(&slug, tail);
+    edit_market(&slug, |market| {
+        market.probability = shown;
+        market.volume += proceeds;
+        market.pot = (market.pot - proceeds).max(0.0);
+        market.traders = traders;
+        market.version += 1;
+    });
+    let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+    let receipt = stamp_receipt(&format!("{proceeds}|{shown}"), None, trading_balance);
+    crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+    schedule_refresh(&slug);
+    Ok(receipt)
+}
+
 pub async fn resolve_market(slug: String, raw: String) -> Result<String, String> {
     let user = caller();
     let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
@@ -632,14 +893,32 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
         ("MKT", value, String::new())
     } else if let Some(answer) = raw.strip_prefix("ANSWER:") {
         ("ANSWER", 1.0, answer.to_string())
+    } else if let Some(value) = raw.strip_prefix("SCALAR:") {
+        let settled = value.parse::<f64>().unwrap_or(f64::NAN);
+        let (low, high) = match scalar_bounds(&market, &tail) {
+            Ok(bounds) => bounds,
+            Err(error) => {
+                let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+                return Err(error);
+            }
+        };
+        match tpg_engine::mechanics::scalar_long_payout(settled, low, high) {
+            Ok(long) => ("SCALAR", long, settled.to_string()),
+            Err(error) => {
+                let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+                return Err(error);
+            }
+        }
+    } else if let Some(map) = raw.strip_prefix("INDEP:") {
+        ("INDEP", 1.0, map.to_string())
     } else if raw == "YES" || raw == "NO" || raw == "CANCEL" {
         (raw.as_str(), if raw == "YES" { 1.0 } else if raw == "NO" { 0.0 } else { market.probability }, String::new())
     } else {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Err("resolution must be YES, NO, CANCEL, MKT:<p>, or ANSWER:<id>".into());
+        return Err("resolution must be YES, NO, CANCEL, MKT:<p>, ANSWER:<id>, SCALAR:<value>, or INDEP:<map>".into());
     };
     let mut holdings = Vec::new();
-    if tail.kind == "BINARY" || tail.books.is_empty() {
+    if tail.kind == "BINARY" || tail.kind == "SCALAR" || tail.books.is_empty() {
         for row in &market.shares_yes {
             let invested = tail.books.iter().find(|book| book.user == row.user && book.side == "YES").map(|book| book.invested).unwrap_or(0.0);
             holdings.push(Holding { user: row.user.to_text(), side: "YES".into(), shares: row.amount, invested });
@@ -649,7 +928,13 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
             holdings.push(Holding { user: row.user.to_text(), side: "NO".into(), shares: row.amount, invested });
         }
     }
-    if tail.kind != "BINARY" {
+    if tail.kind != "BINARY" && tail.kind != "SCALAR" {
+        holdings.clear();
+        for book in &tail.books {
+            holdings.push(Holding { user: book.user.to_text(), side: book.side.clone(), shares: book.shares, invested: book.invested });
+        }
+    }
+    if tail.kind == "SCALAR" && !tail.books.is_empty() {
         holdings.clear();
         for book in &tail.books {
             holdings.push(Holding { user: book.user.to_text(), side: book.side.clone(), shares: book.shares, invested: book.invested });
@@ -668,7 +953,15 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
         return Err(error);
     }
     let stored = if resolution == "ANSWER" { winner.clone() } else { resolution.to_string() };
-    let shown = if resolution == "YES" { 1.0 } else if resolution == "NO" { 0.0 } else { probability };
+    let shown = if resolution == "YES" {
+        1.0
+    } else if resolution == "NO" {
+        0.0
+    } else if resolution == "SCALAR" {
+        winner.parse::<f64>().unwrap_or(probability)
+    } else {
+        probability
+    };
     edit_market(&slug, |market| {
         market.resolution = Some(stored.clone());
         market.probability = shown;
@@ -1010,5 +1303,22 @@ mod tests {
         assert!(!resting_limit_wants_ledger(true, true, 0.5, 0.4, 10.0));
         assert!(!resting_limit_wants_ledger(true, true, 0.2, 0.4, 0.4));
         assert!(resting_limit_wants_ledger(true, true, 0.2, 0.4, 10.0));
+    }
+
+    #[test]
+    fn tail_bytes_from_the_previous_schema_still_decode() {
+        let tail = super::Tail {
+            kind: "INDEPENDENT".into(),
+            answers: vec![super::Answer { id: "a0".into(), text: "Alpha".into(), pool: 0.0, probability: 0.8 }],
+            points: vec![],
+            trades: vec![],
+            orders: vec![],
+            books: vec![],
+        };
+        let bytes = candid::encode_one(&tail).unwrap();
+        let back: super::Tail = candid::decode_one(&bytes).unwrap();
+        assert_eq!(back.kind, "INDEPENDENT");
+        assert_eq!(back.answers[0].probability, 0.8);
+        assert_eq!(back.answers[0].pool, 0.0);
     }
 }
