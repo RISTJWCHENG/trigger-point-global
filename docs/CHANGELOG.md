@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 51
+
+A second left swipe while the phone dock or Minimal drawer is already open stays on the feed. The open-menu backdrop uses `touch-action: none`, inward swipes on the backdrop or the menu cancel the gesture and keep the menu open, and an outward swipe still closes it. Click suppression lasts the full 650ms window for taps outside the menu, including a delayed ghost click after the backdrop unmounts. A genuine tap on Topics, Create, Sign in, or the Classic / Minimal controls inside the open menu still works immediately.
+
 ## Round 50
 
 A phone swipe on a market card stays on the feed even when the thumb travels in a diagonal arc or recoils before lift-off. Peak horizontal travel of 10px arms click suppression, `touchend` cancels the synthetic click when the event is cancelable, and pointer drags on a phone-width viewport are guarded the same way. The suppression window is 650ms and clears on the next touch or pointer down so a follow-up tap still opens `/market/<slug>`. The right and left thumb zones are 112px, and a slightly diagonal inward swipe can still open the dock.

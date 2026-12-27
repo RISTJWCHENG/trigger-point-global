@@ -40,6 +40,8 @@ Round 49 adds a small open chevron to each comment reply connector and a hover s
 
 Round 50 hardens phone swipe click suppression for diagonal and recoil drags, removes the resting edge handle so the dock opens only by an inward swipe, moves the five phone destinations into the top `•••` menu instead of a bottom tab bar, and adds Classic and Minimal phone layouts.
 
+Round 51 keeps a second inward phone swipe from opening a market card while the dock or Minimal drawer is already open, and swallows the ghost click after a backdrop dismiss.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
