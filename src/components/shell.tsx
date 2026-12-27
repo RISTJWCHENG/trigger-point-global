@@ -7,6 +7,7 @@ import { CommandPalette } from "./command-palette";
 import { KeyboardLayer } from "./keys";
 import { MoreMenu } from "./more-menu";
 import { WelcomeSheet } from "./welcome";
+import { MobileDock } from "./mobile-dock";
 import { LangProvider, useI18n } from "./lang";
 import { cn, formatTp } from "@/lib/format";
 
@@ -135,34 +136,14 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-10">{children}</main>
+        <main className="min-w-0 flex-1 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:pb-10">{children}</main>
         </div>
         </div>
         <CommandPalette />
         <KeyboardLayer />
         <WelcomeSheet />
 
-        <nav className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden">
-          {[
-            { href: "/?fy=0", label: t("home"), match: "/", icon: HomeIcon },
-            { href: "/topics", label: t("topics"), match: "/topics", icon: TopicsIcon },
-            { href: "/create", label: t("createShort"), match: "/create", icon: PlusIcon },
-            { href: "/leaderboard", label: t("board"), match: "/leaderboard", icon: BoardIcon },
-            { href: "/portfolio", label: t("portfolio"), match: "/portfolio", icon: PortfolioIcon },
-          ].map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className={cn(
-                "flex flex-col items-center justify-center gap-1 text-[10px]",
-                active(item.match) ? "text-ink" : "text-muted",
-              )}
-            >
-              <item.icon />
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <MobileDock />
 
         <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(100%-2rem,320px)] flex-col gap-2 lg:right-6 lg:top-6" role="status" aria-live="polite">
           {toasts.map((item) => (
@@ -240,13 +221,6 @@ function BellIcon() {
     <Icon>
       <path d="M6 16h12l-1.2-2.2a6 6 0 0 1-.8-3V9a4 4 0 1 0-8 0v1.8a6 6 0 0 1-.8 3L6 16Z" />
       <path d="M10 16a2 2 0 0 0 4 0" />
-    </Icon>
-  );
-}
-function PlusIcon() {
-  return (
-    <Icon>
-      <path d="M12 5v14M5 12h14" strokeLinecap="round" />
     </Icon>
   );
 }

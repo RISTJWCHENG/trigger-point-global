@@ -9,6 +9,8 @@ export const copy = {
     notifications: "Notifications",
     create: "Create market",
     createShort: "Create",
+    openNavigation: "Open navigation",
+    closeNavigation: "Close navigation",
     signIn: "Sign in",
     signInII: "Sign in with Internet Identity",
     openingII: "Opening Internet Identity…",

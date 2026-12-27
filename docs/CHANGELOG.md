@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 47
+
+Phones and tablets below `lg` no longer keep a persistent bottom tab bar. Home, Topics, Create, Board, and Portfolio live in a right-edge vertical capsule. A 4×44 frosted pill sits on the right edge; tapping it or swiping left from the right thumb zone opens the dock. The dock closes on an outside tap, a right swipe, Escape, or navigation. Horizontal topic chips, fields, charts, and open sheets do not trigger the gesture. The market Trade bar sits on the bottom edge with the home-indicator inset, and page padding no longer reserves space for the old tab bar. The desktop `lg` sidebar and 12-column shell are unchanged.
+
 ## Round 46
 
 Market Share, Price alert, More, and Report popovers stay inside the viewport on a 360px or 390px phone. Each panel is clamped with 12px gutters, so a toolbar that wraps onto the left still opens a fully visible menu, and desktop keeps the right-aligned placement.
