@@ -11,6 +11,7 @@ export const copy = {
     createShort: "Create",
     signIn: "Sign in",
     signInII: "Sign in with Internet Identity",
+    openingII: "Opening Internet Identity…",
     iiLead: "Internet Identity is the account. The demo identity exists only on a local replica.",
     signOut: "Sign out",
     more: "More",

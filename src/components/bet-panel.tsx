@@ -24,6 +24,7 @@ export function BetPanel({
   onOptimistic,
   blocked = false,
   initialOutcome,
+  compact = false,
 }: {
   market: MarketDetail;
   balance: number | null;
@@ -34,6 +35,7 @@ export function BetPanel({
   onOptimistic?: (patch: { probability: number; answerId?: string; answers?: { id: string; probability: number }[]; estimate?: number } | null) => void;
   blocked?: boolean;
   initialOutcome?: "YES" | "NO";
+  compact?: boolean;
 }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -270,8 +272,8 @@ export function BetPanel({
   }
 
   return (
-    <section className="surface feature min-w-0 overflow-x-hidden p-4" data-testid="bet-panel">
-      <p className="kicker mb-3 text-sm font-medium">
+    <section className={cn("surface feature min-w-0", compact ? "overflow-x-clip p-3" : "overflow-x-hidden p-4")} data-testid="bet-panel">
+      <p className={cn("kicker text-sm font-medium", compact ? "mb-2" : "mb-3")}>
         <span className="index">02 / </span>{t("trade")}
       </p>
       <div className="seg" role="group" aria-label="Side">
@@ -306,7 +308,7 @@ export function BetPanel({
       </div>
 
       {market.type === "SCALAR" && market.scalar ? (
-        <div className="mt-3 rounded-lg bg-pill px-3 py-2" data-testid="scalar-desk">
+        <div className={cn("rounded-lg bg-pill px-3 py-2", compact ? "mt-2" : "mt-3")} data-testid="scalar-desk">
           <div className="text-[11px] uppercase tracking-wide text-muted">Expected value</div>
           <div className="mt-1 flex items-center justify-between gap-3 text-sm">
             <span className="font-medium">{market.scalar.label}</span>
@@ -322,9 +324,11 @@ export function BetPanel({
             <span className="min-w-0 break-words">{formatScalarMeasure(market.scalar.low, market.scalar.unit)}</span>
             <span className="min-w-0 break-words text-right">{formatScalarMeasure(market.scalar.high, market.scalar.unit)}</span>
           </div>
+          {!compact && (
           <p className="mt-2 text-[11px] leading-snug text-muted">
             Higher pays (final − {formatScalarMeasure(market.scalar.low, market.scalar.unit)}) / ({formatScalarMeasure(market.scalar.high, market.scalar.unit)} − {formatScalarMeasure(market.scalar.low, market.scalar.unit)}) TP per share. Lower pays the rest.
           </p>
+          )}
         </div>
       ) : null}
 
@@ -421,7 +425,7 @@ export function BetPanel({
 
       {side === "BUY" ? (
         <>
-          <label className="mt-4 block text-sm text-secondary">
+          <label className={cn("block text-sm text-secondary", compact ? "mt-3" : "mt-4")}>
             {t("amount")}
             <span className="relative mt-1 block">
               <input
@@ -493,7 +497,7 @@ export function BetPanel({
       )}
 
       {preview && (
-        <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
+        <dl className={cn("space-y-2 border-t border-line pt-3 text-sm", compact ? "mt-3" : "mt-4")}>
           <Line label={side === "BUY" ? t("avgPrice") : t("proceeds")} value={side === "BUY" ? formatCents(preview.cost / preview.shares) : `${formatTp(preview.proceeds ?? 0)} TP`} />
           <Line label={t("shares")} value={formatShares(preview.shares)} />
           <Line
@@ -544,7 +548,7 @@ export function BetPanel({
             (orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" ? !(stake >= 1) : !preview)
           }
           onClick={() => void submit()}
-          className="btn-primary mt-4 h-11 w-full text-base"
+          className={cn("btn-primary h-11 w-full text-base", compact ? "sticky bottom-0 z-10 mt-3" : "mt-4")}
         >
           {pending
             ? t("submitting")
@@ -559,7 +563,7 @@ export function BetPanel({
                     : t("buyShares")}
         </button>
       ) : (
-        <Link href={`/signin?next=/market/${market.slug}`} className="btn-primary mt-4 h-11 w-full text-base">
+        <Link href={`/signin?next=/market/${market.slug}`} className={cn("btn-primary h-11 w-full text-base", compact ? "sticky bottom-0 z-10 mt-3" : "mt-4")}>
           {t("signInTrade")}
         </Link>
       )}

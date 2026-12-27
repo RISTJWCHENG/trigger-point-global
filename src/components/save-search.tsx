@@ -24,7 +24,7 @@ export function SaveSearch({ query }: { query: string }) {
           .catch((error: unknown) => toast(error instanceof Error ? error.message : "Could not save that search"));
       }}
     >
-      <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Name this search" className="field h-9 max-w-xs text-sm" aria-label="Saved search name" data-testid="save-search-name" />
+      <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Name this search" className="field h-9 max-w-xs" aria-label="Saved search name" data-testid="save-search-name" />
       <button type="submit" className="text-sm text-ink underline decoration-line underline-offset-4" data-testid="save-search">
         Save search
       </button>

@@ -174,7 +174,7 @@ export function CommentComposer({
           rows={2}
           maxLength={COMMENT_MAX}
           disabled={disabled}
-          className="comment-composer-input min-h-[48px] w-full resize-none border-0 bg-transparent text-sm leading-5 text-ink shadow-none outline-none ring-0 placeholder:text-muted focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+          className="comment-composer-input min-h-[48px] w-full resize-none border-0 bg-transparent text-base leading-6 text-ink shadow-none outline-none ring-0 placeholder:text-muted focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 sm:text-sm sm:leading-5"
           data-testid="comment-body"
         />
         <div className="mt-1 flex items-center justify-between">
@@ -189,11 +189,14 @@ export function CommentComposer({
             <PlusCircleIcon />
           </button>
           <button
-            type="submit"
+            type="button"
             disabled={pending || empty}
             data-testid="comment-submit"
             aria-label="Post comment"
             title="Post comment"
+            onClick={() => {
+              if (!empty && !pending) onSubmit();
+            }}
             className={cn(
               "inline-flex h-5 w-5 items-center justify-center",
               empty || pending ? "text-muted" : "text-action hover:opacity-80",
@@ -226,7 +229,7 @@ export function CommentComposer({
           {panel === "image" && (
             <div className="space-y-2 p-1">
               <p className="text-xs text-secondary">Paste an image URL, or upload a local file. Uploads are compressed to fit the 2000-character comment limit.</p>
-              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" className="field h-9 text-sm" aria-label="Image URL" />
+              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" className="field h-9" aria-label="Image URL" />
               <div className="flex gap-2">
                 <button type="button" className="btn h-8 border border-line bg-card px-3 text-xs" onClick={() => addUrl("image")}>
                   Insert URL
@@ -259,7 +262,7 @@ export function CommentComposer({
                   </button>
                 ))}
               </div>
-              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="GIF URL" className="field h-9 text-sm" aria-label="GIF URL" />
+              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="GIF URL" className="field h-9" aria-label="GIF URL" />
               <button type="button" className="btn h-8 border border-line bg-card px-3 text-xs" onClick={() => addUrl("gif")}>
                 Insert GIF
               </button>
@@ -268,7 +271,7 @@ export function CommentComposer({
           {panel === "embed" && (
             <div className="space-y-2 p-1">
               <p className="text-xs text-secondary">YouTube, X, or another https link.</p>
-              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" className="field h-9 text-sm" aria-label="Embed URL" />
+              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" className="field h-9" aria-label="Embed URL" />
               {youtubeId(url) && <p className="text-xs text-muted">YouTube video detected.</p>}
               <button type="button" className="btn h-8 border border-line bg-card px-3 text-xs" onClick={() => addUrl("embed")}>
                 Insert embed
@@ -277,7 +280,7 @@ export function CommentComposer({
           )}
           {panel === "question" && (
             <div className="space-y-2 p-1">
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search markets" className="field h-9 text-sm" aria-label="Search markets" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search markets" className="field h-9" aria-label="Search markets" />
               <ul className="max-h-48 overflow-auto">
                 {hits.map((market) => (
                   <li key={market.slug}>

@@ -135,14 +135,14 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 pb-20 lg:pb-10">{children}</main>
+        <main className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-10">{children}</main>
         </div>
         </div>
         <CommandPalette />
         <KeyboardLayer />
         <WelcomeSheet />
 
-        <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-line bg-canvas lg:hidden">
+        <nav className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden">
           {[
             { href: "/?fy=0", label: t("home"), match: "/", icon: HomeIcon },
             { href: "/topics", label: t("topics"), match: "/topics", icon: TopicsIcon },

@@ -75,7 +75,7 @@ Existing markets stay where they are. Rebalancing would copy a market to a new s
 
 ## Reads
 
-The home feed and search read the router's summary map. They do not fan out to every shard. `search` and `list_markets` cap a page at 20 rows. The home asks `registry`, `list_markets`, and `search_feed` together, then fills `activity` for the visible cards in parallel. A market page calls `get_market` and `activity` together and paints from the feed cache while those queries run. Comments load after the trade desk. The browser caches `registry()` for the session and reuses one `HttpAgent` per anonymous or signed-in identity.
+The home feed and search read the router's summary map. They do not fan out to every shard. `search` and `list_markets` cap a page at 20 rows. The home asks `registry`, `list_markets`, and `search_feed` together, then fills `activity` for the visible cards in parallel. A market page calls `get_market` and `activity` together and paints from the feed cache while those queries run. Comments load after the trade desk. The browser caches `registry()` for the session and reuses one `HttpAgent` per anonymous or signed-in identity. The replica also preloads `AuthClient` so a phone tap can open Internet Identity in the same gesture. The provider origin stays `https://identity.ic0.app`.
 
 ## Upgrades
 
@@ -116,7 +116,7 @@ The next step, when the summary map or the subnet is the bottleneck, is a dedica
 | Search | `search_feed` applies topic, status, type, probability, volume, liquidity, closing window, and creator. The home page calls it |
 | Positions, trades, price points | stored beside the market and shown on the portfolio and the market page. The series keeps the latest 40 points |
 | Social canister: comments, poll votes, follows, notifications, bookmarks, flags, disputes | done in this branch. Not deployed to mainnet. Comment likes are not on-chain; the replica UI stores a heart in `localStorage`. Live comments join `activity` trades, open orders, and share books for the inline trade phrase, hash each principal to an avatar color, mark the market creator, and flatten replies under the root comment |
-| Internet Identity button and local demo identity | done in `icp/` |
+| Internet Identity button and local demo identity | done in `icp/`. The client is preloaded, a blocked pop-up is shown on the sign-in page, and `?next=` returns to the page that asked for sign-in. The provider stays `https://identity.ic0.app`. |
 | Display name | `set_name` on the ledger. Cards and the profile use it. An unset name is a short principal |
 | On-chain API keys, saved and recent searches, price alerts, split resolutions, rebalancing a market onto another shard | not migrated |
 | Mainnet deploy | documented only. This environment cannot buy cycles |
@@ -132,7 +132,7 @@ cd /path/to/trigger-point-global
 ./scripts/force-shard.sh
 ```
 
-The script prints `http://<frontend-id>.localhost:4943`. Sign in with **Sign in with Internet Identity** (local II) or **Demo identity (local replica only)**. The demo button is hidden when the hostname is not localhost.
+The script prints `http://<frontend-id>.localhost:4943`. Sign in with **Sign in with Internet Identity** (local II) or **Demo identity (local replica only)**. The demo button is hidden when the hostname is not localhost. On a phone, allow pop-ups if the Internet Identity window does not open. A `?next=/market/<slug>` query returns there after sign-in.
 
 ## Mainnet
 

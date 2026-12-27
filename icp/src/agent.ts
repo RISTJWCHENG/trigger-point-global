@@ -1,6 +1,7 @@
 import { Actor, HttpAgent } from "@dfinity/agent";
 import { AuthClient } from "@dfinity/auth-client";
 import { Ed25519KeyIdentity, type Identity } from "@dfinity/identity";
+import { II_POPUP_BLOCKED, watchWindowOpen } from "@/lib/ii-popup";
 import { ledgerIdl, marketIdl, routerIdl, socialIdl } from "./idl";
 
 export const host = import.meta.env.VITE_HOST || "http://127.0.0.1:4943";
@@ -38,6 +39,8 @@ type ActorBundle = {
 let anonymousBundle: Promise<ActorBundle> | null = null;
 let authenticatedBundle: Promise<ActorBundle> | null = null;
 let authenticatedPrincipal: string | null = null;
+let authClient: AuthClient | null = null;
+let authClientPromise: Promise<AuthClient> | null = null;
 
 export function currentIdentity() {
   return identity;
@@ -63,6 +66,63 @@ function bindActors(http: HttpAgent): ActorBundle {
   };
 }
 
+/** Create the Internet Identity client before the tap so `login()` can open a window in the same gesture. */
+export function preloadAuthClient() {
+  if (authClient) return Promise.resolve(authClient);
+  if (!authClientPromise) {
+    authClientPromise = AuthClient.create()
+      .then((client) => {
+        authClient = client;
+        return client;
+      })
+      .catch((error) => {
+        authClientPromise = null;
+        throw error;
+      });
+  }
+  return authClientPromise;
+}
+
+function identityProvider() {
+  return local ? `http://${ids.ii}.localhost:4943` : "https://identity.ic0.app";
+}
+
+function loginWithClient(client: AuthClient) {
+  const watch = watchWindowOpen(window.open.bind(window));
+  const previousOpen = window.open;
+  window.open = watch.open;
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.open = previousOpen;
+      window.clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = window.setTimeout(() => {
+      if (!watch.opened()) finish(new Error(II_POPUP_BLOCKED));
+    }, 2500);
+    try {
+      void client.login({
+        identityProvider: identityProvider(),
+        onSuccess: () => finish(),
+        onError: (error) => finish(new Error(error === "UserInterrupt" ? "Internet Identity was closed before sign-in finished." : error || "Internet Identity failed")),
+      });
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error("Internet Identity failed"));
+      return;
+    }
+    window.open = previousOpen;
+    if (watch.blocked()) finish(new Error(II_POPUP_BLOCKED));
+  }).then(() => {
+    identity = client.getIdentity();
+    sessionStorage.removeItem("tpg-demo");
+    resetActorCache();
+  });
+}
+
 export async function signInDemo() {
   if (!localDemoAllowed()) throw new Error("The demo identity is only for a local replica.");
   identity = demoIdentity();
@@ -70,19 +130,9 @@ export async function signInDemo() {
   resetActorCache();
 }
 
-export async function signInInternetIdentity() {
-  const client = await AuthClient.create();
-  const provider = local ? `http://${ids.ii}.localhost:4943` : "https://identity.ic0.app";
-  await new Promise<void>((resolve, reject) => {
-    void client.login({
-      identityProvider: provider,
-      onSuccess: () => resolve(),
-      onError: (error) => reject(new Error(error || "Internet Identity failed")),
-    });
-  });
-  identity = client.getIdentity();
-  sessionStorage.removeItem("tpg-demo");
-  resetActorCache();
+export function signInInternetIdentity() {
+  if (authClient) return loginWithClient(authClient);
+  return preloadAuthClient().then((client) => loginWithClient(client));
 }
 
 export async function restoreIdentity() {
@@ -90,7 +140,7 @@ export async function restoreIdentity() {
   if (sessionStorage.getItem("tpg-demo") === "1" && localDemoAllowed()) {
     identity = demoIdentity();
   } else {
-    const client = await AuthClient.create();
+    const client = await preloadAuthClient();
     if (await client.isAuthenticated()) identity = client.getIdentity();
     else identity = null;
   }
@@ -102,7 +152,7 @@ export async function signOut() {
   identity = null;
   sessionStorage.removeItem("tpg-demo");
   resetActorCache();
-  const client = await AuthClient.create();
+  const client = await preloadAuthClient();
   await client.logout();
 }
 

@@ -245,7 +245,7 @@ export function CommandBar({
                 onFocus={() => setOpen(true)}
                 onKeyDown={onKeyDown}
                 placeholder={chips.length ? "" : t("search")}
-                className="h-9 min-w-[8rem] flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+                className="h-9 min-w-[8rem] flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted sm:text-sm"
                 data-testid="search"
               />
             </span>
@@ -371,7 +371,7 @@ function FilterSheet({ filters, signedIn, resultCount, saveName, setSaveName, on
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
   return (
-    <div tabIndex={-1} className="fixed inset-x-0 bottom-16 z-50 flex max-h-[calc(100dvh-8.5rem)] flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-sheet outline-none sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-13rem))] sm:w-[380px] sm:rounded-2xl" data-testid="filters-panel" role="dialog" aria-modal="true" aria-label={t("filters")}>
+    <div tabIndex={-1} className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 flex max-h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] flex-col overflow-hidden rounded-t-2xl border border-line bg-card pb-[env(safe-area-inset-bottom)] shadow-sheet outline-none sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(32rem,calc(100dvh-13rem))] sm:w-[380px] sm:rounded-2xl sm:pb-0" data-testid="filters-panel" role="dialog" aria-modal="true" aria-label={t("filters")}>
       <div className="shrink-0 px-4 pb-3 pt-3 sm:px-4 sm:pb-0 sm:pt-4">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted sm:hidden" aria-hidden />
         <h2 className="text-sm font-medium text-ink">{t("filters")}</h2>
