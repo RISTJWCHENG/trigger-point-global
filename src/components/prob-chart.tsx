@@ -3,11 +3,13 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "./lang";
 import { cn, formatDateTime, formatPercent, formatTp } from "@/lib/format";
+import { formatScalarValue, scalarTicks } from "@/lib/scalar";
 import type { AnswerView, PointView } from "@/lib/types";
 
 const COLORS = ["var(--action)", "var(--yes)", "var(--no)", "#8C7355", "#5E7388", "#6E6A62", "#4F5E56", "#7A6A78"];
-const FRAMES = ["1H", "6H", "1D", "1W", "1M", "ALL"] as const;
-const WINDOWS: Record<(typeof FRAMES)[number], number> = {
+export const CHART_FRAMES = ["1H", "6H", "1D", "1W", "1M", "ALL"] as const;
+export type ChartFrame = (typeof CHART_FRAMES)[number];
+const WINDOWS: Record<ChartFrame, number> = {
   "1H": 3_600_000,
   "6H": 6 * 3_600_000,
   "1D": 86_400_000,
@@ -17,6 +19,27 @@ const WINDOWS: Record<(typeof FRAMES)[number], number> = {
 };
 
 export type ChartMarker = { t: number; p: number; side: string; outcome: string; amount: number };
+export type ChartScale = { kind: "prob" } | { kind: "scalar"; low: number; high: number; unit: string };
+
+export function filterChartPoints(points: PointView[], frame: ChartFrame): PointView[] {
+  const now = points.length ? points[points.length - 1].t : Date.now();
+  const windowMs = WINDOWS[frame];
+  const filtered = windowMs ? points.filter((point) => point.t >= now - windowMs) : points;
+  if (windowMs && filtered.length === 0 && points.length) {
+    const last = points[points.length - 1];
+    return [
+      { ...last, t: now - windowMs },
+      { ...last, t: now },
+    ];
+  }
+  if (filtered.length === 1) {
+    return [
+      { ...filtered[0], t: windowMs ? now - windowMs : filtered[0].t },
+      { ...filtered[0], t: filtered[0].t + 1 },
+    ];
+  }
+  return filtered.length ? filtered : points;
+}
 
 export function ProbChart({
   points,
@@ -25,6 +48,9 @@ export function ProbChart({
   markers = [],
   showGraphToggle = true,
   heading,
+  scale = { kind: "prob" },
+  frame: frameProp,
+  onFrameChange,
 }: {
   points: PointView[];
   answers: AnswerView[];
@@ -32,40 +58,35 @@ export function ProbChart({
   markers?: ChartMarker[];
   showGraphToggle?: boolean;
   heading?: string;
+  scale?: ChartScale;
+  frame?: ChartFrame;
+  onFrameChange?: (frame: ChartFrame) => void;
 }) {
   const { t } = useI18n();
-  const frameLabel: Record<(typeof FRAMES)[number], string> = { "1H": t("hour1"), "6H": t("hour6"), "1D": t("day1"), "1W": t("week1"), "1M": t("month1"), ALL: t("chartAll") };
-  const [frame, setFrame] = useState<(typeof FRAMES)[number]>("ALL");
+  const frameLabel: Record<ChartFrame, string> = { "1H": t("hour1"), "6H": t("hour6"), "1D": t("day1"), "1W": t("week1"), "1M": t("month1"), ALL: t("chartAll") };
+  const [innerFrame, setInnerFrame] = useState<ChartFrame>("ALL");
+  const frame = frameProp ?? innerFrame;
   const [graph, setGraph] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [markerHover, setMarkerHover] = useState<number | null>(null);
   const width = 640;
-  const height = 220;
-  const pad = { l: 36, r: 12, t: 16, b: 22 };
+  const height = 236;
+  const pad = { l: 8, r: 78, t: 18, b: 22 };
+  const scalar = scale.kind === "scalar" ? scale : null;
+  const yMin = scalar ? scalar.low : 0;
+  const yMax = scalar ? scalar.high : 1;
+  const ySpan = Math.max(1e-9, yMax - yMin);
 
-  const shown = useMemo(() => {
-    const now = points.length ? points[points.length - 1].t : Date.now();
-    const windowMs = WINDOWS[frame];
-    const filtered = windowMs ? points.filter((point) => point.t >= now - windowMs) : points;
-    if (windowMs && filtered.length === 0 && points.length) {
-      const last = points[points.length - 1];
-      return [
-        { ...last, t: now - windowMs },
-        { ...last, t: now },
-      ];
-    }
-    if (filtered.length === 1) {
-      return [
-        { ...filtered[0], t: windowMs ? now - windowMs : filtered[0].t },
-        { ...filtered[0], t: filtered[0].t + 1 },
-      ];
-    }
-    return filtered.length ? filtered : points;
-  }, [points, frame]);
+  function setFrame(next: ChartFrame) {
+    if (!frameProp) setInnerFrame(next);
+    onFrameChange?.(next);
+  }
+
+  const shown = useMemo(() => filterChartPoints(points, frame), [points, frame]);
 
   const series = useMemo(() => {
     if (type === "BINARY") {
-      return [{ id: "YES", label: t("yesSeries"), color: COLORS[0], values: shown.map((point) => point.snapshot.YES ?? point.p) }];
+      return [{ id: "YES", label: scalar ? scalar.unit || "Value" : t("yesSeries"), color: COLORS[0], values: shown.map((point) => point.snapshot.YES ?? point.p) }];
     }
     return answers.map((answer, index) => ({
       id: answer.id,
@@ -73,17 +94,30 @@ export function ProbChart({
       color: COLORS[index % COLORS.length],
       values: shown.map((point) => point.snapshot[answer.id] ?? answer.probability),
     }));
-  }, [answers, shown, t, type]);
+  }, [answers, scalar, shown, t, type]);
 
   const t0 = shown[0]?.t ?? 0;
   const t1 = shown[shown.length - 1]?.t ?? 1;
   const innerW = width - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
   const xAt = (t: number) => pad.l + ((t1 === t0 ? 0.5 : (t - t0) / (t1 - t0)) * innerW);
-  const yAt = (p: number) => pad.t + (1 - Math.min(1, Math.max(0, p))) * innerH;
+  const yAt = (value: number) => pad.t + (1 - Math.min(1, Math.max(0, (value - yMin) / ySpan))) * innerH;
+  const ticks = scalar ? scalarTicks(scalar.low, scalar.high) : [0, 0.25, 0.5, 0.75, 1];
+  const current = series[0]?.values[series[0].values.length - 1] ?? (scalar ? scalar.low : 0);
+  const currentY = yAt(current);
 
   const hoverPoint = hover === null ? null : shown[Math.max(0, Math.min(shown.length - 1, hover))];
   const hoverX = hoverPoint ? xAt(hoverPoint.t) : 0;
+
+  function formatTick(value: number) {
+    if (!scalar) return String(Math.round(value * 100));
+    return formatScalarValue(value);
+  }
+
+  function formatReadout(value: number) {
+    if (!scalar) return formatPercent(value, 1);
+    return `${formatScalarValue(value)}${scalar.unit ? ` ${scalar.unit}` : ""}`;
+  }
 
   function move(event: React.PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -103,9 +137,9 @@ export function ProbChart({
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="kicker text-sm font-medium text-ink">{heading || t("probability")}</h2>
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{heading || (scalar ? "Expected value" : t("probability"))}</h2>
           {showGraphToggle && (
             <label className="flex items-center gap-1.5 text-xs text-secondary">
               <input
@@ -118,14 +152,14 @@ export function ProbChart({
             </label>
           )}
         </div>
-        <div className="no-scrollbar flex max-w-full overflow-x-auto rounded-lg bg-pill p-0.5 text-xs">
-          {FRAMES.map((item) => (
+        <div className="no-scrollbar flex max-w-full overflow-x-auto rounded-full bg-pill/80 p-0.5 text-[11px] font-medium tracking-wide">
+          {CHART_FRAMES.map((item) => (
             <button
               key={item}
               type="button"
               data-testid={`chart-${item}`}
               onClick={() => setFrame(item)}
-              className={cn("rounded-md px-2 py-1", frame === item ? "bg-card text-ink shadow-card" : "text-secondary")}
+              className={cn("rounded-full px-2.5 py-1", frame === item ? "bg-card text-ink shadow-card" : "text-secondary hover:text-ink")}
             >
               {frameLabel[item]}
             </button>
@@ -135,17 +169,26 @@ export function ProbChart({
       <div className="relative">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-[220px] w-full touch-none"
+          className="h-[236px] w-full touch-none"
           role="img"
-          aria-label={heading ? `${heading} history` : "Probability history"}
+          aria-label={heading || scalar ? `${heading || "Expected value"} history` : "Probability history"}
+          data-testid="price-chart"
           onPointerMove={move}
           onPointerLeave={() => setHover(null)}
         >
-          {[0, 0.25, 0.5, 0.75, 1].map((tick) => (
+          {ticks.map((tick) => (
             <g key={tick}>
               <line x1={pad.l} x2={width - pad.r} y1={yAt(tick)} y2={yAt(tick)} stroke="var(--line)" strokeWidth="1" />
-              <text x={pad.l - 8} y={yAt(tick) + 3} textAnchor="end" fill="var(--muted)" fontSize="11">
-                {Math.round(tick * 100)}
+              <text
+                x={width - 4}
+                y={yAt(tick) + 3}
+                textAnchor="end"
+                fill="var(--muted)"
+                fontSize="11"
+                opacity={1}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {formatTick(tick)}
               </text>
             </g>
           ))}
@@ -153,7 +196,7 @@ export function ProbChart({
             <path
               d={`${series[0].values
                 .map((value, index) => `${index === 0 ? "M" : "L"}${xAt(shown[index].t).toFixed(1)},${yAt(value).toFixed(1)}`)
-                .join(" ")} L${xAt(t1).toFixed(1)},${yAt(0).toFixed(1)} L${xAt(t0).toFixed(1)},${yAt(0).toFixed(1)} Z`}
+                .join(" ")} L${xAt(t1).toFixed(1)},${yAt(yMin).toFixed(1)} L${xAt(t0).toFixed(1)},${yAt(yMin).toFixed(1)} Z`}
               fill="var(--action)"
               opacity="0.08"
             />
@@ -170,6 +213,36 @@ export function ProbChart({
               vectorEffect="non-scaling-stroke"
             />
           ))}
+          <line
+            x1={pad.l}
+            x2={width - pad.r}
+            y1={currentY}
+            y2={currentY}
+            stroke="var(--figure)"
+            strokeWidth="1"
+            strokeDasharray="3 4"
+            opacity="0.7"
+          />
+          <g data-testid="chart-live-pill">
+            <rect
+              x={width - pad.r - 46}
+              y={Math.min(height - pad.b - 16, Math.max(pad.t, currentY - 8))}
+              width="42"
+              height="16"
+              rx="4"
+              fill="var(--figure)"
+            />
+            <text
+              x={width - pad.r - 25}
+              y={Math.min(height - pad.b - 5, Math.max(pad.t + 11, currentY + 3.5))}
+              textAnchor="middle"
+              fill="var(--card)"
+              fontSize="10"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {formatTick(current)}
+            </text>
+          </g>
           {graph &&
             markers
               .filter((marker) => marker.t >= t0 && marker.t <= t1)
@@ -188,14 +261,14 @@ export function ProbChart({
                 />
               ))}
           {hoverPoint && (
-            <line x1={hoverX} x2={hoverX} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />
+            <line x1={hoverX} x2={hoverX} y1={pad.t} y2={height - pad.b} stroke="var(--ink)" strokeWidth="1" opacity="0.35" />
           )}
           {hoverPoint &&
             series.map((item) => (
               <circle
                 key={item.id}
                 cx={hoverX}
-                cy={yAt(item.values[hover ?? 0] ?? 0)}
+                cy={yAt(item.values[hover ?? 0] ?? yMin)}
                 r="3.5"
                 fill="var(--card)"
                 stroke={item.color}
@@ -213,7 +286,7 @@ export function ProbChart({
                     {marker.side === "SELL" ? t("sold") : t("bought")} {formatTp(marker.amount)} TP {marker.outcome}
                   </div>
                   <div className="text-secondary">
-                    {formatPercent(marker.p, 1)} · {formatDateTime(marker.t)}
+                    {formatReadout(marker.p)} · {formatDateTime(marker.t)}
                   </div>
                 </>
               );
@@ -222,8 +295,9 @@ export function ProbChart({
         )}
         {hoverPoint && (
           <div
-            className="pointer-events-none absolute top-3 z-10 w-max max-w-[220px] rounded-lg border border-line bg-card px-2.5 py-2 text-xs shadow-card"
-            style={{ left: `clamp(8px, ${(hoverX / width) * 100}%, calc(100% - 180px))` }}
+            className="pointer-events-none absolute top-3 z-10 w-max max-w-[240px] rounded-lg border border-line bg-card px-2.5 py-2 text-xs shadow-card"
+            data-testid="chart-tooltip"
+            style={{ left: `clamp(8px, ${(hoverX / width) * 100}%, calc(100% - 200px))` }}
           >
             <div className="text-muted">{formatDateTime(hoverPoint.t)}</div>
             <div className="mt-1 space-y-0.5">
@@ -233,7 +307,7 @@ export function ProbChart({
                     <span className="h-1.5 w-1.5 rounded-full" style={{ background: item.color }} />
                     {item.label}
                   </span>
-                  <span className="num font-medium text-ink">{formatPercent(item.values[hover ?? 0] ?? 0, 1)}</span>
+                  <span className="num font-medium text-ink">{formatReadout(item.values[hover ?? 0] ?? yMin)}</span>
                 </div>
               ))}
             </div>
@@ -253,3 +327,5 @@ export function ProbChart({
     </div>
   );
 }
+
+export { ProbChart as PriceChart };

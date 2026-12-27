@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatScalarMeasure, formatScalarNote, formatScalarValue, parseScalarNote, scalarEstimate, scalarLongProb, scalarSideLabel } from "./scalar";
+import { formatScalarMeasure, formatScalarNote, formatScalarValue, parseScalarNote, scalarChartValue, scalarEstimate, scalarLongProb, scalarSideLabel, scalarTicks } from "./scalar";
 
 describe("scalar range", () => {
   it("maps a long price onto the settlement range", () => {
@@ -23,5 +23,12 @@ describe("scalar range", () => {
     expect(formatScalarMeasure(7.11, "%")).toBe("7.11%");
     expect(scalarSideLabel("YES")).toBe("Higher");
     expect(scalarSideLabel("NO")).toBe("Lower");
+  });
+
+  it("maps stored chart points onto the unit range and labels even ticks", () => {
+    expect(scalarChartValue(0.237, 7.11, 0, 30)).toBeCloseTo(7.11, 8);
+    expect(scalarChartValue(0.237, 0.237, 0, 30)).toBeCloseTo(7.11, 8);
+    expect(scalarChartValue(0.4, 70, 50, 100)).toBeCloseTo(70, 8);
+    expect(scalarTicks(0, 30)).toEqual([0, 7.5, 15, 22.5, 30]);
   });
 });

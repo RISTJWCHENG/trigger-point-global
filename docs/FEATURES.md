@@ -15,8 +15,8 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 `src/app/market/[slug]/page.tsx` loads `getMarket` and renders `src/components/market-view.tsx`.
 
 - Chart, criteria, order book, and the trade panel (`bet-panel.tsx`). Binary trades YES/NO. Categorical trades one answer and the other prices renormalize. Independent trades YES or NO on the selected answer and leaves sibling prices alone. Scalar trades Higher / Lower and shows the expected value in the market’s unit. The scalar chart heading is Expected value. The trade preview starts at the same expected value as the headline.
-- Market brief and resolution confidence from `src/lib/brief.ts` (`brief.test.ts`). A scalar brief names Higher and Lower.
-- Probability alert form posts to `/api/markets/[slug]/alert`. Crossing logic is `alertCrossed`.
+- The main column is an editorial stack: metadata eyebrow with Save, Report, Share, and a price-alert bell; the question beside a tabular hero figure and a timeframe delta; `ProbChart` with right-edge ticks, a live value pill, and a hover crosshair; a four-column key-metrics strip (volume, liquidity, depth and spread, largest fill); outcomes or the scalar settlement ruler; then resolution criteria, the order book, and the tabs.
+- Scalar charts and alerts use the market unit. The chart maps stored 0–1 long prices onto `low`–`high`. The alert popover converts a unit threshold back to a long price before `POST /api/markets/[slug]/alert`. Crossing logic is `alertCrossed`. Volume, liquidity, depth, and the largest fill come from `src/lib/brief.ts` (`brief.test.ts`). A scalar brief names Higher and Lower.
 - Activity tab filters trades by trader and side. Holders lists the largest open positions. About shows pool facts and the creator's resolution record (`creatorRecord` on `getMarket`).
 - The trade panel's Limit control is on binary, multiple-choice, and numeric markets. A non-binary limit names the selected answer (`placeLimitOrder`, `fillAnswerLimitOrders`).
 - Share opens a preview of the question, topic, and probability, then copies the link or the embed snippet.
@@ -38,7 +38,7 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 
 `src/components/notifications-view.tsx` groups by type and marks all read through `/api/notifications/read` (`markNotificationsRead`). Preferences are on `/settings` (`updateSettings`). `wantsNotification` in `src/lib/errors.ts` decides whether `pushNote` writes the row. Test: `errors.test.ts`.
 
-Settings also edits display name, bio, and avatar color, and exposes the same theme control as the More menu (`more-menu.tsx`). The sidebar is the logo, the five nav rows, Create market, and More. More holds sign-in or the account, the theme segment, the API reference, and the play-money note. The theme is saved on the user (`updateSettings`). The site is English only. A saved 中文 preference is cleared. The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
+Settings also edits display name, bio, and avatar color, and exposes the same theme control as the More menu (`more-menu.tsx`). The sidebar is the logo, the five nav rows, Create market, and More. `html` uses `scrollbar-gutter: stable` so a page that grows a scrollbar does not shift the centered shell. Nav rows keep the same font weight in the active and idle states. The lockup stays left-aligned with those rows and keeps `GLOBAL` fully visible in the two-column sidebar. More holds sign-in or the account, the theme segment, the API reference, and the play-money note. The theme is saved on the user (`updateSettings`). The site is English only. A saved 中文 preference is cleared. The same page mints a read API key (`rotateApiKey`, `revokeApiKey`).
 
 The command bar keeps recent searches in `localStorage` and, when someone is signed in, on `RecentSearch` (`rememberSearch`, `listRecentSearches`).
 
