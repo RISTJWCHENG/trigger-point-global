@@ -24,12 +24,14 @@ export function ProbChart({
   type,
   markers = [],
   showGraphToggle = true,
+  heading,
 }: {
   points: PointView[];
   answers: AnswerView[];
   type: "BINARY" | "MULTIPLE";
   markers?: ChartMarker[];
   showGraphToggle?: boolean;
+  heading?: string;
 }) {
   const { t } = useI18n();
   const frameLabel: Record<(typeof FRAMES)[number], string> = { "1H": t("hour1"), "6H": t("hour6"), "1D": t("day1"), "1W": t("week1"), "1M": t("month1"), ALL: t("chartAll") };
@@ -103,7 +105,7 @@ export function ProbChart({
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="kicker text-sm font-medium text-ink">{t("probability")}</h2>
+          <h2 className="kicker text-sm font-medium text-ink">{heading || t("probability")}</h2>
           {showGraphToggle && (
             <label className="flex items-center gap-1.5 text-xs text-secondary">
               <input
@@ -135,7 +137,7 @@ export function ProbChart({
           viewBox={`0 0 ${width} ${height}`}
           className="h-[220px] w-full touch-none"
           role="img"
-          aria-label="Probability history"
+          aria-label={heading ? `${heading} history` : "Probability history"}
           onPointerMove={move}
           onPointerLeave={() => setHover(null)}
         >

@@ -8,6 +8,8 @@ import { useI18n } from "./lang";
 import { cn, formatClose, formatPercent, formatTp, outcomeLabel, resolutionLabel } from "@/lib/format";
 import { barSlots } from "@/lib/bar-palette";
 import { sparkPath } from "@/lib/sparkline";
+import { formatScalarMeasure } from "@/lib/scalar";
+import { prefetchMarket } from "@/lib/market-nav";
 import type { MarketCard as Card } from "@/lib/types";
 
 type Row = { id: string; text: string; probability: number };
@@ -28,7 +30,14 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
   const resolved = resolutionLabel(market.resolution, market.resolutionProb, market.answers, market.type === "INDEPENDENT" || market.type === "SCALAR" ? "MULTIPLE" : market.type);
 
   return (
-    <article className="group surface flex h-full flex-col rounded-[12px] p-3 transition-colors duration-150 hover:border-[var(--card-hover-border)]" data-testid="market-card" data-slug={market.slug}>
+    <article
+      className="group surface flex h-full flex-col rounded-[12px] p-3 transition-colors duration-150 hover:border-[var(--card-hover-border)]"
+      data-testid="market-card"
+      data-slug={market.slug}
+      onPointerEnter={() => prefetchMarket(market.slug)}
+      onPointerDown={() => prefetchMarket(market.slug)}
+      onFocusCapture={() => prefetchMarket(market.slug)}
+    >
       <div className="flex items-center justify-between gap-2 text-[12px]">
         <Link href={`/?topic=${topicId}&fy=0`} className="flex min-w-0 items-center gap-1.5 font-normal text-ink">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
@@ -47,8 +56,8 @@ export function MarketCard({ market }: { market: Card; signedIn: boolean }) {
         </Link>
         {kind === "binary" ? (
           <BinaryBody market={market} yes={t("yes")} no={t("no")} label={t("currentProbability")} />
-        ) : kind === "scalar" && market.scalar ? (
-          <ScalarBody scalar={market.scalar} />
+        ) : kind === "scalar" ? (
+          market.scalar ? <ScalarBody scalar={market.scalar} /> : <ScalarPending estimate={market.probability} />
         ) : (
           <ChoiceBody
             market={market}
@@ -130,10 +139,14 @@ function ChoiceBody({
   );
 }
 
+function ScalarPending({ estimate }: { estimate: number }) {
+  return <Panel label="Implied estimate" sub="Value" value={formatScalarMeasure(estimate, "")} />;
+}
+
 function ScalarBody({ scalar }: { scalar: NonNullable<Card["scalar"]> }) {
   const span = Math.max(1e-9, scalar.high - scalar.low);
   const ratio = Math.min(1, Math.max(0, (scalar.estimate - scalar.low) / span));
-  const value = `${trimNumber(scalar.estimate)}${scalar.unit}`;
+  const value = formatScalarMeasure(scalar.estimate, scalar.unit);
   return (
     <>
       <Panel label="Implied estimate" sub={scalar.label} value={value} />
@@ -149,8 +162,8 @@ function ScalarBody({ scalar }: { scalar: NonNullable<Card["scalar"]> }) {
           </div>
         </div>
         <div className="mt-1 flex justify-between text-[11px] text-muted">
-          <span>{trimNumber(scalar.low)}{scalar.unit}</span>
-          <span>{trimNumber(scalar.high)}{scalar.unit}</span>
+          <span>{formatScalarMeasure(scalar.low, scalar.unit)}</span>
+          <span>{formatScalarMeasure(scalar.high, scalar.unit)}</span>
         </div>
       </div>
       <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
@@ -240,11 +253,6 @@ function closePhrase(iso: string, closes: string, closed: string) {
   const date = new Date(iso);
   const label = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
   return `${date.getTime() < Date.now() ? closed : closes} ${label}`;
-}
-
-function trimNumber(value: number) {
-  if (!Number.isFinite(value)) return "—";
-  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function ClockIcon() {

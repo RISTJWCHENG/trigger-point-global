@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatScalarNote, formatScalarValue, parseScalarNote, scalarEstimate, scalarLongProb, scalarSideLabel } from "./scalar";
+import { formatScalarMeasure, formatScalarNote, formatScalarValue, parseScalarNote, scalarEstimate, scalarLongProb, scalarSideLabel } from "./scalar";
 
 describe("scalar range", () => {
   it("maps a long price onto the settlement range", () => {
@@ -17,6 +17,10 @@ describe("scalar range", () => {
   it("formats an estimate and names Higher and Lower", () => {
     expect(formatScalarValue(91.65993508227652)).toBe("91.66");
     expect(formatScalarValue(80000)).toBe("80k");
+    expect(formatScalarMeasure(7.11, "launches")).toBe("7.11 launches");
+    expect(formatScalarMeasure(150460.42, "USD")).toBe("150.5k USD");
+    expect(formatScalarMeasure(0, "launches")).toBe("0 launches");
+    expect(formatScalarMeasure(7.11, "%")).toBe("7.11%");
     expect(scalarSideLabel("YES")).toBe("Higher");
     expect(scalarSideLabel("NO")).toBe("Lower");
   });

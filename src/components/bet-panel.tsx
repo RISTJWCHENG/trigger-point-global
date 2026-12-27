@@ -7,7 +7,7 @@ import { QUICK_AMOUNTS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { cn, formatCents, formatPercent, formatShares, formatSignedTp, formatTp, resolutionLabel } from "@/lib/format";
 import { previewBuy, previewSell, type TradePreview } from "@/lib/trade-preview";
-import { formatScalarValue, scalarEstimate, scalarSideLabel } from "@/lib/scalar";
+import { formatScalarMeasure, scalarEstimate, scalarSideLabel } from "@/lib/scalar";
 import type { MarketDetail } from "@/lib/types";
 import { useI18n } from "./lang";
 import { marketPhase, priceImpactPoints } from "@/lib/lifecycle";
@@ -187,7 +187,7 @@ export function BetPanel({
         });
         setNote(
           market.type === "SCALAR" && market.scalar
-            ? `Filled ${formatShares(result.shares)} ${scalarSideLabel(result.outcome)} · now ${formatScalarValue(scalarEstimate(result.probAfter, market.scalar.low, market.scalar.high))}${market.scalar.unit}`
+            ? `Filled ${formatShares(result.shares)} ${scalarSideLabel(result.outcome)} · now ${formatScalarMeasure(scalarEstimate(result.probAfter, market.scalar.low, market.scalar.high), market.scalar.unit)}`
             : `Filled ${formatShares(result.shares)} ${result.outcome} · now ${formatPercent(result.probAfter, 1)}`,
         );
         const posted = comment.trim();
@@ -270,7 +270,7 @@ export function BetPanel({
   }
 
   return (
-    <section className="surface feature p-4" data-testid="bet-panel">
+    <section className="surface feature min-w-0 overflow-x-hidden p-4" data-testid="bet-panel">
       <p className="kicker mb-3 text-sm font-medium">
         <span className="index">02 / </span>{t("trade")}
       </p>
@@ -310,7 +310,7 @@ export function BetPanel({
           <div className="text-[11px] uppercase tracking-wide text-muted">Expected value</div>
           <div className="mt-1 flex items-center justify-between gap-3 text-sm">
             <span className="font-medium">{market.scalar.label}</span>
-            <span className="num">{formatScalarValue(market.scalar.estimate)}{market.scalar.unit}</span>
+            <span className="num min-w-0 break-words text-right">{formatScalarMeasure(market.scalar.estimate, market.scalar.unit)}</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card">
             <div
@@ -319,11 +319,11 @@ export function BetPanel({
             />
           </div>
           <div className="mt-1 flex justify-between text-[11px] text-muted">
-            <span>{formatScalarValue(market.scalar.low)}{market.scalar.unit}</span>
-            <span>{formatScalarValue(market.scalar.high)}{market.scalar.unit}</span>
+            <span className="min-w-0 break-words">{formatScalarMeasure(market.scalar.low, market.scalar.unit)}</span>
+            <span className="min-w-0 break-words text-right">{formatScalarMeasure(market.scalar.high, market.scalar.unit)}</span>
           </div>
           <p className="mt-2 text-[11px] leading-snug text-muted">
-            Higher pays (final − {formatScalarValue(market.scalar.low)}) / ({formatScalarValue(market.scalar.high)} − {formatScalarValue(market.scalar.low)}) TP per share. Lower pays the rest.
+            Higher pays (final − {formatScalarMeasure(market.scalar.low, market.scalar.unit)}) / ({formatScalarMeasure(market.scalar.high, market.scalar.unit)} − {formatScalarMeasure(market.scalar.low, market.scalar.unit)}) TP per share. Lower pays the rest.
           </p>
         </div>
       ) : null}
@@ -500,7 +500,7 @@ export function BetPanel({
             label={market.type === "SCALAR" ? "Expected value" : t("probability")}
             value={
               market.type === "SCALAR" && market.scalar
-                ? `${formatScalarValue(scalarEstimate(preview.before, market.scalar.low, market.scalar.high))}${market.scalar.unit} → ${formatScalarValue(scalarEstimate(preview.after, market.scalar.low, market.scalar.high))}${market.scalar.unit}`
+                ? `${formatScalarMeasure(market.scalar.estimate, market.scalar.unit)} → ${formatScalarMeasure(preview.estimateAfter ?? scalarEstimate(preview.after, market.scalar.low, market.scalar.high), market.scalar.unit)}`
                 : `${formatPercent(preview.before, 1)} → ${formatPercent(preview.after, 1)}`
             }
           />
@@ -658,9 +658,9 @@ function OpenOrders({ market }: { market: MarketDetail }) {
 function Line({ label, value, tone }: { label: string; value: string; tone?: number }) {
   const color = tone === undefined ? "text-ink" : tone > 0.004 ? "text-yes" : tone < -0.004 ? "text-no" : "text-ink";
   return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="text-secondary">{label}</dt>
-      <dd className={cn("num font-medium", color)}>{value}</dd>
+    <div className="flex items-start justify-between gap-3">
+      <dt className="min-w-0 shrink text-secondary">{label}</dt>
+      <dd className={cn("num min-w-0 break-words text-right font-medium", color)}>{value}</dd>
     </div>
   );
 }

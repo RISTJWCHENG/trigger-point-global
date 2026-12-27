@@ -12,7 +12,14 @@ export type MarketBrief = {
   pointMove: number | null;
 };
 
-export function marketBrief(input: { trades: BriefTrade[]; comments: BriefComment[]; now?: number }): MarketBrief {
+function briefOutcome(outcome: string, marketType?: string) {
+  if (marketType !== "SCALAR") return outcome;
+  if (outcome === "YES" || outcome === "Higher" || outcome === "LONG") return "Higher";
+  if (outcome === "NO" || outcome === "Lower" || outcome === "SHORT") return "Lower";
+  return outcome;
+}
+
+export function marketBrief(input: { trades: BriefTrade[]; comments: BriefComment[]; now?: number; marketType?: string }): MarketBrief {
   const now = input.now ?? Date.now();
   const day = 86_400_000;
   const recentTrades = input.trades.filter((trade) => now - new Date(trade.createdAt).getTime() <= day);
@@ -22,12 +29,13 @@ export function marketBrief(input: { trades: BriefTrade[]; comments: BriefCommen
   const lastMoveHours = latest ? (now - new Date(latest.createdAt).getTime()) / 3_600_000 : null;
   const windowMove = recentTrades.reduce((sum, trade) => sum + (trade.probAfter - trade.probBefore), 0);
   const pointMove = recentTrades.length ? windowMove : null;
+  const fillOutcome = largest ? briefOutcome(largest.outcome, input.marketType) : "";
   let kind: BriefKind = "quiet";
   let headline = "The book has been quiet.";
   if (largest && Math.abs(windowMove) >= 0.03) {
     kind = "move";
     const points = Math.round(windowMove * 100);
-    headline = `The price ${points >= 0 ? "rose" : "fell"} ${Math.abs(points)} points in the last day. The largest fill was ${Math.round(largest.amount)} TP ${largest.side.toLowerCase()} ${largest.outcome}.`;
+    headline = `The price ${points >= 0 ? "rose" : "fell"} ${Math.abs(points)} points in the last day. The largest fill was ${Math.round(largest.amount)} TP ${largest.side.toLowerCase()} ${fillOutcome}.`;
   } else if (recentComments >= 3) {
     kind = "comments";
     headline = `${recentComments} comments landed in the last day, with little price movement.`;
@@ -36,7 +44,7 @@ export function marketBrief(input: { trades: BriefTrade[]; comments: BriefCommen
     headline = `No trade for ${Math.round(lastMoveHours)} hours.`;
   } else if (largest) {
     kind = "largest";
-    headline = `The largest fill on the book is ${Math.round(largest.amount)} TP ${largest.side.toLowerCase()} ${largest.outcome}.`;
+    headline = `The largest fill on the book is ${Math.round(largest.amount)} TP ${largest.side.toLowerCase()} ${fillOutcome}.`;
   }
   return {
     kind,
