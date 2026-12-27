@@ -21,6 +21,7 @@ The seed in `src/lib/seed.ts` files four Culture markets, all closing in 2027, e
 - The trade panel's Limit control is on binary, multiple-choice, and numeric markets. A non-binary limit names the selected answer (`placeLimitOrder`, `fillAnswerLimitOrders`).
 - Share opens a preview of the question, topic, and probability, then copies the link or the embed snippet.
 - Report opens a flag form (`reportMarket`). The queue is `/moderation` (`listOpenReports`, `dismissReport`). Only a resolver can dismiss a flag, and not one they filed. Elena Voss is the seeded resolver.
+- Comments use `comment-composer.tsx`: one bordered box, placeholder “What is your prediction?”, a plus menu, and a send arrow. Cmd/Ctrl+Enter posts. Inserted images, GIFs, embeds, and market chips are markdown in the existing comment body. `safeMediaSrc` and `safeHref` allow only http(s), relative market links, or a short `data:image/` URI. The Next desk and the social canister both cap a comment at 2000.
 
 ## Create
 

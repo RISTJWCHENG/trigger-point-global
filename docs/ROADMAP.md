@@ -24,7 +24,7 @@ Round 41 caches replica actors and market payloads in the browser, loads the mar
 
 Round 42 restyles the market-page main column, keeps the shell from shifting when the scrollbar appears, and squares the right edge of outcome-bar fills.
 
-Round 43 flushes the market chart to the column edges, moves the live value onto the right rail, clips outcome-row highlights to the rounded list, and replaces the pill toolbar with ghost icons.
+Round 43 flushes the market chart to the column edges, moves the live value onto the right rail, clips outcome-row highlights to the rounded list, replaces the pill toolbar with ghost icons, and puts comments in one inline composer.
 
 ## Known gaps
 

@@ -2,7 +2,8 @@ export type Inline =
   | { type: "text"; text: string }
   | { type: "bold"; text: string }
   | { type: "italic"; text: string }
-  | { type: "link"; text: string; href: string };
+  | { type: "link"; text: string; href: string }
+  | { type: "image"; alt: string; href: string };
 
 export type MarkdownBlock =
   | { type: "h"; level: 2 | 3; inlines: Inline[] }
@@ -11,6 +12,7 @@ export type MarkdownBlock =
   | { type: "ol"; items: Inline[][] };
 
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/;
+const IMAGE = /!\[([^\]]*)\]\(([^)\s]+)\)/;
 
 export function safeHref(href: string): string | null {
   if (href.startsWith("/") && !href.startsWith("//")) return href;
@@ -27,9 +29,20 @@ export function parseInlines(source: string): Inline[] {
   const inlines: Inline[] = [];
   let rest = source;
   while (rest.length) {
+    const image = rest.match(IMAGE);
     const bold = rest.match(/^\*\*([^*]+)\*\*/);
     const italic = rest.match(/^\*([^*]+)\*/);
     const link = rest.match(LINK);
+    if (image && image.index !== undefined && image.index > 0 && !(bold && bold.index === 0) && !(italic && italic.index === 0) && !(link && link.index === 0)) {
+      inlines.push({ type: "text", text: rest.slice(0, image.index) });
+      rest = rest.slice(image.index);
+      continue;
+    }
+    if (image && image.index === 0) {
+      inlines.push({ type: "image", alt: image[1] || "image", href: image[2] });
+      rest = rest.slice(image[0].length);
+      continue;
+    }
     const starts = [
       bold ? { kind: "bold" as const, index: 0, match: bold } : null,
       italic ? { kind: "italic" as const, index: 0, match: italic } : null,
@@ -56,7 +69,7 @@ export function parseInlines(source: string): Inline[] {
       rest = rest.slice(link[0].length);
       continue;
     }
-    const next = rest.slice(1).search(/[*[]/);
+    const next = rest.slice(1).search(/[*[!]/);
     const take = next === -1 ? rest.length : next + 1;
     inlines.push({ type: "text", text: rest.slice(0, take) });
     rest = rest.slice(take);

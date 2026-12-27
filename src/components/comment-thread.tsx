@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Avatar } from "./avatar";
+import { CommentComposer } from "./comment-composer";
 import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
 import { parseMarkdown } from "@/lib/markdown";
@@ -89,19 +90,15 @@ export function CommentThread({ market, signedIn }: { market: MarketDetail; sign
             </button>
           </div>
         )}
-        <textarea
+        <CommentComposer
           value={body}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder={signedIn ? t("addComment") : t("signInComment")}
-          className="field min-h-24"
-          data-testid="comment-body"
+          onChange={setBody}
+          onSubmit={() => void submit()}
+          placeholder={signedIn ? t("predictionPlaceholder") : t("signInComment")}
+          pending={pending}
+          signedIn={signedIn}
         />
-        <div className="mt-2 flex items-center justify-between">
-          {error ? <p className="text-sm text-no">{error}</p> : <span />}
-          <button type="submit" disabled={pending || body.trim().length === 0} className="btn-primary h-9" data-testid="comment-submit">
-            {pending ? t("posting") : t("post")}
-          </button>
-        </div>
+        {error ? <p className="mt-2 text-sm text-no">{error}</p> : null}
       </form>
       <div className="mt-5 space-y-5">
         {roots.length === 0 && <p className="text-sm text-secondary">{t("noComments")}</p>}
