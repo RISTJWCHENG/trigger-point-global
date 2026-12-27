@@ -44,6 +44,8 @@ Round 51 keeps a second inward phone swipe from opening a market card while the 
 
 Round 52 shows the signed-in account’s avatar in the market comment composer, lines that composer box up with the comment bubbles, and centers the reply-connector chevron on the 16px reply avatar.
 
+Round 53 crops the signed-out comment silhouette so it fills the same 32px circle as the signed-in composer avatar and the comment avatars below.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

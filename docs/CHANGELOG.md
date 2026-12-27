@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 53
+
+The signed-out comment silhouette fills the same 32px circle as a signed-in composer avatar and the 32px avatars on comments below. `BlankAvatar` crops its 24-unit viewBox to the 19.5-unit circle (`2.25`–`21.75`), so a `size={32}` icon is a 32px visual diameter. The 16px reply silhouette uses the same crop. The composer avatar sits flush with the top of the comment box.
+
 ## Round 52
 
 The signed-in comment composer on a market page shows that account’s colored initial. The replica market page takes `user` from `App`, including the display name, handle, and `avatarColorForKey(principal)`, so the composer avatar matches that account’s own comments. A live balance refresh keeps those identity fields. The composer box uses the same 8px gap after the 32px avatar as a parent comment, so its left edge lines up with the gray bubbles below. The reply connector chevron sits on the vertical center of the 16px reply avatar, at rest and on hover.

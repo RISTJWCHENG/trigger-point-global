@@ -26,7 +26,7 @@ export function BlankAvatar({ size = 32 }: { size?: number }) {
       aria-hidden
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="2.25 2.25 19.5 19.5"
       className="shrink-0 text-muted"
       data-testid="comment-guest-avatar"
     >

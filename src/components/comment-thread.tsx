@@ -126,7 +126,7 @@ export function CommentThread({
           </div>
         )}
         <div className="flex items-start gap-2">
-          <span className="mt-0.5 shrink-0" data-testid="comment-avatar">
+          <span className="shrink-0" data-testid="comment-avatar">
             {signedIn && user ? <Avatar name={user.name} color={user.avatarColor} size={32} /> : <BlankAvatar size={32} />}
           </span>
           <CommentComposer
