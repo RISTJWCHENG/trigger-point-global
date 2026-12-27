@@ -15,6 +15,7 @@ import { parseBuyReceipt } from "@/lib/trade-receipt";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
 import { encodeIndependentSide } from "@/lib/independent";
 import { setMarketPrefetch } from "@/lib/market-nav";
+import { avatarColorForKey } from "@/lib/comment-enrich";
 import { useI18n } from "@/components/lang";
 import { TopicBlurb, TopicName } from "@/components/topic-name";
 import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
@@ -575,7 +576,7 @@ function Home({ user }: { user: ShellUser | null }) {
   );
 }
 
-function MarketPage({ slug }: { slug: string }) {
+function MarketPage({ slug, user }: { slug: string; user: ShellUser | null }) {
   const [market, setMarket] = useState<MarketDetail | null>(() => cachedMarket(slug));
   const [missing, setMissing] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -605,24 +606,24 @@ function MarketPage({ slug }: { slug: string }) {
         if (!stop && slugRef.current === slug && !cachedMarket(slug)) setMissing(true);
       }
     })();
-    if (currentIdentity()) {
+    if (user) {
       void actors().then(async ({ ledger }) => {
         const next = Number(await ledger.my_balance());
         if (!stop && slugRef.current === slug) setBalance(next);
       });
+    } else {
+      setBalance(null);
     }
     return () => {
       stop = true;
     };
-  }, [slug, revision]);
+  }, [slug, revision, user?.id]);
   if (missing) return <p className="px-8 py-10 text-sm text-secondary">This market is not on the replica.</p>;
   if (!market) return <p className="px-8 py-10 text-sm text-secondary">Loading market…</p>;
-  const user = currentIdentity()
-    ? { id: currentIdentity()!.getPrincipal().toText(), username: "you", name: "You", balance: balance ?? 0, avatarColor: "#3d4f63", unread: 0 }
-    : null;
+  const session = user ? { ...user, balance: balance ?? user.balance } : null;
   const side = new URLSearchParams(window.location.search).get("side");
   const initialOutcome = side === "YES" || side === "NO" ? side : undefined;
-  return <MarketView market={market} user={user} initialOutcome={initialOutcome} />;
+  return <MarketView market={market} user={session} initialOutcome={initialOutcome} />;
 }
 
 function Portfolio({ user }: { user: ShellUser }) {
@@ -908,7 +909,7 @@ function App() {
         handle = name;
       }
       if (stop) return;
-      setUser({ id: principal, username: handle, name, balance, avatarColor: "#3d4f63", unread: 0 });
+      setUser({ id: principal, username: handle, name, balance, avatarColor: avatarColorForKey(principal), unread: 0 });
       const skipped = localStorage.getItem("tpg-name-skipped") === principal;
       setAskName(needsName(name, principal) && !skipped);
       setReady(true);
@@ -927,7 +928,7 @@ function App() {
       {!ready ? (
         <p className="px-8 py-10 text-sm text-secondary">Loading the replica…</p>
       ) : path.startsWith("/market/") ? (
-        <MarketPage slug={decodeURIComponent(path.slice("/market/".length))} />
+        <MarketPage slug={decodeURIComponent(path.slice("/market/".length))} user={user} />
       ) : path === "/portfolio" ? (
         user ? <Portfolio user={user} /> : <SignIn />
       ) : path === "/create" ? (

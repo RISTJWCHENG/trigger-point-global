@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CONNECTOR_CHEVRON,
+  CONNECTOR_ELBOW_Y,
   CONNECTOR_GAP,
   CONNECTOR_RADIUS,
   CONNECTOR_SVG_HEIGHT,
@@ -13,11 +14,13 @@ import {
 
 describe("replyConnectorPath", () => {
   it("draws a 12px elbow into an open chevron that stops short of the reply avatar", () => {
-    expect(LOCAL_CONNECTOR_PATH.elbow).toBe("M 1 0 L 1 12 A 12 12 0 0 0 13 24 L 19 24");
-    expect(LOCAL_CONNECTOR_PATH.chevron).toBe("M 14.5 21.6 L 19 24 L 14.5 26.4");
+    expect(LOCAL_CONNECTOR_PATH.elbow).toBe("M 1 0 L 1 8 A 12 12 0 0 0 13 20 L 19 20");
+    expect(LOCAL_CONNECTOR_PATH.chevron).toBe("M 14.5 17.6 L 19 20 L 14.5 22.4");
     expect(CONNECTOR_SVG_WIDTH - CONNECTOR_TIP_X).toBe(CONNECTOR_GAP);
     expect(CONNECTOR_TIP_X - (CONNECTOR_TRUNK_X + CONNECTOR_RADIUS)).toBeGreaterThan(CONNECTOR_CHEVRON);
-    expect(CONNECTOR_SVG_HEIGHT).toBe(24);
+    expect(CONNECTOR_SVG_HEIGHT).toBe(20);
+    expect(CONNECTOR_ELBOW_Y).toBe(8);
+    expect(CONNECTOR_SVG_HEIGHT - 12).toBe(CONNECTOR_ELBOW_Y);
   });
 
   it("keeps a later reply on the same trunk down to its own tip", () => {
