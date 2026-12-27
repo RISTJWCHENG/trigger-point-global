@@ -38,7 +38,7 @@ Round 48 stops a phone swipe on a market card from opening that market, and narr
 
 Round 49 adds a small open chevron to each comment reply connector and a hover stroke that draws the theme accent from the parent down to that reply.
 
-Round 50 hardens phone swipe click suppression for diagonal and recoil drags, removes the resting edge handle so the dock opens only by an inward swipe, and moves the five phone destinations into the top `•••` menu instead of a bottom tab bar.
+Round 50 hardens phone swipe click suppression for diagonal and recoil drags, removes the resting edge handle so the dock opens only by an inward swipe, moves the five phone destinations into the top `•••` menu instead of a bottom tab bar, and adds Classic and Minimal phone layouts.
 
 ## Known gaps
 

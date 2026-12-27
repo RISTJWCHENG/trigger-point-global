@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Avatar } from "./avatar";
 import { useI18n } from "./lang";
-import { useMobileNav } from "./mobile-nav";
-import { cn } from "@/lib/format";
+import { DrawerSettings, useMobileNav } from "./mobile-nav";
+import { cn, formatTp } from "@/lib/format";
+import { mobileLayoutHint } from "@/lib/mobile-layout";
 import {
   armSwipeClickSuppression,
   consumeSwipeClickSuppression,
@@ -22,6 +24,14 @@ import {
   swipeClickSuppressionArmed,
   type DockSide,
 } from "@/lib/mobile-dock";
+
+type DockUser = {
+  username: string;
+  name: string;
+  balance: number;
+  avatarColor: string;
+  theme?: string;
+} | null;
 
 const ITEMS = [
   { href: "/?fy=0", key: "home" as const, match: "/", icon: HomeIcon, test: "home" },
@@ -76,12 +86,34 @@ function activePath(pathname: string, match: string) {
   return pathname === match || pathname.startsWith(`${match}/`);
 }
 
-export function MobileNavChrome() {
-  const { position } = useMobileNav();
+export function MobileNavChrome({ user, onSignOut }: { user: DockUser; onSignOut: () => void }) {
+  const { position, mode } = useMobileNav();
+  const [hint, setHint] = useState<string | null>(null);
+  const previousMode = useRef(mode);
+
+  useEffect(() => {
+    if (previousMode.current === "classic" && mode === "minimal") {
+      setHint(mobileLayoutHint(position));
+      const timer = window.setTimeout(() => setHint(null), 2200);
+      previousMode.current = mode;
+      return () => window.clearTimeout(timer);
+    }
+    previousMode.current = mode;
+  }, [mode, position]);
+
   return (
     <>
       <MobileSwipeClickGuard />
-      <MobileDock side={position} />
+      <MobileDock side={position} mode={mode} user={user} onSignOut={onSignOut} />
+      {hint && (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-[max(12px,env(safe-area-inset-top))] z-[60] flex justify-center px-4 lg:hidden"
+          data-testid="mobile-layout-hint"
+          role="status"
+        >
+          <p className="rounded-full border border-line bg-card px-3 py-1.5 text-[12px] text-ink shadow-sheet">{hint}</p>
+        </div>
+      )}
     </>
   );
 }
@@ -234,19 +266,29 @@ function MobileSwipeClickGuard() {
   return null;
 }
 
-function MobileDock({ side }: { side: DockSide }) {
+function MobileDock({
+  side,
+  mode,
+  user,
+  onSignOut,
+}: {
+  side: DockSide;
+  mode: "classic" | "minimal";
+  user: DockUser;
+  onSignOut: () => void;
+}) {
   const pathname = usePathname();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
   const sideRef = useRef(side);
-  const dockRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLElement | null>(null);
   openRef.current = open;
   sideRef.current = side;
 
   useEffect(() => {
     setOpen(false);
-  }, [pathname, side]);
+  }, [pathname, side, mode]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -375,7 +417,7 @@ function MobileDock({ side }: { side: DockSide }) {
   }, []);
 
   return (
-    <div className="lg:hidden" data-testid="mobile-dock-root" data-side={side}>
+    <div className="lg:hidden" data-testid="mobile-dock-root" data-side={side} data-mode={mode}>
       {open && (
         <button
           type="button"
@@ -392,33 +434,106 @@ function MobileDock({ side }: { side: DockSide }) {
         />
       )}
 
-      <nav
-        ref={dockRef}
-        id="mobile-nav-dock"
-        className={cn("mobile-dock", side === "left" && "is-left", open && "is-open")}
-        aria-label={t("openNavigation")}
-        aria-hidden={!open}
-        data-testid="mobile-dock"
-      >
-        {ITEMS.map((item) => {
-          const on = activePath(pathname, item.match);
-          return (
-            <Link
-              key={item.test}
-              href={item.href}
-              data-testid={`mobile-nav-${item.test}`}
-              tabIndex={open ? 0 : -1}
-              aria-label={t(item.key)}
-              title={t(item.key)}
-              className={cn("mobile-dock-item", on && "is-active", item.test === "create" && "is-create")}
-              onClick={() => setOpen(false)}
-            >
-              <item.icon size={20} />
-              {on && <span className="mobile-dock-indicator" aria-hidden="true" />}
+      {mode === "minimal" ? (
+        <div
+          ref={(node) => {
+            dockRef.current = node;
+          }}
+          id="mobile-nav-dock"
+          role="dialog"
+          className={cn("mobile-drawer", side === "left" && "is-left", open && "is-open")}
+          aria-label={t("openNavigation")}
+          aria-hidden={!open}
+          aria-modal={open}
+          data-testid="mobile-drawer"
+        >
+          <div className="flex items-center gap-2">
+            <Link href="/?fy=0" aria-label="TriggerPoint Global" className="shrink-0" onClick={() => setOpen(false)}>
+              <svg viewBox="0 0 23 22" className="h-[18px] w-[19px]" aria-hidden="true">
+                <g fill="#76B033">
+                  <circle cx="3.5" cy="11.5" r="2.5" />
+                  <circle cx="12" cy="7.5" r="2" />
+                  <circle cx="12" cy="15" r="2" />
+                  <circle cx="20" cy="4" r="2" />
+                  <circle cx="20" cy="19" r="2" />
+                </g>
+              </svg>
             </Link>
-          );
-        })}
-      </nav>
+            {user ? (
+              <Link href={`/profile/${user.username}`} className="min-w-0 flex-1" onClick={() => setOpen(false)}>
+                <span className="flex items-center gap-1.5">
+                  <Avatar name={user.name} color={user.avatarColor} size={22} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[11px] font-medium text-ink">@{user.username}</span>
+                    <span className="num block truncate text-[10px] text-muted">{formatTp(user.balance, "compact")} TP</span>
+                  </span>
+                </span>
+              </Link>
+            ) : (
+              <Link href="/signin" className="btn-primary ml-auto h-7 px-2 text-[11px]" onClick={() => setOpen(false)}>
+                {t("signIn")}
+              </Link>
+            )}
+          </div>
+          {user && (
+            <button type="button" className="mt-1.5 w-full rounded-lg px-1.5 py-1 text-left text-[11px] text-secondary hover:bg-pill hover:text-ink" onClick={onSignOut}>
+              {t("signOut")}
+            </button>
+          )}
+          <nav className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+            {ITEMS.map((item) => {
+              const on = activePath(pathname, item.match);
+              return (
+                <Link
+                  key={item.test}
+                  href={item.href}
+                  data-testid={`mobile-nav-${item.test}`}
+                  tabIndex={open ? 0 : -1}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12px]",
+                    on ? "bg-pill font-medium text-ink" : "text-secondary hover:bg-pill hover:text-ink",
+                  )}
+                  onClick={() => setOpen(false)}
+                >
+                  <item.icon size={16} />
+                  <span className="truncate">{t(item.key)}</span>
+                </Link>
+              );
+            })}
+          </nav>
+          <DrawerSettings accountTheme={user?.theme} signedIn={!!user} />
+        </div>
+      ) : (
+        <nav
+          ref={(node) => {
+            dockRef.current = node;
+          }}
+          id="mobile-nav-dock"
+          className={cn("mobile-dock", side === "left" && "is-left", open && "is-open")}
+          aria-label={t("openNavigation")}
+          aria-hidden={!open}
+          data-testid="mobile-dock"
+        >
+          {ITEMS.map((item) => {
+            const on = activePath(pathname, item.match);
+            return (
+              <Link
+                key={item.test}
+                href={item.href}
+                data-testid={`mobile-nav-${item.test}`}
+                tabIndex={open ? 0 : -1}
+                aria-label={t(item.key)}
+                title={t(item.key)}
+                className={cn("mobile-dock-item", on && "is-active", item.test === "create" && "is-create")}
+                onClick={() => setOpen(false)}
+              >
+                <item.icon size={20} />
+                {on && <span className="mobile-dock-indicator" aria-hidden="true" />}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

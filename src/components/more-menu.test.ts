@@ -99,6 +99,10 @@ describe("More menu", () => {
     expect(phone).toContain("Atelier");
     expect(phone).toContain("Right");
     expect(phone).toContain("Left");
+    expect(phone).toContain("Classic");
+    expect(phone).toContain("Minimal");
+    expect(phone).toContain('data-testid="mobile-layout-mode-classic"');
+    expect(phone).toContain('data-testid="mobile-layout-mode-minimal"');
     expect(phone).not.toContain("Bottom");
     expect(phone).not.toContain('data-testid="mobile-nav-pos-bottom"');
   });

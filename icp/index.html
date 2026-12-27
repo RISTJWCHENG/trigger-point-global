@@ -19,9 +19,12 @@
         var n = localStorage.getItem("tpg.mobileNavPosition");
         if (n !== "left") n = "right";
         document.documentElement.dataset.mobileNav = n;
+        var m = localStorage.getItem("tpg.mobileLayoutMode");
+        document.documentElement.dataset.mobileLayout = m === "minimal" ? "minimal" : "classic";
       } catch (e) {
         document.documentElement.dataset.theme = "atelier";
         document.documentElement.dataset.mobileNav = "right";
+        document.documentElement.dataset.mobileLayout = "classic";
       }
     </script>
   </head>

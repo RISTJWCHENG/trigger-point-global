@@ -75,7 +75,7 @@ Existing markets stay where they are. Rebalancing would copy a market to a new s
 
 ## Reads
 
-The home feed and search read the router's summary map. They do not fan out to every shard. `search` and `list_markets` cap a page at 20 rows. The home asks `registry`, `list_markets`, and `search_feed` together, then fills `activity` for the visible cards in parallel. A market page calls `get_market` and `activity` together and paints from the feed cache while those queries run. Comments load after the trade desk. The browser caches `registry()` for the session and reuses one `HttpAgent` per anonymous or signed-in identity. The replica also preloads `AuthClient` so a phone tap can open Internet Identity in the same gesture. The provider origin stays `https://identity.ic0.app`.
+The home feed and search read the router's summary map. They do not fan out to every shard. `search` and `list_markets` cap a page at 20 rows. The home asks `registry`, `list_markets`, and `search_feed` together, then fills `activity` for the visible cards in parallel. A market page calls `get_market` and `activity` together and paints from the feed cache while those queries run. Comments load after the trade desk. The browser caches `registry()` for the session and reuses one `HttpAgent` per anonymous or signed-in identity. The replica also preloads `AuthClient` so a phone tap can open Internet Identity in the same gesture. The provider origin stays `https://identity.ic0.app`. The replica reuses the same phone chrome: Classic keeps the top bar and 52px dock, and Minimal hides the top bar and opens a one-third overlay drawer. Layout mode is `localStorage["tpg.mobileLayoutMode"]`.
 
 ## Upgrades
 
