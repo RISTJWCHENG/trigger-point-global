@@ -8,9 +8,9 @@ describe("parseMobileNavPosition", () => {
     expect(parseMobileNavPosition("top")).toBe("right");
   });
 
-  it("keeps right, left, and bottom", () => {
+  it("keeps right and left, and maps a stored bottom value to right", () => {
     expect(parseMobileNavPosition("right")).toBe("right");
     expect(parseMobileNavPosition("left")).toBe("left");
-    expect(parseMobileNavPosition("bottom")).toBe("bottom");
+    expect(parseMobileNavPosition("bottom")).toBe("right");
   });
 });

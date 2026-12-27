@@ -62,7 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem("tpg-theme");if(t==="dark")t="charcoal";if(t==="light")t="stone";if(t!=="stone"&&t!=="charcoal")t="atelier";document.documentElement.dataset.theme=t;localStorage.removeItem("tpg-lang");document.documentElement.dataset.lang="en";document.documentElement.lang="en";var d=localStorage.getItem("tpg-density");if(d==="compact")document.documentElement.dataset.density=d;var n=localStorage.getItem("tpg.mobileNavPosition");if(n!=="left"&&n!=="bottom")n="right";document.documentElement.dataset.mobileNav=n}catch(e){document.documentElement.dataset.theme="atelier";document.documentElement.lang="en";document.documentElement.dataset.mobileNav="right"}`,
+            __html: `try{var t=localStorage.getItem("tpg-theme");if(t==="dark")t="charcoal";if(t==="light")t="stone";if(t!=="stone"&&t!=="charcoal")t="atelier";document.documentElement.dataset.theme=t;localStorage.removeItem("tpg-lang");document.documentElement.dataset.lang="en";document.documentElement.lang="en";var d=localStorage.getItem("tpg-density");if(d==="compact")document.documentElement.dataset.density=d;var n=localStorage.getItem("tpg.mobileNavPosition");if(n!=="left")n="right";document.documentElement.dataset.mobileNav=n;var m=localStorage.getItem("tpg.mobileLayoutMode");document.documentElement.dataset.mobileLayout=m==="minimal"?"minimal":"classic"}catch(e){document.documentElement.dataset.theme="atelier";document.documentElement.lang="en";document.documentElement.dataset.mobileNav="right";document.documentElement.dataset.mobileLayout="classic"}`,
           }}
         />
       </head>

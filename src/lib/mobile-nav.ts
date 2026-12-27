@@ -1,10 +1,10 @@
 export const MOBILE_NAV_KEY = "tpg.mobileNavPosition";
 export const MOBILE_NAV_EVENT = "tpg-mobile-nav";
 
-export type MobileNavPosition = "right" | "left" | "bottom";
+export type MobileNavPosition = "right" | "left";
 
 export function parseMobileNavPosition(value: string | null | undefined): MobileNavPosition {
-  if (value === "left" || value === "bottom" || value === "right") return value;
+  if (value === "left") return "left";
   return "right";
 }
 

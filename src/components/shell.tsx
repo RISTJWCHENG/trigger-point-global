@@ -113,7 +113,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
         </aside>
 
         <div className="flex min-w-0 flex-col lg:col-span-10">
-        <header className="sticky top-0 z-30 border-b border-line bg-canvas px-4 py-3 lg:hidden">
+        <header className="mobile-topbar sticky top-0 z-30 border-b border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center justify-between gap-2">
           <Link href="/?fy=0" aria-label="TriggerPoint Global" className="flex min-w-0 items-center">
             <BrandLockup size="phone" />
@@ -146,7 +146,7 @@ function ShellBody({ user, children }: { user: ShellUser | null; children: React
         <KeyboardLayer />
         <WelcomeSheet />
 
-        <MobileNavChrome />
+        <MobileNavChrome user={user} onSignOut={signOut} />
 
         <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(100%-2rem,320px)] flex-col gap-2 lg:right-6 lg:top-6" role="status" aria-live="polite">
           {toasts.map((item) => (

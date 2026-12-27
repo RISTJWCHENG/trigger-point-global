@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ThemeSwitch } from "./theme-switch";
 import { NavigationSwitch } from "./mobile-nav";
@@ -11,11 +12,34 @@ export type MoreUser = { name: string; username: string; theme?: string } | null
 
 const itemClass = "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm text-secondary hover:bg-pill hover:text-ink";
 
+const MOBILE_NAV_ITEMS = [
+  { href: "/?fy=0", key: "home" as const, match: "/", test: "home", icon: HomeNavIcon },
+  { href: "/topics", key: "topics" as const, match: "/topics", test: "topics", icon: TopicsNavIcon },
+  { href: "/create", key: "createShort" as const, match: "/create", test: "create", icon: CreateNavIcon },
+  { href: "/leaderboard", key: "board" as const, match: "/leaderboard", test: "board", icon: BoardNavIcon },
+  { href: "/portfolio", key: "portfolio" as const, match: "/portfolio", test: "portfolio", icon: PortfolioNavIcon },
+];
+
+function mobileNavActive(pathname: string, match: string) {
+  if (match === "/") return pathname === "/";
+  return pathname === match || pathname.startsWith(`${match}/`);
+}
+
 export const MoreMenuPanel = forwardRef<
   HTMLDivElement,
-  { user: MoreUser; menuId: string; onSignOut: () => void; onNavigate: () => void; onEscape: () => void; style?: CSSProperties }
->(function MoreMenuPanel({ user, menuId, onSignOut, onNavigate, onEscape, style }, ref) {
+  {
+    user: MoreUser;
+    menuId: string;
+    onSignOut: () => void;
+    onNavigate: () => void;
+    onEscape: () => void;
+    style?: CSSProperties;
+    variant?: "row" | "icon";
+  }
+>(function MoreMenuPanel({ user, menuId, onSignOut, onNavigate, onEscape, style, variant = "row" }, ref) {
   const { t } = useI18n();
+  const pathname = usePathname();
+  const mobile = variant === "icon";
   return (
     <div
       ref={ref}
@@ -23,7 +47,7 @@ export const MoreMenuPanel = forwardRef<
       role="dialog"
       aria-label={t("more")}
       data-testid="more-menu"
-      className="z-[70] rounded-xl border border-line bg-card p-2 shadow-sheet"
+      className="z-[70] max-h-[calc(100dvh-16px)] overflow-y-auto rounded-xl border border-line bg-card p-2 shadow-sheet"
       style={style}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -57,6 +81,28 @@ export const MoreMenuPanel = forwardRef<
             {t("account")}
           </Link>
         </div>
+      )}
+      {mobile && (
+        <nav className="mt-2 border-t border-line pt-2" aria-label={t("openNavigation")} data-testid="more-menu-nav">
+          {MOBILE_NAV_ITEMS.map((item) => {
+            const on = mobileNavActive(pathname, item.match);
+            return (
+              <Link
+                key={item.test}
+                href={item.href}
+                data-testid={`more-nav-${item.test}`}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm",
+                  on ? "bg-pill font-medium text-ink" : "text-secondary hover:bg-pill hover:text-ink",
+                )}
+                onClick={onNavigate}
+              >
+                <item.icon />
+                {t(item.key)}
+              </Link>
+            );
+          })}
+        </nav>
       )}
       <div className="mt-2 border-t border-line pt-2">
         <ThemeSwitch accountTheme={user?.theme} signedIn={!!user} />
@@ -195,6 +241,7 @@ export function MoreMenu({
           ref={panelRef}
           user={user}
           menuId={menuId}
+          variant={variant}
           onNavigate={() => close(false)}
           onEscape={() => close(true)}
           onSignOut={() => {
@@ -211,5 +258,54 @@ export function MoreMenu({
         />
       )}
     </div>
+  );
+}
+
+function NavIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+      {children}
+    </svg>
+  );
+}
+
+function HomeNavIcon() {
+  return (
+    <NavIcon>
+      <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z" />
+    </NavIcon>
+  );
+}
+
+function TopicsNavIcon() {
+  return (
+    <NavIcon>
+      <path d="M5 6h14M5 12h14M5 18h9" strokeLinecap="round" />
+    </NavIcon>
+  );
+}
+
+function CreateNavIcon() {
+  return (
+    <NavIcon>
+      <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+    </NavIcon>
+  );
+}
+
+function BoardNavIcon() {
+  return (
+    <NavIcon>
+      <path d="M5 19V10M12 19V5M19 19v-7" strokeLinecap="round" />
+    </NavIcon>
+  );
+}
+
+function PortfolioNavIcon() {
+  return (
+    <NavIcon>
+      <rect x="4" y="6" width="16" height="13" rx="2" />
+      <path d="M8 6V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1" />
+    </NavIcon>
   );
 }

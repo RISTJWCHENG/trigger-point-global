@@ -1,12 +1,12 @@
-export const DOCK_EDGE_PX = 88;
+export const DOCK_EDGE_PX = 112;
 export const DOCK_OPEN_DX = 36;
 export const DOCK_CLOSE_DX = 30;
-export const DOCK_HORIZONTAL_RATIO = 1.4;
+export const DOCK_HORIZONTAL_RATIO = 1.15;
 export const DOCK_SCROLL_SLACK = 2;
 export const DOCK_EARLY_DX = 10;
-export const SWIPE_CLICK_DX = 14;
+export const SWIPE_CLICK_DX = 10;
 export const SWIPE_CLICK_RATIO = 1.2;
-export const SWIPE_CLICK_SUPPRESS_MS = 450;
+export const SWIPE_CLICK_SUPPRESS_MS = 650;
 export const TAP_SLOP_PX = 10;
 
 export type DockSide = "right" | "left";
@@ -42,13 +42,23 @@ export function isDockBlockedTag(tagName: string, role: string | null) {
   return role === "slider";
 }
 
+/** Peak displacement from the gesture origin, including recoil. */
+export function nextGestureMax(start: number, current: number, previousMax: number) {
+  return Math.max(previousMax, Math.abs(current - start));
+}
+
 /** Horizontal movement large enough that a trailing click should not follow a link. */
 export function isClearHorizontalSwipe(dx: number, dy: number, minDx = SWIPE_CLICK_DX, ratio = SWIPE_CLICK_RATIO) {
   return Math.abs(dx) >= minDx && Math.abs(dx) > Math.abs(dy) * ratio;
 }
 
-export function isTapGesture(dx: number, dy: number, slop = TAP_SLOP_PX) {
-  return Math.abs(dx) < slop && Math.abs(dy) < slop;
+/** Any phone drag whose peak horizontal travel reaches the tap slop. */
+export function isSwipeDrag(maxAbsDx: number, slop = TAP_SLOP_PX) {
+  return maxAbsDx >= slop;
+}
+
+export function isTapGesture(maxAbsDx: number, maxAbsDy: number, slop = TAP_SLOP_PX) {
+  return maxAbsDx < slop && maxAbsDy < slop;
 }
 
 function isDockSwipeDirection(dx: number, side: DockSide, closing: boolean) {
@@ -67,12 +77,15 @@ export function shouldSuppressClickAfterSwipe(input: {
   dockSwipe: boolean;
   phone: boolean;
   blockedControl: boolean;
-  dx: number;
-  dy: number;
+  maxAbsDx: number;
+  dx?: number;
+  dy?: number;
 }) {
   if (input.dockSwipe) return true;
   if (!input.phone || input.blockedControl) return false;
-  return isClearHorizontalSwipe(input.dx, input.dy);
+  if (isSwipeDrag(input.maxAbsDx)) return true;
+  if (input.dx != null && input.dy != null) return isClearHorizontalSwipe(input.dx, input.dy);
+  return false;
 }
 
 let swipeClickSuppressUntil = 0;
@@ -90,6 +103,10 @@ export function consumeSwipeClickSuppression(now = Date.now()) {
   }
   swipeClickSuppressUntil = 0;
   return true;
+}
+
+export function swipeClickSuppressionArmed(now = Date.now()) {
+  return swipeClickSuppressUntil !== 0 && now <= swipeClickSuppressUntil;
 }
 
 export function resetSwipeClickSuppression() {
