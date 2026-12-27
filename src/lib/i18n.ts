@@ -266,6 +266,7 @@ export const copy = {
     commentNewest: "Newest",
     oldest: "Oldest",
     mostLiked: "Most liked",
+    sortBy: "Sort by",
     addComment: "Add a comment",
     predictionPlaceholder: "What is your prediction?",
     signInComment: "Sign in to comment",

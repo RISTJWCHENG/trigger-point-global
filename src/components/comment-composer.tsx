@@ -152,11 +152,11 @@ export function CommentComposer({
   }
 
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative min-w-0 flex-1">
       <div
         className={cn(
-          "rounded-lg border border-line bg-card px-3 pb-2 pt-2 transition",
-          "focus-within:border-action focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--action)_18%,transparent)]",
+          "comment-composer-box min-h-[100px] rounded-lg border border-line bg-card px-3.5 pb-2.5 pt-3 transition-colors",
+          "focus-within:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]",
         )}
         data-testid="comment-composer"
       >
@@ -171,10 +171,10 @@ export function CommentComposer({
             }
           }}
           placeholder={placeholder}
-          rows={3}
+          rows={2}
           maxLength={COMMENT_MAX}
           disabled={disabled}
-          className="min-h-[72px] w-full resize-none bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+          className="comment-composer-input min-h-[48px] w-full resize-none border-0 bg-transparent text-sm leading-5 text-ink shadow-none outline-none ring-0 placeholder:text-muted focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
           data-testid="comment-body"
         />
         <div className="mt-1 flex items-center justify-between">
@@ -184,9 +184,9 @@ export function CommentComposer({
             aria-label="Insert"
             title="Insert"
             onClick={() => setPanel((current) => (current ? null : "menu"))}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line text-sm text-muted hover:bg-pill hover:text-ink"
+            className="inline-flex h-5 w-5 items-center justify-center text-muted hover:text-secondary"
           >
-            +
+            <PlusCircleIcon />
           </button>
           <button
             type="submit"
@@ -195,8 +195,8 @@ export function CommentComposer({
             aria-label="Post comment"
             title="Post comment"
             className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-[6px]",
-              empty || pending ? "text-muted" : "text-action hover:bg-pill",
+              "inline-flex h-5 w-5 items-center justify-center",
+              empty || pending ? "text-muted" : "text-action hover:opacity-80",
             )}
           >
             <SendIcon />
@@ -205,7 +205,7 @@ export function CommentComposer({
       </div>
       {note && <p className="mt-1 text-xs text-no">{note}</p>}
       {panel && (
-        <div className="absolute bottom-10 left-0 z-20 w-[min(100%,20rem)] rounded-xl border border-line bg-card p-2 shadow-sheet" data-testid="comment-insert-menu">
+        <div className="absolute bottom-9 left-0 z-20 w-[min(100%,20rem)] rounded-xl border border-line bg-card p-2 shadow-sheet" data-testid="comment-insert-menu">
           {panel === "menu" && (
             <div className="flex flex-col">
               {(
@@ -329,10 +329,22 @@ async function loadMarketHits(query: string): Promise<MarketHit[]> {
   return read("/api/search?q=a");
 }
 
+function PlusCircleIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path
+        fillRule="evenodd"
+        d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v2.5h-2.5a.75.75 0 0 0 0 1.5h2.5v2.5a.75.75 0 0 0 1.5 0v-2.5h2.5a.75.75 0 0 0 0-1.5h-2.5v-2.5Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
 function SendIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M4 12 20 4l-6 16-2.5-6.5L4 12Z" strokeLinejoin="round" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
     </svg>
   );
 }

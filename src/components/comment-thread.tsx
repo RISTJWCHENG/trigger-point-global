@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { Avatar } from "./avatar";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar, BlankAvatar } from "./avatar";
 import { CommentComposer } from "./comment-composer";
 import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
@@ -16,14 +16,47 @@ function BotBadge() {
   return <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-secondary">BOT</span>;
 }
 
-export function CommentThread({ market, signedIn }: { market: MarketDetail; signedIn: boolean }) {
+export function CommentThread({
+  market,
+  signedIn,
+  user,
+}: {
+  market: MarketDetail;
+  signedIn: boolean;
+  user: { name: string; avatarColor: string } | null;
+}) {
   const router = useRouter();
   const { t } = useI18n();
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<{ id: string; username: string } | null>(null);
   const [sort, setSort] = useState<"newest" | "oldest" | "liked">("newest");
+  const [sortOpen, setSortOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const sortBox = useRef<HTMLDivElement>(null);
+
+  const sortOptions = [
+    ["newest", t("commentNewest")],
+    ["oldest", t("oldest")],
+    ["liked", t("mostLiked")],
+  ] as const;
+  const sortLabel = sortOptions.find(([id]) => id === sort)?.[1] ?? t("commentNewest");
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    function onPointer(event: MouseEvent) {
+      if (sortBox.current && !sortBox.current.contains(event.target as Node)) setSortOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setSortOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [sortOpen]);
 
   const roots = useMemo(() => {
     const copy = [...market.comments];
@@ -58,24 +91,6 @@ export function CommentThread({ market, signedIn }: { market: MarketDetail; sign
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-1 text-xs" data-testid="comment-sort">
-        {(
-          [
-            ["newest", t("commentNewest")],
-            ["oldest", t("oldest")],
-            ["liked", t("mostLiked")],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSort(id)}
-            className={cn("rounded-full px-2.5 py-1", sort === id ? "bg-pill text-ink" : "text-secondary")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -90,16 +105,61 @@ export function CommentThread({ market, signedIn }: { market: MarketDetail; sign
             </button>
           </div>
         )}
-        <CommentComposer
-          value={body}
-          onChange={setBody}
-          onSubmit={() => void submit()}
-          placeholder={signedIn ? t("predictionPlaceholder") : t("signInComment")}
-          pending={pending}
-          signedIn={signedIn}
-        />
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 shrink-0" data-testid="comment-avatar">
+            {user ? <Avatar name={user.name} color={user.avatarColor} size={32} /> : <BlankAvatar size={32} />}
+          </span>
+          <CommentComposer
+            value={body}
+            onChange={setBody}
+            onSubmit={() => void submit()}
+            placeholder={signedIn ? t("predictionPlaceholder") : t("signInComment")}
+            pending={pending}
+            signedIn={signedIn}
+          />
+        </div>
         {error ? <p className="mt-2 text-sm text-no">{error}</p> : null}
       </form>
+      <div className="relative mt-2 flex justify-end" data-testid="comment-sort" ref={sortBox}>
+        <div className="flex items-center gap-1 text-sm">
+          <span className="text-muted">{t("sortBy")}:</span>
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={sortOpen}
+            data-testid="comment-sort-button"
+            onClick={() => setSortOpen((open) => !open)}
+            className="inline-flex items-center gap-0.5 text-secondary hover:text-ink"
+          >
+            <span>{sortLabel}</span>
+            <ChevronDownIcon />
+          </button>
+        </div>
+        {sortOpen && (
+          <div
+            role="listbox"
+            aria-label={t("sortBy")}
+            data-testid="comment-sort-menu"
+            className="absolute right-0 top-full z-20 mt-1 min-w-[8.5rem] rounded-lg border border-line bg-card py-1 shadow-sheet"
+          >
+            {sortOptions.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="option"
+                aria-selected={sort === id}
+                onClick={() => {
+                  setSort(id);
+                  setSortOpen(false);
+                }}
+                className={cn("block w-full px-3 py-1.5 text-left text-sm hover:bg-pill", sort === id ? "text-ink" : "text-secondary")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="mt-5 space-y-5">
         {roots.length === 0 && <p className="text-sm text-secondary">{t("noComments")}</p>}
         {roots.map((comment) => (
@@ -220,5 +280,17 @@ function CommentItem({
         </div>
       )}
     </article>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path
+        fillRule="evenodd"
+        d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
+        clipRule="evenodd"
+      />
+    </svg>
   );
 }
