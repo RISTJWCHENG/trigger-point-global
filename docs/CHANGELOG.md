@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 48
+
+Reply connectors on the market comment list are a 1.75px SVG elbow that ends in a small open chevron, with a 3px gap before the 16px reply avatar. The trunk still runs from the parent avatar through every reply. Hovering or focusing a reply draws the theme accent from the parent down the trunk, around the curve, and into the chevron, then retracts on leave. Reduced motion keeps the colour change and drops the travel. Atelier, Stone, and Charcoal each set `--accent` for that stroke.
+
 ## Round 47
 
 Phones and tablets below `lg` default to a right-edge vertical capsule for Home, Topics, Create, Board, and Portfolio. A 4×44 frosted pill sits on the right edge; tapping it or swiping left from the right thumb zone opens the dock. The dock closes on an outside tap, a right swipe, Escape, or navigation. Horizontal topic chips, fields, charts, and open sheets do not trigger the gesture. The market Trade bar sits on the bottom edge with the home-indicator inset, and page padding no longer reserves space for the old tab bar.

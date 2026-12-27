@@ -2,11 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Avatar, BlankAvatar } from "./avatar";
 import { CommentComposer } from "./comment-composer";
 import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
+import {
+  CONNECTOR_ELBOW_Y,
+  CONNECTOR_GAP,
+  CONNECTOR_SVG_HEIGHT,
+  CONNECTOR_SVG_WIDTH,
+  LOCAL_CONNECTOR_PATH,
+  replyConnectorPath,
+  type ConnectorPath,
+} from "@/lib/comment-connector";
 import { holdingNote, splitTradeNote } from "@/lib/comment-note";
 import { parseMarkdown } from "@/lib/markdown";
 import { useI18n } from "./lang";
@@ -207,6 +216,8 @@ function CommentThreadBlock({
   const [replyError, setReplyError] = useState<string | null>(null);
   const replies = comment.replies;
   const showReplies = expanded && (replies.length > 0 || Boolean(replyTo));
+  const articleRef = useRef<HTMLElement>(null);
+  const [hotKey, setHotKey] = useState<string | null>(null);
 
   function startReply(username: string) {
     if (!signedIn) {
@@ -238,7 +249,7 @@ function CommentThreadBlock({
   }
 
   return (
-    <article className="relative">
+    <article ref={articleRef} className={cn("comment-thread relative", hotKey && "is-flowing")}>
       <CommentRow
         comment={comment}
         signedIn={signedIn}
@@ -253,7 +264,19 @@ function CommentThreadBlock({
       {showReplies && (
         <div className="flex flex-col">
           {replies.map((reply, index) => (
-            <div key={reply.id} className="relative mt-3">
+            <div
+              key={reply.id}
+              data-reply-row={reply.id}
+              className={cn("group/reply relative mt-3", hotKey === reply.id && "comment-reply-hot")}
+              onMouseEnter={() => setHotKey(reply.id)}
+              onMouseLeave={() => setHotKey((current) => (current === reply.id ? null : current))}
+              onFocusCapture={() => setHotKey(reply.id)}
+              onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setHotKey((current) => (current === reply.id ? null : current));
+                }
+              }}
+            >
               <CommentRow
                 comment={reply}
                 signedIn={signedIn}
@@ -265,13 +288,23 @@ function CommentThreadBlock({
             </div>
           ))}
           {replyTo && (
-            <div className="relative mt-3 flex items-start gap-1">
+            <div
+              data-reply-row="composer"
+              className={cn("group/reply relative mt-3 flex items-start gap-1", hotKey === "composer" && "comment-reply-hot")}
+              onMouseEnter={() => setHotKey("composer")}
+              onMouseLeave={() => setHotKey((current) => (current === "composer" ? null : current))}
+              onFocusCapture={() => setHotKey("composer")}
+              onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setHotKey((current) => (current === "composer" ? null : current));
+                }
+              }}
+            >
               <div className="flex shrink-0 items-start">
-                <div
-                  className="comment-thread-elbow -mt-3 ml-[15px] h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent"
-                  aria-hidden
-                />
-                {user ? <Avatar name={user.name} color={user.avatarColor} size={16} /> : <BlankAvatar size={16} />}
+                <ReplyConnector />
+                <span data-reply-avatar className="inline-flex">
+                  {user ? <Avatar name={user.name} color={user.avatarColor} size={16} /> : <BlankAvatar size={16} />}
+                </span>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex items-center justify-between text-xs text-secondary">
@@ -303,6 +336,7 @@ function CommentThreadBlock({
           )}
         </div>
       )}
+      <ThreadFlowOverlay articleRef={articleRef} hotKey={hotKey} />
     </article>
   );
 }
@@ -409,16 +443,20 @@ function CommentRow({
       data-testid={`comment-${comment.id}`}
       className={cn("relative flex items-stretch", parent ? "gap-2" : "gap-1")}
     >
-      {!parent && !last && <div className="comment-thread-trunk absolute bottom-[-12px] left-[15px] top-0 w-0.5" aria-hidden />}
+      {!parent && !last && <div className="comment-thread-trunk absolute bottom-[-12px] left-4 top-0 w-[1.75px] -translate-x-1/2" aria-hidden />}
       {parent ? (
         <div className="relative w-8 shrink-0">
-          <Avatar name={comment.user.name} color={comment.user.avatarColor} size={32} />
-          {showTrunk && <div className="comment-thread-trunk absolute bottom-[-12px] left-[15px] top-8 w-0.5" aria-hidden />}
+          <span data-parent-avatar className="inline-flex">
+            <Avatar name={comment.user.name} color={comment.user.avatarColor} size={32} />
+          </span>
+          {showTrunk && <div className="comment-thread-trunk absolute bottom-[-12px] left-4 top-8 w-[1.75px] -translate-x-1/2" aria-hidden />}
         </div>
       ) : (
         <div className="flex shrink-0 items-start self-start">
-          <div className="comment-thread-elbow -mt-3 ml-[15px] h-6 w-4 rounded-bl-[12px] border-b-2 border-l-2 bg-transparent" aria-hidden />
-          <Avatar name={comment.user.name} color={comment.user.avatarColor} size={16} />
+          <ReplyConnector />
+          <span data-reply-avatar className="inline-flex">
+            <Avatar name={comment.user.name} color={comment.user.avatarColor} size={16} />
+          </span>
         </div>
       )}
       <div className="comment-bubble min-w-0 flex-1 rounded-r-lg rounded-bl-lg px-3 pb-1 pt-1.5">
@@ -551,6 +589,112 @@ function CommentRow({
         )}
       </div>
     </div>
+  );
+}
+
+function ReplyConnector() {
+  return (
+    <svg
+      className="comment-thread-connector -mt-3 ml-[15px]"
+      width={CONNECTOR_SVG_WIDTH}
+      height={CONNECTOR_SVG_HEIGHT}
+      viewBox={`0 0 ${CONNECTOR_SVG_WIDTH} ${CONNECTOR_SVG_HEIGHT}`}
+      overflow="visible"
+      fill="none"
+      aria-hidden
+    >
+      <path className="comment-thread-connector-rest" d={LOCAL_CONNECTOR_PATH.elbow} />
+      <path className="comment-thread-chevron-rest" d={LOCAL_CONNECTOR_PATH.chevron} />
+    </svg>
+  );
+}
+
+function ThreadFlowOverlay({
+  articleRef,
+  hotKey,
+}: {
+  articleRef: RefObject<HTMLElement | null>;
+  hotKey: string | null;
+}) {
+  const [path, setPath] = useState<ConnectorPath | null>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [drawn, setDrawn] = useState(false);
+  const holdRef = useRef<ConnectorPath | null>(null);
+  const animatedKey = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const article = articleRef.current;
+    if (!article || !hotKey) {
+      setDrawn(false);
+      const timer = window.setTimeout(() => {
+        holdRef.current = null;
+        setPath(null);
+      }, 320);
+      return () => window.clearTimeout(timer);
+    }
+
+    function measure() {
+      const root = articleRef.current;
+      if (!root || !hotKey) return;
+      const parent = root.querySelector("[data-parent-avatar]");
+      const row = root.querySelector(`[data-reply-row="${hotKey}"]`);
+      const avatar = row?.querySelector("[data-reply-avatar]");
+      if (!parent || !row || !avatar) return;
+      const rootBox = root.getBoundingClientRect();
+      const parentBox = parent.getBoundingClientRect();
+      const rowBox = row.getBoundingClientRect();
+      const avatarBox = avatar.getBoundingClientRect();
+      const next = replyConnectorPath({
+        trunkX: parentBox.left - rootBox.left + parentBox.width / 2,
+        startY: parentBox.bottom - rootBox.top,
+        elbowY: rowBox.top - rootBox.top + CONNECTOR_ELBOW_Y,
+        tipX: avatarBox.left - rootBox.left - CONNECTOR_GAP,
+      });
+      holdRef.current = next;
+      setPath(next);
+      setBox({ width: rootBox.width, height: rootBox.height });
+    }
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(article);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [articleRef, hotKey]);
+
+  useLayoutEffect(() => {
+    if (!hotKey) {
+      animatedKey.current = null;
+      setDrawn(false);
+      return;
+    }
+    if (!path || animatedKey.current === hotKey) return;
+    animatedKey.current = hotKey;
+    setDrawn(false);
+    const frame = window.requestAnimationFrame(() => setDrawn(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [path, hotKey]);
+
+  const drawnPath = path ?? holdRef.current;
+  if (!drawnPath || box.width === 0 || box.height === 0) return null;
+
+  return (
+    <svg
+      className="comment-thread-flow"
+      viewBox={`0 0 ${box.width} ${box.height}`}
+      overflow="visible"
+      aria-hidden
+    >
+      <path
+        className={cn("comment-thread-flow-path", drawn && "is-drawn")}
+        d={drawnPath.elbow}
+        pathLength={100}
+      />
+      <path className={cn("comment-thread-flow-chevron", drawn && "is-drawn")} d={drawnPath.chevron} />
+    </svg>
   );
 }
 
