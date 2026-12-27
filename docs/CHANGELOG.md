@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 52
+
+The signed-in comment composer on a market page shows that account’s colored initial. The replica market page takes `user` from `App`, including the display name, handle, and `avatarColorForKey(principal)`, so the composer avatar matches that account’s own comments. A live balance refresh keeps those identity fields. The composer box uses the same 8px gap after the 32px avatar as a parent comment, so its left edge lines up with the gray bubbles below. The reply connector chevron sits on the vertical center of the 16px reply avatar, at rest and on hover.
+
 ## Round 51
 
 A second left swipe while the phone dock or Minimal drawer is already open stays on the feed. The open-menu backdrop uses `touch-action: none`, inward swipes on the backdrop or the menu cancel the gesture and keep the menu open, and an outward swipe still closes it. Click suppression lasts the full 650ms window for taps outside the menu, including a delayed ghost click after the backdrop unmounts. A genuine tap on Topics, Create, Sign in, or the Classic / Minimal controls inside the open menu still works immediately.

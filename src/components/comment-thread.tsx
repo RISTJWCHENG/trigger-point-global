@@ -8,7 +8,6 @@ import { CommentComposer } from "./comment-composer";
 import { RichText } from "./rich-text";
 import { postJson } from "@/lib/client";
 import {
-  CONNECTOR_ELBOW_Y,
   CONNECTOR_GAP,
   CONNECTOR_SVG_HEIGHT,
   CONNECTOR_SVG_WIDTH,
@@ -126,9 +125,9 @@ export function CommentThread({
             </button>
           </div>
         )}
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2">
           <span className="mt-0.5 shrink-0" data-testid="comment-avatar">
-            {user ? <Avatar name={user.name} color={user.avatarColor} size={32} /> : <BlankAvatar size={32} />}
+            {signedIn && user ? <Avatar name={user.name} color={user.avatarColor} size={32} /> : <BlankAvatar size={32} />}
           </span>
           <CommentComposer
             value={body}
@@ -303,7 +302,7 @@ function CommentThreadBlock({
               <div className="flex shrink-0 items-start">
                 <ReplyConnector />
                 <span data-reply-avatar className="inline-flex">
-                  {user ? <Avatar name={user.name} color={user.avatarColor} size={16} /> : <BlankAvatar size={16} />}
+                  {signedIn && user ? <Avatar name={user.name} color={user.avatarColor} size={16} /> : <BlankAvatar size={16} />}
                 </span>
               </div>
               <div className="min-w-0 flex-1">
@@ -642,12 +641,11 @@ function ThreadFlowOverlay({
       if (!parent || !row || !avatar) return;
       const rootBox = root.getBoundingClientRect();
       const parentBox = parent.getBoundingClientRect();
-      const rowBox = row.getBoundingClientRect();
       const avatarBox = avatar.getBoundingClientRect();
       const next = replyConnectorPath({
         trunkX: parentBox.left - rootBox.left + parentBox.width / 2,
         startY: parentBox.bottom - rootBox.top,
-        elbowY: rowBox.top - rootBox.top + CONNECTOR_ELBOW_Y,
+        elbowY: avatarBox.top - rootBox.top + avatarBox.height / 2,
         tipX: avatarBox.left - rootBox.left - CONNECTOR_GAP,
       });
       holdRef.current = next;

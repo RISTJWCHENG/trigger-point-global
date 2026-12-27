@@ -42,6 +42,8 @@ Round 50 hardens phone swipe click suppression for diagonal and recoil drags, re
 
 Round 51 keeps a second inward phone swipe from opening a market card while the dock or Minimal drawer is already open, and swallows the ghost click after a backdrop dismiss.
 
+Round 52 shows the signed-in account’s avatar in the market comment composer, lines that composer box up with the comment bubbles, and centers the reply-connector chevron on the 16px reply avatar.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.
