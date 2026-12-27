@@ -99,6 +99,12 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 40
+
+The card header’s `(Closes …)` / `(Closed …)` label is regular weight, matching the category and the days-left label.
+
+Independent and scalar markets can be created and traded. Each independent answer is its own YES/NO pool: buying one answer moves only that price, and both YES and NO shares are stored on the existing tail books as `answer:YES` / `answer:NO`. A scalar market keeps its bounds in the tail (`bound-low` / `bound-high`) and trades Higher / Lower on a binary pool. The expected value is `low + long × (high − low)`. Older independent rows with a zero pool open that submarket on the first trade. Older scalar rows that still store the bounds on `yes`/`no` migrate those bounds into the tail on the first trade. Market, tail, and trading-book memory ids 0–6 are unchanged. The replica trade panel loads holdings from the tail books, so Sell works after a buy. Categorical optimistic preview updates every sibling price. Independent preview updates only the traded answer.
+
 ## Round 39
 
 The market card title is Readex Pro at regular weight, with a line height of 1.4 and a fixed 4.2em slot. A one-line or two-line question leaves the empty lines in place, so the probability panel, the outcome bars, and the scalar range start at the same height on every card in a row. A longer question still clamps at three lines. Hover on Atelier is `#2E8B3C` / `#59B843`, and on Stone `#2A8249` / `#52B36A`. Charcoal stays `#B5D17A` / `#7C9A47`.

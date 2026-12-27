@@ -29,9 +29,13 @@ async function main() {
     check("balance", user.balance >= -1e-6, `${user.username} balance ${user.balance}`);
   }
   for (const market of markets) {
-    check("probability", market.probability >= 0 && market.probability <= 1, market.slug);
+    if (market.type === "SCALAR") {
+      check("scalar estimate", Number.isFinite(market.probability), market.slug);
+    } else {
+      check("probability", market.probability >= 0 && market.probability <= 1, market.slug);
+    }
     check("pot", market.pot >= -1e-6, market.slug);
-    if (!market.resolution && market.type === "BINARY") {
+    if (!market.resolution && (market.type === "BINARY" || market.type === "SCALAR")) {
       check("binary pool", market.poolYes > 0 && market.poolNo > 0, market.slug);
     }
     if (market.type === "MULTIPLE" || market.type === "NUMERIC") {
@@ -39,6 +43,17 @@ async function main() {
       check("answer sum", market.answers.length >= 2 && Math.abs(sum - 1) < 0.05, `${market.slug} ${sum}`);
       if (!market.resolution) {
         check("answer pools", market.answers.every((answer) => answer.pool > 0), market.slug);
+      }
+    }
+    if (market.type === "INDEPENDENT") {
+      check("independent answers", market.answers.length >= 2, market.slug);
+      check(
+        "independent prices",
+        market.answers.every((answer) => answer.probability >= 0 && answer.probability <= 1),
+        market.slug,
+      );
+      if (!market.resolution) {
+        check("independent pools", market.answers.every((answer) => answer.pool > 0), market.slug);
       }
     }
   }

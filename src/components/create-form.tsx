@@ -17,7 +17,12 @@ function localInput(date: Date) {
 export function CreateForm({ balance }: { balance: number }) {
   const router = useRouter();
   const { t } = useI18n();
-  const [type, setType] = useState<"BINARY" | "MULTIPLE" | "POLL" | "NUMERIC">("BINARY");
+  const [type, setType] = useState<"BINARY" | "MULTIPLE" | "POLL" | "NUMERIC" | "INDEPENDENT" | "SCALAR">("BINARY");
+  const [scalarLow, setScalarLow] = useState("0");
+  const [scalarHigh, setScalarHigh] = useState("100");
+  const [scalarEstimate, setScalarEstimate] = useState("50");
+  const [scalarUnit, setScalarUnit] = useState("%");
+  const [scalarLabel, setScalarLabel] = useState("Value");
   const [edges, setEdges] = useState("2, 2.5, 3");
   const [dates, setDates] = useState(false);
   const [question, setQuestion] = useState("");
@@ -57,7 +62,7 @@ export function CreateForm({ balance }: { balance: number }) {
     return () => window.clearTimeout(handle);
   }, [question]);
 
-  function applyTemplate(id: "binary" | "choice" | "numeric") {
+  function applyTemplate(id: "binary" | "choice" | "numeric" | "independent" | "scalar") {
     setPreview(false);
     if (id === "binary") {
       setType("BINARY");
@@ -70,6 +75,22 @@ export function CreateForm({ balance }: { balance: number }) {
       setDescription("Resolves to the answer that matches the named source. The weights are a starting price, not a promise.");
       setAnswers(["First outcome", "Second outcome", "Neither"]);
       setOdds(["34", "33", "33"]);
+    } else if (id === "independent") {
+      setType("INDEPENDENT");
+      setQuestion("Which of these can happen independently?");
+      setDescription("Each answer resolves YES or NO on its own. More than one answer can be YES. The source is the named report.");
+      setAnswers(["First outcome", "Second outcome"]);
+      setOdds(["50", "50"]);
+      setCustomOdds(true);
+    } else if (id === "scalar") {
+      setType("SCALAR");
+      setQuestion("Where will this value land inside the range?");
+      setDescription("Resolves to the official print. Higher pays the clamped share of the range, and Lower pays the rest.");
+      setScalarLow("0");
+      setScalarHigh("100");
+      setScalarEstimate("50");
+      setScalarUnit("%");
+      setScalarLabel("Value");
     } else {
       setType("NUMERIC");
       setQuestion("Where will this number land?");
@@ -100,10 +121,18 @@ export function CreateForm({ balance }: { balance: number }) {
       else if (type === "NUMERIC") {
         const labels = dates ? dateBuckets(edges.split(",")) : valueBuckets(edges.split(",").map((edge) => Number(edge.trim())));
         payload.answers = labels.map((text) => ({ text }));
+      } else if (type === "SCALAR") {
+        payload.scalar = {
+          low: Number(scalarLow),
+          high: Number(scalarHigh),
+          estimate: Number(scalarEstimate),
+          unit: scalarUnit,
+          label: scalarLabel,
+        };
       } else {
         payload.answers = answers.map((text, index) => ({
           text,
-          probability: customOdds ? Number(odds[index] || 0) : undefined,
+          probability: type === "INDEPENDENT" || customOdds ? Number(odds[index] || 0) / (type === "INDEPENDENT" ? 100 : 1) : undefined,
         }));
       }
       const result = await postJson<{ slug: string }>("/api/markets", payload);
@@ -125,6 +154,8 @@ export function CreateForm({ balance }: { balance: number }) {
             ["binary", t("binaryTemplate")],
             ["choice", t("choiceTemplate")],
             ["numeric", t("numericTemplate")],
+            ["independent", "Independent"],
+            ["scalar", "Scalar"],
           ] as const
         ).map(([id, label]) => (
           <button key={id} type="button" onClick={() => applyTemplate(id)} className="rounded-full bg-pill px-3 py-1 text-secondary hover:text-ink" data-testid={`template-${id}`}>
@@ -132,12 +163,14 @@ export function CreateForm({ balance }: { balance: number }) {
           </button>
         ))}
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-pill p-1 text-sm sm:grid-cols-3">
         {(
           [
             ["BINARY", t("binary")],
             ["MULTIPLE", t("multiple")],
             ["NUMERIC", t("numeric")],
+            ["INDEPENDENT", "Independent"],
+            ["SCALAR", "Scalar"],
             ["POLL", t("poll")],
           ] as const
         ).map(([id, label]) => (
@@ -234,6 +267,30 @@ export function CreateForm({ balance }: { balance: number }) {
             data-testid="create-probability"
           />
         </label>
+      ) : type === "SCALAR" ? (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm text-secondary">
+            Low bound
+            <input data-testid="create-scalar-low" value={scalarLow} onChange={(event) => setScalarLow(event.target.value)} inputMode="decimal" className="field num mt-1" />
+          </label>
+          <label className="block text-sm text-secondary">
+            High bound
+            <input data-testid="create-scalar-high" value={scalarHigh} onChange={(event) => setScalarHigh(event.target.value)} inputMode="decimal" className="field num mt-1" />
+          </label>
+          <label className="block text-sm text-secondary">
+            Opening estimate
+            <input data-testid="create-scalar-estimate" value={scalarEstimate} onChange={(event) => setScalarEstimate(event.target.value)} inputMode="decimal" className="field num mt-1" />
+          </label>
+          <label className="block text-sm text-secondary">
+            Unit
+            <input data-testid="create-scalar-unit" value={scalarUnit} onChange={(event) => setScalarUnit(event.target.value)} className="field mt-1" />
+          </label>
+          <label className="block text-sm text-secondary sm:col-span-2">
+            Label
+            <input data-testid="create-scalar-label" value={scalarLabel} onChange={(event) => setScalarLabel(event.target.value)} className="field mt-1" />
+          </label>
+          <p className="text-xs text-muted sm:col-span-2">Higher pays (final − low) / (high − low) TP per share. Lower pays the rest.</p>
+        </div>
       ) : (
         <div className="mt-4">
           <div className="flex items-center justify-between text-sm text-secondary">
@@ -259,7 +316,7 @@ export function CreateForm({ balance }: { balance: number }) {
                   className="field"
                   data-testid={`create-answer-${index}`}
                 />
-                {customOdds && (
+                {(customOdds || type === "INDEPENDENT") && (
                   <input
                     value={odds[index] ?? ""}
                     onChange={(event) => setOdds((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
@@ -289,7 +346,10 @@ export function CreateForm({ balance }: { balance: number }) {
             Set starting odds
           </label>
           )}
-          {customOdds && <p className="mt-1 text-xs text-muted">Weights currently sum to {oddsSum || 0}. They are normalized to 100%.</p>}
+          {type === "INDEPENDENT" && (
+            <p className="mt-1 text-xs text-muted">Each starting percent is that answer’s own YES price. They do not have to sum to 100.</p>
+          )}
+          {customOdds && type === "MULTIPLE" && <p className="mt-1 text-xs text-muted">Weights currently sum to {oddsSum || 0}. They are normalized to 100%.</p>}
         </div>
       )}
 

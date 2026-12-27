@@ -30,6 +30,14 @@ A buy of size `b` mints a complete set (adds `b` to both reserves) and then remo
 
 Numeric markets are multiple-choice markets. `valueBuckets` and `dateBuckets` in `src/lib/desk.ts` build the answer labels. The pool is the same fixed-product maker.
 
+## Independent outcomes
+
+Each answer is its own binary submarket (`src/lib/independent.ts`). The weight stays 0.5. The stored answer `pool` is the YES reserve, and the NO reserve is `yes × p / (1 − p)`. Buying YES on one answer does not change the other answers. Prices do not sum to 1. A position stores YES and NO shares on that answer.
+
+## Scalar
+
+A scalar market is a binary pool whose YES side is Higher and whose NO side is Lower (`src/lib/scalar.ts`). The displayed estimate is `low + long × (high − low)`. Bounds live in `resolutionNote` as `label|unit|low|high` on the Next desk, and as `bound-low` / `bound-high` answers on the replica.
+
 Price of outcome `i` (`multiProbabilities`):
 
 ```text
@@ -76,7 +84,8 @@ prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
 | Concern | File | Functions |
 | --- | --- | --- |
 | Binary and multi math | `src/lib/cpmm.ts` | `binaryProbability`, `buyBinary`, `sellBinary`, `multiProbabilities`, `buyMulti`, `sellMulti`, `binaryPayouts` |
-| Wallets and resolution | `src/lib/ledger.ts` | `createBinaryMarket`, `createMultiMarket`, `buy`, `sell`, `resolveMarket` |
+| Independent and scalar | `src/lib/independent.ts`, `src/lib/scalar.ts` | `initialIndependentPool`, `buyIndependent`, `scalarEstimate` |
+| Wallets and resolution | `src/lib/ledger.ts` | `createBinaryMarket`, `createMultiMarket`, `createIndependentMarket`, `createScalarMarket`, `buy`, `sell`, `resolveMarket` |
 | Database trades | `src/lib/market-service.ts` | `placeBet`, `sellShares`, `settleMarket`, `addLiquidity`, `placeLimitOrder` |
 | Limits | `src/lib/limits.ts` | `fillLimitOrders`, `stakeWithinLimit` |
 | Subsidies | `src/lib/liquidity.ts` | `subsidizeBinary`, `subsidizeMulti` |

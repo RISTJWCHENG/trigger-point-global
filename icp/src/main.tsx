@@ -15,6 +15,8 @@ import { binarySpark } from "@/lib/sparkline";
 import { TOPICS } from "@/lib/constants";
 import { parseBuyReceipt } from "@/lib/trade-receipt";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
+import { encodeIndependentSide } from "@/lib/independent";
+import { SCALAR_HIGH_ID, SCALAR_LOW_ID, scalarBoundsFromAnswers, scalarLongProb } from "@/lib/scalar";
 import { useI18n } from "@/components/lang";
 import { TopicBlurb, TopicName } from "@/components/topic-name";
 import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
@@ -39,6 +41,17 @@ function ok(value: { Ok?: unknown; Err?: string }) {
   return value.Ok;
 }
 
+function visibleAnswers(answers: { id: string; text: string; probability: number; pool: number; votes: number }[]) {
+  return answers.filter((answer) => answer.id !== SCALAR_LOW_ID && answer.id !== SCALAR_HIGH_ID);
+}
+
+function scalarFrom(row: Record<string, unknown>, answers: { id: string; text: string; probability: number; pool: number }[] = []) {
+  if (text(row.kind).toUpperCase() !== "SCALAR") return null;
+  const stored = scalarBoundsFromAnswers(answers);
+  if (stored) return { ...stored, estimate: Number(row.probability ?? 0) };
+  return { low: Number(row.yes ?? 0), high: Number(row.no ?? 1), estimate: Number(row.probability ?? 0), unit: "%", label: "Value" };
+}
+
 function toCard(row: Record<string, unknown>, shard = ids.market): Card {
   const resolution = opt(row.resolution);
   return {
@@ -57,9 +70,7 @@ function toCard(row: Record<string, unknown>, shard = ids.market): Card {
     answers: [],
     change24h: null,
     spark: [],
-    scalar: text(row.kind).toUpperCase() === "SCALAR"
-      ? { low: Number(row.yes ?? 0), high: Number(row.no ?? 1), estimate: Number(row.probability ?? 0), unit: "%", label: "Value" }
-      : null,
+    scalar: scalarFrom(row),
     ...(shard ? {} : {}),
   };
 }
@@ -170,6 +181,7 @@ async function handleApi(url: string, init?: RequestInit) {
     const topic = TOPICS.find((item) => item.id === topicId)?.label || topicId;
     const ante = Number(body.ante) || 100;
     const kind = text(body.type) || "BINARY";
+    const scalar = body.scalar as { low?: number; high?: number; estimate?: number; unit?: string; label?: string } | undefined;
     const created = kind === "BINARY"
       ? await market.create_binary(slug, text(body.question), text(body.description), topic, ante, Number(body.probability) || 0.5, closeAt)
       : await market.create_choice(
@@ -178,8 +190,12 @@ async function handleApi(url: string, init?: RequestInit) {
           text(body.description),
           topic,
           kind,
-          ((body.answers as { text?: string }[]) || []).map((answer) => text(answer.text) || "Answer"),
-          ((body.answers as { probability?: number }[]) || []).map((answer) => Number(answer.probability) || 0),
+          kind === "SCALAR"
+            ? [text(scalar?.label) || "Value", text(scalar?.unit)]
+            : ((body.answers as { text?: string }[]) || []).map((answer) => text(answer.text) || "Answer"),
+          kind === "SCALAR"
+            ? [Number(scalar?.low), Number(scalar?.high), Number(scalar?.estimate)]
+            : ((body.answers as { probability?: number }[]) || []).map((answer) => Number(answer.probability) || (kind === "INDEPENDENT" ? 0.5 : 0)),
           ante,
           closeAt,
         );
@@ -190,6 +206,11 @@ async function handleApi(url: string, init?: RequestInit) {
     let flag = text(body.resolution);
     if (flag === "MKT") flag = `MKT:${Number(body.probability)}`;
     if (flag === "ANSWER") flag = `ANSWER:${text(body.answerId)}`;
+    if (flag === "SCALAR") flag = `SCALAR:${Number(body.value ?? body.probability)}`;
+    if (flag === "INDEPENDENT") {
+      const outcomes = (body.outcomes ?? {}) as Record<string, string>;
+      flag = `INDEP:${Object.entries(outcomes).map(([id, side]) => `${id}=${side === "YES" ? "YES" : "NO"}`).join(",")}`;
+    }
     if (flag === "MKT_MULTI") return Response.json({ error: "Split resolutions are not on the replica yet" }, { status: 400 });
     ok((await market.resolve_market(resolve[1], flag)) as { Ok?: string; Err?: string });
     return Response.json({ ok: true });
@@ -243,7 +264,9 @@ async function handleApi(url: string, init?: RequestInit) {
     const [, slug, kind] = bet;
     const idem = `${Date.now()}`;
     if (kind === "bet") {
-      const side = text(body.outcome) || text(body.answerId) || "YES";
+      const side = text(body.answerId) && (text(body.outcome) === "YES" || text(body.outcome) === "NO")
+        ? encodeIndependentSide(text(body.answerId), text(body.outcome) as "YES" | "NO")
+        : text(body.outcome) || text(body.answerId) || "YES";
       const raw = ok((await market.buy(slug, side, Number(body.amount), idem)) as { Ok?: string; Err?: string }) as string;
       const parsed = parseBuyReceipt(raw);
       const balance = parsed.balance === null && parsed.trading === null ? Number(await ledger.my_balance()) : parsed.balance;
@@ -254,7 +277,9 @@ async function handleApi(url: string, init?: RequestInit) {
       return Response.json({ shares: parsed.shares, probAfter: parsed.probAfter, outcome: side, balance, tradingBalance: parsed.trading });
     }
     if (kind === "sell") {
-      const side = text(body.outcome) || text(body.answerId) || "YES";
+      const side = text(body.answerId) && (text(body.outcome) === "YES" || text(body.outcome) === "NO")
+        ? encodeIndependentSide(text(body.answerId), text(body.outcome) as "YES" | "NO")
+        : text(body.outcome) || text(body.answerId) || "YES";
       const raw = ok((await market.sell(slug, side, Number(body.shares), idem)) as { Ok?: string; Err?: string }) as string;
       const parsed = parseBuyReceipt(raw);
       return Response.json({ amount: parsed.shares, probAfter: parsed.probAfter, realizedPnl: 0, tradingBalance: parsed.trading });
@@ -450,15 +475,25 @@ function Home({ user }: { user: ShellUser | null }) {
           const act = (await market.activity(card.slug)) as { answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[] };
           const points = (act.points || []).map((point) => ({ t: num(point.t), p: Number(point.p) }));
           const spark = card.type === "BINARY" ? binarySpark(points, card.probability) : card.spark;
-          const answers = (act.answers || []).map((answer) => ({
+          const answers = visibleAnswers((act.answers || []).map((answer) => ({
             id: text(answer.id),
             text: text(answer.text),
             probability: Number(answer.probability),
             pool: Number(answer.pool),
             votes: 0,
-          }));
+          })));
           if (card.type === "BINARY") {
             if (!stop) setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, spark } : item));
+            continue;
+          }
+          if (card.type === "SCALAR") {
+            const scalar = scalarFrom({ ...row, ...(extra || {}), kind: "SCALAR" }, (act.answers || []).map((answer) => ({
+              id: text(answer.id),
+              text: text(answer.text),
+              probability: Number(answer.probability),
+              pool: Number(answer.pool),
+            })));
+            if (!stop) setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, scalar } : item));
             continue;
           }
           if (!answers.length || stop) continue;
@@ -545,7 +580,55 @@ function MarketPage({ slug }: { slug: string }) {
       if (row[0]) {
         const tail = (await actor.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[]; orders?: Record<string, unknown>[] };
         const detail = toDetail({ ...row[0], kind: tail.kind });
-        detail.answers = (tail.answers || []).map((answer) => ({ id: text(answer.id), text: text(answer.text), probability: Number(answer.probability), pool: Number(answer.pool), votes: 0 }));
+        const rawAnswers = (tail.answers || []).map((answer) => ({ id: text(answer.id), text: text(answer.text), probability: Number(answer.probability), pool: Number(answer.pool), votes: 0 }));
+        detail.answers = visibleAnswers(rawAnswers);
+        detail.scalar = scalarFrom({ ...row[0], kind: tail.kind }, rawAnswers);
+        if (detail.type === "SCALAR" && detail.scalar) {
+          detail.p = scalarLongProb(detail.scalar.estimate, detail.scalar.low, detail.scalar.high);
+        }
+        const me = currentIdentity()?.getPrincipal().toText() || "";
+        const books = ((tail as { books?: Record<string, unknown>[] }).books || []).filter((book) => whoText(book.user) === me && Number(book.shares) > 1e-8);
+        if (detail.type === "BINARY" || detail.type === "SCALAR") {
+          const yes = books.find((book) => text(book.side) === "YES");
+          const no = books.find((book) => text(book.side) === "NO");
+          const shareYes = ((row[0].shares_yes as { user?: unknown; amount?: number }[]) || []).find((share) => whoText(share.user) === me);
+          const shareNo = ((row[0].shares_no as { user?: unknown; amount?: number }[]) || []).find((share) => whoText(share.user) === me);
+          const sharesYes = Number(yes?.shares ?? shareYes?.amount ?? 0);
+          const sharesNo = Number(no?.shares ?? shareNo?.amount ?? 0);
+          detail.holdings = [{
+            answerId: "",
+            sharesYes,
+            sharesNo,
+            shares: sharesYes + sharesNo,
+            costBasisYes: Number(yes?.invested ?? 0),
+            costBasisNo: Number(no?.invested ?? 0),
+            invested: Number(yes?.invested ?? 0) + Number(no?.invested ?? 0),
+          }];
+        } else if (detail.type === "INDEPENDENT") {
+          detail.holdings = detail.answers.map((answer) => {
+            const yes = books.find((book) => text(book.side) === `${answer.id}:YES`);
+            const no = books.find((book) => text(book.side) === `${answer.id}:NO`);
+            return {
+              answerId: answer.id,
+              sharesYes: Number(yes?.shares ?? 0),
+              sharesNo: Number(no?.shares ?? 0),
+              shares: Number(yes?.shares ?? 0) + Number(no?.shares ?? 0),
+              costBasisYes: Number(yes?.invested ?? 0),
+              costBasisNo: Number(no?.invested ?? 0),
+              invested: Number(yes?.invested ?? 0) + Number(no?.invested ?? 0),
+            };
+          });
+        } else {
+          detail.holdings = books.map((book) => ({
+            answerId: text(book.side),
+            sharesYes: Number(book.shares),
+            sharesNo: 0,
+            shares: Number(book.shares),
+            costBasisYes: Number(book.invested),
+            costBasisNo: 0,
+            invested: Number(book.invested),
+          }));
+        }
         detail.trades = (tail.trades || []).map((trade) => ({
           id: text(trade.id),
           user: { username: text(trade.name) || "trader", name: text(trade.name) || "Trader", avatarColor: "#3d4f63" },
@@ -635,10 +718,10 @@ function Portfolio({ user }: { user: ShellUser }) {
         slug: text(row.slug),
         question: text(row.question),
         topic: text(row.topic),
-        type: (text(row.kind) || "BINARY").toUpperCase() as "BINARY" | "MULTIPLE" | "NUMERIC" | "POLL",
-        side: text(row.side),
-        outcome: text(row.side) === "YES" || text(row.side) === "NO" ? (text(row.side) as "YES" | "NO") : null,
-        answerId: text(row.side),
+        type: (text(row.kind) || "BINARY").toUpperCase() as PortfolioData["positions"][number]["type"],
+        side: text(row.kind).toUpperCase() === "SCALAR" ? (text(row.side) === "YES" ? "Higher" : text(row.side) === "NO" ? "Lower" : text(row.side)) : text(row.side),
+        outcome: text(row.side) === "YES" || text(row.side) === "NO" ? (text(row.side) as "YES" | "NO") : text(row.side).endsWith(":YES") ? "YES" : text(row.side).endsWith(":NO") ? "NO" : null,
+        answerId: text(row.side).includes(":") ? text(row.side).split(":")[0] : text(row.side),
         shares: Number(row.shares),
         mark: Number(row.probability),
         cost: Number(row.invested),

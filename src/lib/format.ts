@@ -124,6 +124,8 @@ export function resolutionLabel(
     if (type === "MULTIPLE" || type === "NUMERIC") return "Resolved to a split";
     return `Resolved ${formatPercent(resolutionProb ?? 0)}`;
   }
+  if (resolution === "SCALAR") return "Resolved";
+  if (resolution === "INDEPENDENT" || resolution === "INDEP") return "Resolved independently";
   const answer = answers.find((item) => item.id === resolution);
   return answer ? `Resolved · ${answer.text}` : "Resolved";
 }

@@ -434,3 +434,75 @@ it("rests and fills a numeric limit on one bucket", async () => {
   expect(priced.probability).toBeGreaterThan(target.probability);
   expect(priced.probability).toBeLessThanOrEqual(0.72);
 });
+
+it("creates and trades an independent market without renormalizing siblings", async () => {
+  const user = await registerUser({ username: "indy", name: "Indy Lane", email: "indy@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: user.id,
+    question: "Which of these independent events happen?",
+    description: "Each answer resolves YES or NO on its own from the named source.",
+    type: "INDEPENDENT",
+    topic: "culture",
+    closeAt: future(),
+    ante: 100,
+    answers: [
+      { text: "Alpha happens", probability: 0.8 },
+      { text: "Beta happens", probability: 0.7 },
+    ],
+  });
+  const before = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: { orderBy: { sortIndex: "asc" } } } });
+  expect(before.answers[0].probability + before.answers[1].probability).toBeGreaterThan(1);
+  const bought = await placeBet(user.id, created.slug, { amount: 20, answerId: before.answers[0].id, outcome: "YES" });
+  expect(bought.probAfter).toBeGreaterThan(before.answers[0].probability);
+  const after = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: { orderBy: { sortIndex: "asc" } }, positions: true } });
+  expect(after.answers[1].probability).toBeCloseTo(before.answers[1].probability, 6);
+  expect(after.positions[0]?.sharesYes).toBeGreaterThan(20);
+  const sold = await sellShares(user.id, created.slug, { shares: after.positions[0].sharesYes, answerId: before.answers[0].id, outcome: "YES" });
+  expect(sold.amount).toBeGreaterThan(0);
+});
+
+it("creates and trades a scalar market with higher and lower shares", async () => {
+  const user = await registerUser({ username: "scal", name: "Scal Lane", email: "scal@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: user.id,
+    question: "Where will the printed rate land?",
+    description: "Resolves to the official print inside the stated range.",
+    type: "SCALAR",
+    topic: "economics",
+    closeAt: future(),
+    ante: 100,
+    scalar: { low: 0, high: 10, estimate: 4, unit: "%", label: "Rate" },
+  });
+  const opened = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug } });
+  expect(opened.probability).toBeCloseTo(4, 5);
+  expect(opened.poolYes).toBeGreaterThan(0);
+  const bought = await placeBet(user.id, created.slug, { amount: 25, outcome: "YES" });
+  expect(bought.probAfter).toBeGreaterThan(0.4);
+  const moved = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug } });
+  expect(moved.probability).toBeGreaterThan(4);
+  const position = await prisma.position.findFirstOrThrow({ where: { userId: user.id } });
+  const sold = await sellShares(user.id, created.slug, { shares: position.sharesYes, outcome: "YES" });
+  expect(sold.amount).toBeGreaterThan(0);
+});
+
+it("still buys and sells a categorical answer and keeps sibling prices summing to one", async () => {
+  const user = await registerUser({ username: "cate", name: "Cate Lane", email: "cate@example.com", password: "secret12" });
+  const created = await createMarket({
+    creatorId: user.id,
+    question: "Which categorical answer wins this test?",
+    description: "Resolves to the single winning answer from the named source.",
+    type: "MULTIPLE",
+    topic: "culture",
+    closeAt: future(),
+    ante: 120,
+    answers: [{ text: "Red" }, { text: "Blue" }, { text: "Green" }],
+  });
+  const market = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: { orderBy: { sortIndex: "asc" } } } });
+  await placeBet(user.id, created.slug, { amount: 30, answerId: market.answers[0].id });
+  const after = await prisma.market.findUniqueOrThrow({ where: { slug: created.slug }, include: { answers: true, positions: true } });
+  const sum = after.answers.reduce((total, answer) => total + answer.probability, 0);
+  expect(sum).toBeCloseTo(1, 5);
+  expect(after.answers.find((answer) => answer.id === market.answers[0].id)!.probability).toBeGreaterThan(market.answers[0].probability);
+  const sold = await sellShares(user.id, created.slug, { shares: after.positions[0].shares, answerId: market.answers[0].id });
+  expect(sold.amount).toBeGreaterThan(0);
+});

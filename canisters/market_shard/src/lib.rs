@@ -163,9 +163,11 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
     if !(amount >= 1.0) || amount > tpg_engine::MAX_STAKE {
         return Err("amount is out of range".into());
     }
-    extra::refuse_closed_kind(&slug)?;
-    if extra::is_choice(&slug) {
-        return extra::buy_choice(slug, outcome, amount, idem).await;
+    match extra::kind_of(&slug).as_str() {
+        "MULTIPLE" | "NUMERIC" => return extra::buy_choice(slug, outcome, amount, idem).await,
+        "INDEPENDENT" => return extra::buy_independent(slug, outcome, amount, idem).await,
+        "SCALAR" => extra::prepare_scalar(&slug)?,
+        _ => {}
     }
     let yes = outcome == "YES";
     if outcome != "YES" && outcome != "NO" {
@@ -223,6 +225,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
             let receipt = extra::stamp_receipt(&text, None, trading_balance);
             APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
             extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
+            extra::sync_scalar_estimate(&slug);
             extra::schedule_fill(&slug);
             extra::schedule_refresh(&slug);
             Ok(receipt)
@@ -282,6 +285,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
             let receipt = extra::stamp_receipt(&text, Some(balance), trading_balance);
             APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
             extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
+            extra::sync_scalar_estimate(&slug);
             extra::schedule_fill(&slug);
             extra::schedule_refresh(&slug);
             Ok(receipt)
@@ -295,9 +299,11 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
 
 #[update]
 async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Result<String, String> {
-    extra::refuse_closed_kind(&slug)?;
-    if extra::is_choice(&slug) {
-        return extra::sell_choice(slug, outcome, shares, idem).await;
+    match extra::kind_of(&slug).as_str() {
+        "MULTIPLE" | "NUMERIC" => return extra::sell_choice(slug, outcome, shares, idem).await,
+        "INDEPENDENT" => return extra::sell_independent(slug, outcome, shares, idem).await,
+        "SCALAR" => extra::prepare_scalar(&slug)?,
+        _ => {}
     }
     let yes = outcome == "YES";
     if outcome != "YES" && outcome != "NO" {
@@ -368,6 +374,7 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
             APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
             let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
             extra::remember_binary(&slug, &user, &outcome, proceeds, &text, false, shares);
+            extra::sync_scalar_estimate(&slug);
             extra::schedule_refresh(&slug);
             Ok(receipt)
         }

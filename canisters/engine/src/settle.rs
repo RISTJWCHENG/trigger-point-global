@@ -56,8 +56,11 @@ pub fn settle(
             "MKT" if holding.side == "YES" => holding.shares * probability.clamp(0.0, 1.0),
             "MKT" if holding.side == "NO" => holding.shares * (1.0 - probability.clamp(0.0, 1.0)),
             "ANSWER" if holding.side == winner => holding.shares,
-            "YES" | "NO" | "MKT" | "ANSWER" => 0.0,
-            _ => return Err("resolution must be YES, NO, MKT, ANSWER, or CANCEL".into()),
+            "SCALAR" if holding.side == "YES" || holding.side == "LONG" => holding.shares * probability.clamp(0.0, 1.0),
+            "SCALAR" if holding.side == "NO" || holding.side == "SHORT" => holding.shares * (1.0 - probability.clamp(0.0, 1.0)),
+            "INDEP" => independent_credit(holding, winner),
+            "YES" | "NO" | "MKT" | "ANSWER" | "SCALAR" => 0.0,
+            _ => return Err("resolution must be YES, NO, MKT, ANSWER, SCALAR, INDEP, or CANCEL".into()),
         };
         if payout > 1e-10 {
             paid += payout;
@@ -74,6 +77,21 @@ pub fn settle(
     push_creator(&mut credits, creator, (pot - paid).max(0.0));
     check_sum(pot, &credits)?;
     Ok(credits)
+}
+
+fn independent_credit(holding: &Holding, winner: &str) -> f64 {
+    let Some((answer, side)) = holding.side.rsplit_once(':') else {
+        return 0.0;
+    };
+    for part in winner.split(',') {
+        let Some((id, resolved)) = part.split_once('=') else {
+            continue;
+        };
+        if id == answer && resolved == side {
+            return holding.shares;
+        }
+    }
+    0.0
 }
 
 fn push_creator(credits: &mut Vec<Credit>, creator: &str, amount: f64) {

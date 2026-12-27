@@ -1,4 +1,8 @@
-use tpg_engine::mechanics::{independent_payout, independent_prices, scalar_long_payout, scalar_short_payout};
+use tpg_engine::cpmm::{binary_probability, buy_binary, sell_binary};
+use tpg_engine::mechanics::{
+    independent_payout, independent_pool, independent_prices, initial_independent_pool, parse_independent_side,
+    scalar_estimate, scalar_long_payout, scalar_short_payout,
+};
 
 #[test]
 fn independent_prices_sum_to_one_inside_a_submarket_only() {
@@ -29,4 +33,28 @@ fn scalar_linear_payout_is_clamped_to_the_range() {
     assert_eq!(scalar_long_payout(7.0, 0.0, 6.0).unwrap(), 1.0);
     assert_eq!(scalar_long_payout(4.0, 0.0, 6.0).unwrap(), 4.0 / 6.0);
     assert!(scalar_long_payout(1.0, 6.0, 6.0).is_err());
+}
+
+#[test]
+fn independent_subpool_opens_at_the_requested_price_and_round_trips() {
+    let pool = initial_independent_pool(80.0, 0.4).unwrap();
+    assert!((binary_probability(pool) - 0.4).abs() < 1e-6);
+    let bought = buy_binary(pool, true, 20.0).unwrap();
+    assert!(bought.after > 0.4);
+    let rebuilt = independent_pool(bought.pool.yes, bought.after).unwrap();
+    assert!((rebuilt.no - bought.pool.no).abs() < 1e-6);
+    let sold = sell_binary(bought.pool, true, bought.shares).unwrap();
+    assert!((sold.proceeds - 20.0).abs() < 1e-4);
+    assert!((sold.after - 0.4).abs() < 1e-4);
+}
+
+#[test]
+fn independent_side_defaults_to_yes() {
+    assert_eq!(parse_independent_side("a1").unwrap(), ("a1".into(), true));
+    assert_eq!(parse_independent_side("a1:NO").unwrap(), ("a1".into(), false));
+}
+
+#[test]
+fn scalar_estimate_maps_the_long_price_onto_the_range() {
+    assert!((scalar_estimate(0.5, 0.0, 6.0).unwrap() - 3.0).abs() < 1e-12);
 }

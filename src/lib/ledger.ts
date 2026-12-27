@@ -12,6 +12,8 @@ import {
   sellMulti,
 } from "./cpmm";
 import { TradeError } from "./errors";
+import { buyIndependent, initialIndependentPool, sellIndependent } from "./independent";
+import { scalarEstimate, scalarLongProb, type ScalarBounds } from "./scalar";
 
 export type LedgerAnswer = {
   id: string;
@@ -35,7 +37,7 @@ export type LedgerPosition = {
 
 export type LedgerMarket = {
   id: string;
-  type: "BINARY" | "MULTIPLE";
+  type: "BINARY" | "MULTIPLE" | "INDEPENDENT" | "SCALAR";
   poolYes: number;
   poolNo: number;
   p: number;
@@ -48,6 +50,7 @@ export type LedgerMarket = {
   resolutionProb: number | null;
   answers: LedgerAnswer[];
   positions: LedgerPosition[];
+  scalar?: ScalarBounds | null;
 };
 
 export type Wallet = { id: string; balance: number };
@@ -95,8 +98,17 @@ function noteTrader(market: LedgerMarket, userId: string) {
 }
 
 export function marketSnapshot(market: LedgerMarket): string {
-  if (market.type === "BINARY") return JSON.stringify({ YES: market.probability });
+  if (market.type === "BINARY" || market.type === "SCALAR") return JSON.stringify({ YES: market.probability });
   return JSON.stringify(Object.fromEntries(market.answers.map((answer) => [answer.id, answer.probability])));
+}
+
+function binaryLike(market: LedgerMarket) {
+  return market.type === "BINARY" || market.type === "SCALAR";
+}
+
+function shownProbability(market: LedgerMarket, longProb: number) {
+  if (market.type === "SCALAR" && market.scalar) return scalarEstimate(longProb, market.scalar.low, market.scalar.high);
+  return longProb;
 }
 
 function assertOpen(market: LedgerMarket) {
@@ -167,6 +179,65 @@ export function createMultiMarket(
   };
 }
 
+export function createIndependentMarket(
+  id: string,
+  ante: number,
+  answers: { id: string; text: string; probability?: number }[],
+): LedgerMarket {
+  if (answers.length < 2) throw new TradeError("Add at least two answers");
+  if (answers.length > 8) throw new TradeError("A market can have at most 8 answers");
+  const slice = ante / answers.length;
+  const rows = answers.map((answer) => {
+    const pool = initialIndependentPool(slice, answer.probability ?? 0.5);
+    return {
+      id: answer.id,
+      text: answer.text.trim(),
+      pool: pool.yes,
+      probability: binaryProbability(pool),
+    };
+  });
+  return {
+    id,
+    type: "INDEPENDENT",
+    poolYes: 0,
+    poolNo: 0,
+    p: 0.5,
+    probability: Math.max(...rows.map((row) => row.probability)),
+    pot: ante,
+    ante,
+    volume: 0,
+    traderIds: [],
+    resolution: null,
+    resolutionProb: null,
+    answers: rows,
+    positions: [],
+  };
+}
+
+export function createScalarMarket(id: string, ante: number, bounds: ScalarBounds, estimate: number): LedgerMarket {
+  if (!(bounds.high > bounds.low)) throw new TradeError("The high bound must be above the low bound");
+  const long = scalarLongProb(estimate, bounds.low, bounds.high);
+  if (long < 0.01 || long > 0.99) throw new TradeError("The opening estimate must sit inside the range");
+  const pool = initialBinaryPool(ante, long);
+  return {
+    id,
+    type: "SCALAR",
+    poolYes: pool.yes,
+    poolNo: pool.no,
+    p: pool.p,
+    probability: scalarEstimate(binaryProbability(pool), bounds.low, bounds.high),
+    pot: ante,
+    ante,
+    volume: 0,
+    traderIds: [],
+    resolution: null,
+    resolutionProb: null,
+    answers: [],
+    positions: [],
+    scalar: bounds,
+  };
+}
+
 export function buy(
   market: LedgerMarket,
   wallet: Wallet,
@@ -177,9 +248,9 @@ export function buy(
   if (!Number.isFinite(amount) || amount < 1) throw new TradeError("Minimum bet is 1 TP");
   if (wallet.balance + 1e-8 < amount) throw new TradeError("Not enough TP in your balance");
 
-  if (market.type === "BINARY") {
+  if (binaryLike(market)) {
     const outcome = input.outcome;
-    if (outcome !== "YES" && outcome !== "NO") throw new TradeError("Choose YES or NO");
+    if (outcome !== "YES" && outcome !== "NO") throw new TradeError(market.type === "SCALAR" ? "Choose Higher or Lower" : "Choose YES or NO");
     let trade;
     try {
       trade = buyBinary({ yes: market.poolYes, no: market.poolNo, p: market.p }, outcome, amount);
@@ -188,7 +259,7 @@ export function buy(
     }
     market.poolYes = trade.pool.yes;
     market.poolNo = trade.pool.no;
-    market.probability = trade.probAfter;
+    market.probability = shownProbability(market, trade.probAfter);
     const position = positionFor(market, wallet.id, "");
     if (outcome === "YES") {
       position.sharesYes += trade.shares;
@@ -205,7 +276,49 @@ export function buy(
     return {
       userId: wallet.id,
       answerId: "",
-      outcome,
+      outcome: market.type === "SCALAR" ? (outcome === "YES" ? "Higher" : "Lower") : outcome,
+      side: "BUY",
+      amount,
+      shares: trade.shares,
+      probBefore: trade.probBefore,
+      probAfter: trade.probAfter,
+      realizedPnl: 0,
+      snapshot: marketSnapshot(market),
+    };
+  }
+
+  if (market.type === "INDEPENDENT") {
+    const index = market.answers.findIndex((answer) => answer.id === input.answerId);
+    if (index < 0) throw new TradeError("Choose an answer");
+    const outcome = input.outcome === "NO" ? "NO" : "YES";
+    const answer = market.answers[index];
+    let trade;
+    try {
+      trade = buyIndependent(answer.pool, answer.probability, outcome, amount);
+    } catch {
+      throw new TradeError("That bet can't be priced against the current pool");
+    }
+    answer.pool = trade.pool.yes;
+    answer.probability = trade.probAfter;
+    market.probability = Math.max(...market.answers.map((row) => row.probability));
+    const position = positionFor(market, wallet.id, answer.id);
+    if (outcome === "YES") {
+      position.sharesYes += trade.shares;
+      position.costBasisYes += amount;
+    } else {
+      position.sharesNo += trade.shares;
+      position.costBasisNo += amount;
+    }
+    position.shares = position.sharesYes + position.sharesNo;
+    position.invested += amount;
+    wallet.balance -= amount;
+    market.pot += amount;
+    market.volume += amount;
+    noteTrader(market, wallet.id);
+    return {
+      userId: wallet.id,
+      answerId: answer.id,
+      outcome: `${answer.text} ${outcome}`,
       side: "BUY",
       amount,
       shares: trade.shares,
@@ -259,9 +372,9 @@ export function sell(
   const requested = input.shares;
   if (!Number.isFinite(requested) || requested <= 0) throw new TradeError("Enter how many shares to sell");
 
-  if (market.type === "BINARY") {
+  if (binaryLike(market)) {
     const outcome = input.outcome;
-    if (outcome !== "YES" && outcome !== "NO") throw new TradeError("Choose YES or NO");
+    if (outcome !== "YES" && outcome !== "NO") throw new TradeError(market.type === "SCALAR" ? "Choose Higher or Lower" : "Choose YES or NO");
     const position = positionFor(market, wallet.id, "");
     const held = outcome === "YES" ? position.sharesYes : position.sharesNo;
     if (held <= 1e-8) throw new TradeError("You don't have shares on that side");
@@ -288,7 +401,7 @@ export function sell(
     position.realizedPnl += realized;
     market.poolYes = sale.pool.yes;
     market.poolNo = sale.pool.no;
-    market.probability = sale.probAfter;
+    market.probability = shownProbability(market, sale.probAfter);
     wallet.balance += sale.proceeds;
     market.pot -= sale.proceeds;
     market.volume += sale.proceeds;
@@ -297,7 +410,59 @@ export function sell(
     return {
       userId: wallet.id,
       answerId: "",
-      outcome,
+      outcome: market.type === "SCALAR" ? (outcome === "YES" ? "Higher" : "Lower") : outcome,
+      side: "SELL",
+      amount: sale.proceeds,
+      shares,
+      probBefore: sale.probBefore,
+      probAfter: sale.probAfter,
+      realizedPnl: realized,
+      snapshot: marketSnapshot(market),
+    };
+  }
+
+  if (market.type === "INDEPENDENT") {
+    const index = market.answers.findIndex((answer) => answer.id === input.answerId);
+    if (index < 0) throw new TradeError("Choose an answer");
+    const outcome = input.outcome === "NO" ? "NO" : "YES";
+    const answer = market.answers[index];
+    const position = positionFor(market, wallet.id, answer.id);
+    const held = outcome === "YES" ? position.sharesYes : position.sharesNo;
+    if (held <= 1e-8) throw new TradeError("You don't have shares on that side");
+    const shares = requested > held - 1e-6 ? held : requested;
+    let sale;
+    try {
+      sale = sellIndependent(answer.pool, answer.probability, outcome, shares);
+    } catch {
+      throw new TradeError("There isn't enough liquidity to sell that many shares");
+    }
+    if (!(sale.proceeds > 0)) throw new TradeError("That sale is too small to fill");
+    const basis = outcome === "YES" ? position.costBasisYes : position.costBasisNo;
+    const avg = held > 0 ? basis / held : 0;
+    const soldBasis = avg * shares;
+    const realized = sale.proceeds - soldBasis;
+    if (outcome === "YES") {
+      position.sharesYes = held - shares;
+      position.costBasisYes = Math.max(0, basis - soldBasis);
+    } else {
+      position.sharesNo = held - shares;
+      position.costBasisNo = Math.max(0, basis - soldBasis);
+    }
+    position.shares = position.sharesYes + position.sharesNo;
+    position.invested -= sale.proceeds;
+    position.realizedPnl += realized;
+    answer.pool = sale.pool.yes;
+    answer.probability = sale.probAfter;
+    market.probability = Math.max(...market.answers.map((row) => row.probability));
+    wallet.balance += sale.proceeds;
+    market.pot -= sale.proceeds;
+    market.volume += sale.proceeds;
+    if (market.pot < -1e-4) throw new TradeError("Sale would overdraw the market");
+    noteTrader(market, wallet.id);
+    return {
+      userId: wallet.id,
+      answerId: answer.id,
+      outcome: `${answer.text} ${outcome}`,
       side: "SELL",
       amount: sale.proceeds,
       shares,
@@ -355,7 +520,9 @@ export type ResolveInput =
   | { resolution: "YES" | "NO" | "CANCEL"; note?: string }
   | { resolution: "MKT"; probability: number; note?: string }
   | { resolution: "ANSWER"; answerId: string; note?: string }
-  | { resolution: "MKT_MULTI"; weights: Record<string, number>; note?: string };
+  | { resolution: "MKT_MULTI"; weights: Record<string, number>; note?: string }
+  | { resolution: "SCALAR"; value: number; note?: string }
+  | { resolution: "INDEPENDENT"; outcomes: Record<string, "YES" | "NO">; note?: string };
 
 export type ResolutionCredit = {
   userId: string;
@@ -381,8 +548,34 @@ export function resolveMarket(
   const weights = new Map<string, number>();
   let shown = market.probability;
 
-  if (market.type === "BINARY") {
-    if (input.resolution === "ANSWER" || input.resolution === "MKT_MULTI") {
+  if (market.type === "SCALAR") {
+    if (input.resolution !== "SCALAR" && input.resolution !== "MKT") {
+      throw new TradeError("Enter the final value, or cancel");
+    }
+    const bounds = market.scalar;
+    if (!bounds) throw new TradeError("This scalar market is missing its range");
+    const value = input.resolution === "SCALAR" ? input.value : bounds.low + input.probability * (bounds.high - bounds.low);
+    if (!Number.isFinite(value)) throw new TradeError("Enter the final value");
+    const long = scalarLongProb(value, bounds.low, bounds.high);
+    weights.set("YES", long);
+    weights.set("NO", 1 - long);
+    shown = Math.min(bounds.high, Math.max(bounds.low, value));
+    market.resolutionProb = long;
+  } else if (market.type === "INDEPENDENT") {
+    if (input.resolution !== "INDEPENDENT") {
+      throw new TradeError("Mark each answer YES or NO, or cancel");
+    }
+    for (const answer of market.answers) {
+      const outcome = input.outcomes[answer.id];
+      if (outcome !== "YES" && outcome !== "NO") throw new TradeError("Mark each answer YES or NO");
+      weights.set(`${answer.id}:YES`, outcome === "YES" ? 1 : 0);
+      weights.set(`${answer.id}:NO`, outcome === "NO" ? 1 : 0);
+      answer.probability = outcome === "YES" ? 1 : 0;
+    }
+    shown = Math.max(...market.answers.map((answer) => answer.probability));
+    market.resolutionProb = null;
+  } else if (market.type === "BINARY") {
+    if (input.resolution === "ANSWER" || input.resolution === "MKT_MULTI" || input.resolution === "SCALAR" || input.resolution === "INDEPENDENT") {
       throw new TradeError("That resolution doesn't apply to a binary market");
     }
     const probability = input.resolution === "MKT" ? input.probability : input.resolution === "YES" ? 1 : 0;
@@ -395,7 +588,7 @@ export function resolveMarket(
     shown = input.resolution === "YES" ? 1 : input.resolution === "NO" ? 0 : probability;
     market.resolutionProb = input.resolution === "MKT" ? probability : null;
   } else {
-    if (input.resolution === "YES" || input.resolution === "NO" || input.resolution === "MKT") {
+    if (input.resolution === "YES" || input.resolution === "NO" || input.resolution === "MKT" || input.resolution === "SCALAR" || input.resolution === "INDEPENDENT") {
       throw new TradeError("Choose a winning answer, a split, or cancel");
     }
     if (input.resolution === "ANSWER") {
@@ -427,8 +620,12 @@ export function resolveMarket(
     const wallet = wallets.get(position.userId);
     if (!wallet) throw new TradeError("Missing trader wallet", 500);
     let payout = 0;
-    if (market.type === "BINARY") {
+    if (market.type === "BINARY" || market.type === "SCALAR") {
       payout = position.sharesYes * (weights.get("YES") ?? 0) + position.sharesNo * (weights.get("NO") ?? 0);
+    } else if (market.type === "INDEPENDENT") {
+      payout =
+        position.sharesYes * (weights.get(`${position.answerId}:YES`) ?? 0) +
+        position.sharesNo * (weights.get(`${position.answerId}:NO`) ?? 0);
     } else {
       payout = position.shares * (weights.get(position.answerId) ?? 0);
     }
@@ -457,7 +654,15 @@ export function resolveMarket(
   credits.push({ userId: creatorId, payout: returned, pnl: returned - market.ante, role: "creator" });
   market.pot = 0;
   market.resolution =
-    input.resolution === "ANSWER" ? input.answerId : input.resolution === "MKT_MULTI" ? "MKT" : input.resolution;
+    input.resolution === "ANSWER"
+      ? input.answerId
+      : input.resolution === "MKT_MULTI"
+        ? "MKT"
+        : input.resolution === "SCALAR"
+          ? "SCALAR"
+          : input.resolution === "INDEPENDENT"
+            ? "INDEPENDENT"
+            : input.resolution;
   market.probability = shown;
   if (market.type === "MULTIPLE" && input.resolution === "ANSWER") {
     market.answers.forEach((answer) => {
@@ -516,9 +721,20 @@ function cancelMarket(
 
 export function quoteHoldings(market: LedgerMarket, position: LedgerPosition): number {
   if (market.resolution) return 0;
-  if (market.type === "BINARY") {
+  if (market.type === "BINARY" || market.type === "SCALAR") {
     const pool = { yes: market.poolYes, no: market.poolNo, p: market.p };
     return quoteBinarySell(pool, "YES", position.sharesYes) + quoteBinarySell(pool, "NO", position.sharesNo);
+  }
+  if (market.type === "INDEPENDENT") {
+    const answer = market.answers.find((row) => row.id === position.answerId);
+    if (!answer) return 0;
+    try {
+      const yes = position.sharesYes > 1e-8 ? sellIndependent(answer.pool, answer.probability, "YES", position.sharesYes).proceeds : 0;
+      const no = position.sharesNo > 1e-8 ? sellIndependent(answer.pool, answer.probability, "NO", position.sharesNo).proceeds : 0;
+      return yes + no;
+    } catch {
+      return position.sharesYes * answer.probability + position.sharesNo * (1 - answer.probability);
+    }
   }
   const index = market.answers.findIndex((answer) => answer.id === position.answerId);
   if (index < 0) return 0;

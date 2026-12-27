@@ -15,6 +15,8 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       probability?: number;
       answerId?: string;
       weights?: Record<string, number>;
+      outcomes?: Record<string, "YES" | "NO">;
+      value?: number;
       note?: string;
     };
     let input: ResolveInput;
@@ -26,6 +28,10 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       input = { resolution: "MKT_MULTI", weights: body.weights ?? {}, note: body.note };
     } else if (body.resolution === "ANSWER" && body.answerId) {
       input = { resolution: "ANSWER", answerId: body.answerId, note: body.note };
+    } else if (body.resolution === "SCALAR") {
+      input = { resolution: "SCALAR", value: Number(body.value ?? body.probability), note: body.note };
+    } else if (body.resolution === "INDEPENDENT") {
+      input = { resolution: "INDEPENDENT", outcomes: body.outcomes ?? {}, note: body.note };
     } else {
       throw new TradeError("Choose how this market resolves");
     }
