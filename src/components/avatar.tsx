@@ -12,7 +12,7 @@ export function Avatar({
     <span
       aria-hidden
       className="inline-flex shrink-0 items-center justify-center rounded-full font-medium text-white"
-      style={{ background: color, width: size, height: size, fontSize: Math.max(11, size * 0.42) }}
+      style={{ background: color, width: size, height: size, fontSize: Math.max(8, size * 0.42) }}
     >
       {letter}
     </span>

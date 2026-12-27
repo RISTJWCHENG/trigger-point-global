@@ -33,6 +33,7 @@ Canister methods (router, market shard, ledger shard, social) are listed in `doc
 | POST | `/api/markets/[slug]/resolve` | creator | `{ resolution, probability?, answerId?, value?, outcomes?, note? }`. Scalar uses `SCALAR` and `value`. Independent uses `INDEPENDENT` and `outcomes` (`{ answerId: "YES" \| "NO" }`). |
 | POST | `/api/markets/[slug]/manage` | creator | Update text or `closeAt`. |
 | POST | `/api/markets/[slug]/bookmark` | yes | Toggles the save. |
+| GET | `/api/markets/[slug]/preview` | no | Compact market card for a comment embed: question, creator, probability, spark, volume, traders, close. |
 | POST | `/api/markets/[slug]/comments` | yes | `{ body, parentId? }`. |
 | POST | `/api/markets/[slug]/vote` | yes | Poll. `{ answerId }`. |
 | POST | `/api/markets/[slug]/alert` | yes | `{ threshold, direction }` with threshold between 0.02 and 0.98. Limit 20/min. |
@@ -41,7 +42,7 @@ Canister methods (router, market shard, ledger shard, social) are listed in `doc
 | POST | `/api/markets/[slug]/report` | yes | `{ reason, note }`. Reason is `criteria`, `duplicate`, `abuse`, or `other`. Limit 10/min. One open flag per user per market. |
 | POST | `/api/orders/[id]/cancel` | yes | Refunds a resting limit. |
 | POST | `/api/comments/[id]` | author | Edit or delete. |
-| POST | `/api/comments/[id]/like` | yes | Toggles a like. |
+| POST | `/api/comments/[id]/like` | yes | Toggles a like. On the replica the social canister does not store likes, so the browser keeps the heart in `localStorage["tpg-comment-likes"]`. |
 
 ## Desk
 

@@ -36,9 +36,17 @@ export function youtubeId(href: string): string | null {
 }
 
 export function marketSlugFromHref(href: string): string | null {
-  if (!href.startsWith("/market/") || href.startsWith("//")) return null;
-  const slug = href.slice("/market/".length).split(/[?#]/)[0];
-  return /^[a-z0-9-]{1,80}$/.test(slug) ? slug : null;
+  const path = href.startsWith("http://") || href.startsWith("https://")
+    ? (() => {
+        try {
+          return new URL(href).pathname;
+        } catch {
+          return "";
+        }
+      })()
+    : href;
+  const match = path.match(/^\/(?:market|m)\/([a-z0-9-]{1,80})(?:[/?#]|$)/);
+  return match?.[1] ?? null;
 }
 
 export function remainingCommentBudget(body: string, extra = 0): number {

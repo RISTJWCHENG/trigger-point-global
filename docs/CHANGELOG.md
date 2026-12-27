@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 45
+
+The market comment list matches the Manifold thread: each comment is a 32px avatar beside a tinted bubble, replies use a 16px avatar and a 2px curved elbow, and threads stack with a 12px gap under the Sort by menu. The header is the author, an optional creator scales mark, a Bot pill, an inline trade or holding phrase, and a compact timestamp that links to `#comment-<id>`. A ••• menu copies the link and, for the author, edits or deletes. The bubble footer holds the reply toggle, Reply, and a heart. Signed-out hearts stay disabled. On the replica, likes stay in the browser because the social canister does not store them. Live ICP comments join trades, open orders, and share books, pick a stable avatar color per principal, mark the market creator, and flatten replies to one level. Internal `/market/<slug>` and `/m/<slug>` links render a compact market preview card.
+
 ## Round 44
 
 The market comment composer matches the Manifold comment box: a 32px avatar sits to the left of one rounded field, the signed-in account shows its colored initial, and a signed-out visitor sees a muted silhouette. The textarea has no inner border or focus ring. A filled plus opens the same insert menu, and a filled send arrow posts. Comment order is a right-aligned “Sort by: Newest” menu under the box, with Newest, Oldest, and Most liked.

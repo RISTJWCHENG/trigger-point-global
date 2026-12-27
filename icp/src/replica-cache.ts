@@ -74,6 +74,16 @@ export function saveActivity(slug: string, activity: unknown) {
   activities.set(slug, activity);
 }
 
+const marketRows = new Map<string, Record<string, unknown>>();
+
+export function peekMarketRow(slug: string) {
+  return marketRows.get(slug) ?? null;
+}
+
+export function saveMarketRow(slug: string, row: Record<string, unknown>) {
+  marketRows.set(slug, row);
+}
+
 export function peekRegistry() {
   return registry;
 }

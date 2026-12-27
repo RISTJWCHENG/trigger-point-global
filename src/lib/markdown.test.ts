@@ -15,4 +15,13 @@ describe("markdown", () => {
     ]);
     expect(parseMarkdown("![gif](https://example.com/a.gif)")[0]?.type).toBe("p");
   });
+
+  it("parses strikethrough and numbered lists", () => {
+    expect(parseInlines("keep ~~this~~ out")).toEqual([
+      { type: "text", text: "keep " },
+      { type: "strike", text: "this" },
+      { type: "text", text: " out" },
+    ]);
+    expect(parseMarkdown("1. first\n2. second")[0]).toMatchObject({ type: "ol" });
+  });
 });

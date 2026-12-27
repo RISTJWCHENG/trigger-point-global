@@ -16,6 +16,7 @@ describe("comment media", () => {
     expect(youtubeId("https://youtu.be/dQw4w9wgGcQ")).toBe("dQw4w9wgGcQ");
     expect(youtubeId("https://example.com/watch?v=dQw4w9wgGcQ")).toBeNull();
     expect(marketSlugFromHref("/market/gta-vi-october-2027")).toBe("gta-vi-october-2027");
+    expect(marketSlugFromHref("/m/gta-vi-october-2027")).toBe("gta-vi-october-2027");
     expect(marketSlugFromHref("/market/../etc")).toBeNull();
     expect(remainingCommentBudget("hi", 10)).toBe(COMMENT_MAX - 12);
   });
