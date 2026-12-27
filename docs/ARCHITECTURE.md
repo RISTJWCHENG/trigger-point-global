@@ -35,7 +35,9 @@ button -> postJson -> route.ts -> market-service.ts -> ledger.ts / cpmm.ts -> pr
 
 ## Auth
 
-There are no third-party accounts. `signSession` builds an HMAC token (`tpg_session`) from `AUTH_SECRET`. The cookie is HTTP-only. `getCurrentUser` verifies it and adds an unread notification count. Demo sign-in uses the seeded `demo` user.
+There are no third-party accounts. `signSession` builds an HMAC token (`tpg_session`) from `AUTH_SECRET`. The cookie is HTTP-only. `getCurrentUser` verifies it and adds an unread notification count. Demo sign-in uses the seeded `demo` user. Private pages send a signed-out visitor to `/signin?next=`. `safeNext` in `src/lib/client.ts` accepts only a same-origin path that starts with `/` and not `//`.
+
+The replica sign-in uses Internet Identity. `icp/src/agent.ts` preloads `AuthClient` and keeps `https://identity.ic0.app` as the provider.
 
 ## Theming
 

@@ -18,7 +18,8 @@ import { setMarketPrefetch } from "@/lib/market-nav";
 import { useI18n } from "@/components/lang";
 import { TopicBlurb, TopicName } from "@/components/topic-name";
 import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
-import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
+import { anonymousActors, actors, currentIdentity, localDemoAllowed, preloadAuthClient, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
+import { safeNext } from "@/lib/client";
 import { applyCardActivity, cachedMarket, loadMarketCore, loadMarketSocial, prefetchMarket, text, toCard, whoText } from "./market-load";
 import {
   feedCacheKey,
@@ -342,28 +343,67 @@ function queryFrom(params: URLSearchParams): FeedQuery {
 
 function SignIn() {
   const { t } = useI18n();
+  const [params] = useSearchParams();
+  const destination = safeNext(params.get("next"));
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    void preloadAuthClient();
+  }, []);
+  function finish(next: string) {
+    go(next);
+  }
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <h1 className="text-2xl font-medium">{t("signIn")}</h1>
       <p className="mt-2 text-sm text-secondary">{t("iiLead")}</p>
-      {error && <p className="mt-3 text-sm text-no">{error}</p>}
+      {error && (
+        <p className="mt-3 text-sm text-no" data-testid="signin-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="mt-5 flex flex-col gap-2">
         <button
           type="button"
+          data-testid="ii-login"
           className="btn-primary h-11"
-          onClick={() => void signInInternetIdentity().then(() => go("/")).catch((reason: Error) => setError(reason.message))}
+          disabled={pending}
+          onClick={() => {
+            setError("");
+            setPending(true);
+            void signInInternetIdentity()
+              .then(() => finish(destination))
+              .catch((reason: Error) => {
+                setError(reason.message);
+                setPending(false);
+              });
+          }}
         >
-          {t("signInII")}
+          {pending ? t("openingII") : t("signInII")}
         </button>
         {localDemoAllowed() && (
-          <button type="button" data-testid="demo-login" className="btn h-11 border border-line bg-card" onClick={() => void signInDemo().then(() => go("/"))}>
+          <button
+            type="button"
+            data-testid="demo-login"
+            className="btn h-11 border border-line bg-card"
+            disabled={pending}
+            onClick={() => void signInDemo().then(() => finish(destination))}
+          >
             Demo identity (local replica only)
           </button>
         )}
       </div>
     </div>
   );
+}
+
+function SignedInRedirect() {
+  const [params] = useSearchParams();
+  const next = safeNext(params.get("next"));
+  useEffect(() => {
+    go(next);
+  }, [next]);
+  return <p className="px-8 py-10 text-sm text-secondary">Continuing…</p>;
 }
 
 function Home({ user }: { user: ShellUser | null }) {
@@ -838,6 +878,9 @@ function App() {
   const userRef = useRef<ShellUser | null>(null);
   userRef.current = user;
   useEffect(() => {
+    void preloadAuthClient();
+  }, []);
+  useEffect(() => {
     let stop = false;
     void restoreIdentity().then(async () => {
       const who = currentIdentity();
@@ -895,8 +938,8 @@ function App() {
         <Board />
       ) : path === "/notifications" ? (
         user ? <Notes /> : <SignIn />
-      ) : path === "/signin" || path === "/signup" || (path === "/settings" && !user) ? (
-        <SignIn />
+      ) : path === "/signin" || path === "/signup" || path === "/login" || (path === "/settings" && !user) ? (
+        user ? <SignedInRedirect /> : <SignIn />
       ) : path === "/settings" && user ? (
         <div className="mx-auto max-w-xl px-4 py-6">
           <SettingsForm prefs={{ name: user.name, bio: "", avatarColor: user.avatarColor, notifyTrades: true, notifyMoves: true, notifyResolutions: true, notifySocial: false }} apiKey={null} />

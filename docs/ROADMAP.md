@@ -30,6 +30,8 @@ Round 44 puts a 32px avatar beside the comment box, drops the inner textarea foc
 
 Round 45 restyles the comment list as Manifold-style bubbles with curved reply connectors, inline trade phrases, compact timestamps, a heart, and embedded market preview cards.
 
+Round 46 keeps market action popovers inside a phone viewport, preloads Internet Identity so a mobile tap can open the window, honours `?next=` after replica sign-in, and pads the phone chrome for the home indicator.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

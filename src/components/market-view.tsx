@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useViewportClamp } from "./viewport-clamp";
 import { Avatar } from "./avatar";
 import { CommentThread } from "./comment-thread";
 import { BetPanel } from "./bet-panel";
@@ -105,7 +106,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   const delta = chartDelta(framed, Boolean(scalar));
 
   return (
-    <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-36 lg:grid-cols-[minmax(0,1fr)_minmax(0,332px)] lg:px-8 lg:pb-10">
+    <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1fr)_minmax(0,332px)] lg:px-8 lg:pb-10">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12px] text-secondary">
@@ -233,7 +234,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
       )}
 
       {market.type !== "POLL" && !market.resolution && (
-        <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line bg-canvas px-4 py-3 lg:hidden">
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center gap-3">
             <div>
               <div className="num text-xl font-medium leading-none tabular-nums">{scalar ? formatScalarValue(Number(headline)) : formatPercent(headline)}</div>
@@ -248,13 +249,14 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
       {sheet && (
         <div className="fixed inset-0 z-[80] lg:hidden">
           <button type="button" aria-label="Close trade panel" className="absolute inset-0 scrim" onClick={() => setSheet(false)} />
-          <div className="absolute inset-x-0 bottom-0 max-h-[92vh] overflow-auto rounded-t-2xl bg-canvas p-4 pb-6 shadow-sheet">
-            <div className="mb-3 flex items-center justify-between">
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[min(92dvh,calc(100dvh-0.5rem))] flex-col overflow-hidden rounded-t-2xl bg-canvas shadow-sheet pb-[env(safe-area-inset-bottom)]" data-testid="trade-sheet">
+            <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-3">
               <h2 className="text-sm font-medium">Trade</h2>
               <button type="button" className="text-sm text-secondary" onClick={() => setSheet(false)}>
                 Close
               </button>
             </div>
+            <div className="min-h-0 flex-1 overflow-auto px-4 pb-3">
             <BetPanel
               market={viewMarket}
               balance={user?.balance ?? null}
@@ -265,7 +267,9 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
               onOptimistic={setEcho}
               blocked={blocked}
               initialOutcome={initialOutcome}
+              compact
             />
+            </div>
           </div>
         </div>
       )}
@@ -419,7 +423,7 @@ function AlertForm({
   }
   return (
     <form
-      className="w-72 rounded-xl border border-line bg-card p-3 shadow-sheet"
+      className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-card p-3 shadow-sheet"
       data-testid="alert-popover"
       onSubmit={(event) => {
         event.preventDefault();
@@ -445,7 +449,7 @@ function AlertForm({
           value={threshold}
           onChange={(event) => setThreshold(event.target.value)}
           inputMode="decimal"
-          className="field num mt-1 h-9 text-sm"
+          className="field num mt-1 h-9"
           aria-label={scalar ? `Threshold ${scalar.unit || "value"}` : "Threshold percent"}
           data-testid="alert-threshold"
         />
@@ -800,6 +804,10 @@ function Actions({
   const [reason, setReason] = useState("criteria");
   const [reportNote, setReportNote] = useState("");
   const moreRef = useRef<HTMLDivElement>(null);
+  const shareMenuRef = useViewportClamp<HTMLDivElement>(shareOpen);
+  const alertMenuRef = useViewportClamp<HTMLDivElement>(alertOpen);
+  const moreMenuRef = useViewportClamp<HTMLDivElement>(moreOpen);
+  const reportFormRef = useViewportClamp<HTMLFormElement>(reportOpen);
   const tool = "inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-muted hover:bg-pill hover:text-ink";
 
   useEffect(() => {
@@ -856,7 +864,8 @@ function Actions({
     <div className="relative shrink-0">
       {reportOpen && (
         <form
-          className="absolute right-0 top-10 z-30 flex w-[min(100vw-2rem,28rem)] flex-wrap items-end gap-2 rounded-xl border border-line bg-card p-3 shadow-sheet"
+          ref={reportFormRef}
+          className="absolute right-0 top-10 z-30 flex w-[min(100vw-1.5rem,28rem)] max-w-[calc(100vw-1.5rem)] flex-wrap items-end gap-2 rounded-xl border border-line bg-card p-3 shadow-sheet"
           data-testid="report-form"
           onSubmit={(event) => {
             event.preventDefault();
@@ -912,7 +921,7 @@ function Actions({
               <AlertBellIcon />
             </button>
             {alertOpen && (
-              <div className="absolute right-0 z-30 mt-2">
+              <div ref={alertMenuRef} className="absolute right-0 z-30 mt-2 max-w-[calc(100vw-1.5rem)]">
                 <AlertForm
                   slug={market.slug}
                   signedIn={Boolean(user)}
@@ -942,7 +951,7 @@ function Actions({
             <ShareIcon />
           </button>
           {shareOpen && (
-            <div className="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="share-menu">
+            <div ref={shareMenuRef} className="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="share-menu">
               <div className="px-3 py-2" data-testid="share-preview">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{market.topic}</p>
                 <p className="mt-1 text-sm font-medium leading-snug text-ink">{market.question}</p>
@@ -979,7 +988,7 @@ function Actions({
             <MoreDotsIcon />
           </button>
           {moreOpen && (
-            <div className="absolute right-0 z-30 mt-1 w-40 rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="market-more-menu">
+            <div ref={moreMenuRef} className="absolute right-0 z-30 mt-1 w-40 max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-card p-1 shadow-sheet" data-testid="market-more-menu">
               <button
                 type="button"
                 data-testid="report-open"
