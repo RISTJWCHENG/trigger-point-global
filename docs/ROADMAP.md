@@ -34,7 +34,9 @@ Round 46 keeps market action popovers inside a phone viewport, preloads Internet
 
 Round 47 replaces the phone bottom tab bar with a right-edge vertical navigation dock, and lets the phone More menu switch that chrome to Left or Bottom.
 
-Round 48 adds a small open chevron to each comment reply connector and a hover stroke that draws the theme accent from the parent down to that reply.
+Round 48 stops a phone swipe on a market card from opening that market, and narrows the side docks to icon-only buttons.
+
+Round 49 adds a small open chevron to each comment reply connector and a hover stroke that draws the theme accent from the parent down to that reply.
 
 ## Known gaps
 

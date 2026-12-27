@@ -7,11 +7,16 @@ import { useI18n } from "./lang";
 import { useMobileNav } from "./mobile-nav";
 import { cn } from "@/lib/format";
 import {
+  armSwipeClickSuppression,
+  consumeSwipeClickSuppression,
+  resetSwipeClickSuppression,
   inDockEdgeZone,
   isDockBlockedTag,
   isDockCloseSwipe,
   isDockOpenSwipe,
+  isEarlyDockCancel,
   isHorizontallyScrollableSize,
+  shouldSuppressClickAfterSwipe,
   type DockSide,
 } from "@/lib/mobile-dock";
 
@@ -50,6 +55,19 @@ function isPhone() {
   return window.matchMedia("(max-width: 1023px)").matches;
 }
 
+function isBlockedControl(target: EventTarget | null) {
+  let node = target instanceof Element ? target : null;
+  while (node) {
+    if (isDockBlockedTag(node.tagName, node.getAttribute("role"))) return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+function cancelTouchMove(event: TouchEvent) {
+  if (event.cancelable) event.preventDefault();
+}
+
 function activePath(pathname: string, match: string) {
   if (match === "/") return pathname === "/";
   return pathname === match || pathname.startsWith(`${match}/`);
@@ -57,8 +75,83 @@ function activePath(pathname: string, match: string) {
 
 export function MobileNavChrome() {
   const { position } = useMobileNav();
-  if (position === "bottom") return <MobileBottomBar />;
-  return <MobileDock side={position} />;
+  return (
+    <>
+      <MobileSwipeClickGuard />
+      {position === "bottom" ? <MobileBottomBar /> : <MobileDock side={position} />}
+    </>
+  );
+}
+
+function MobileSwipeClickGuard() {
+  useEffect(() => {
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let active = false;
+    let blocked = false;
+
+    function onStart(event: TouchEvent) {
+      resetSwipeClickSuppression();
+      if (!isPhone() || event.touches.length !== 1) {
+        active = false;
+        return;
+      }
+      const touch = event.touches[0];
+      startX = lastX = touch.clientX;
+      startY = lastY = touch.clientY;
+      blocked = isBlockedControl(event.target);
+      active = true;
+    }
+
+    function onMove(event: TouchEvent) {
+      if (!active || event.touches.length !== 1) return;
+      lastX = event.touches[0].clientX;
+      lastY = event.touches[0].clientY;
+    }
+
+    function onFinish(event: TouchEvent) {
+      if (!active) return;
+      active = false;
+      const touch = event.changedTouches[0];
+      const dx = (touch?.clientX ?? lastX) - startX;
+      const dy = (touch?.clientY ?? lastY) - startY;
+      if (
+        shouldSuppressClickAfterSwipe({
+          dockSwipe: false,
+          phone: isPhone(),
+          blockedControl: blocked,
+          dx,
+          dy,
+        })
+      ) {
+        armSwipeClickSuppression();
+      }
+    }
+
+    function onClick(event: MouseEvent) {
+      if (!consumeSwipeClickSuppression()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    }
+
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onFinish);
+    window.addEventListener("touchcancel", onFinish);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onFinish);
+      window.removeEventListener("touchcancel", onFinish);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, []);
+
+  return null;
 }
 
 function MobileBottomBar() {
@@ -116,6 +209,7 @@ function MobileDock({ side }: { side: DockSide }) {
     let tracking = false;
     let fromHandle = false;
     let closing = false;
+    let dockSwipe = false;
 
     function onStart(event: TouchEvent) {
       if (!isPhone() || event.touches.length !== 1) {
@@ -143,22 +237,32 @@ function MobileDock({ side }: { side: DockSide }) {
       const touch = event.touches[0];
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
+      const closingNow = openRef.current && closing;
+      if (isEarlyDockCancel(dx, dy, sideRef.current, closingNow)) {
+        cancelTouchMove(event);
+      }
       if (!openRef.current && isDockOpenSwipe(dx, dy, sideRef.current)) {
-        event.preventDefault();
+        cancelTouchMove(event);
         tracking = false;
+        dockSwipe = true;
+        armSwipeClickSuppression();
         setOpen(true);
         return;
       }
       if (openRef.current && closing && isDockCloseSwipe(dx, dy, sideRef.current)) {
-        event.preventDefault();
+        cancelTouchMove(event);
         tracking = false;
+        dockSwipe = true;
+        armSwipeClickSuppression();
         setOpen(false);
       }
     }
 
     function onEnd() {
+      if (dockSwipe) armSwipeClickSuppression();
       tracking = false;
       closing = false;
+      dockSwipe = false;
     }
 
     window.addEventListener("touchstart", onStart, { passive: true });
@@ -214,11 +318,12 @@ function MobileDock({ side }: { side: DockSide }) {
               href={item.href}
               data-testid={`mobile-nav-${item.test}`}
               tabIndex={open ? 0 : -1}
+              aria-label={t(item.key)}
+              title={t(item.key)}
               className={cn("mobile-dock-item", on && "is-active", item.test === "create" && "is-create")}
               onClick={() => setOpen(false)}
             >
-              <item.icon />
-              <span>{t(item.key)}</span>
+              <item.icon size={20} />
               {on && <span className="mobile-dock-indicator" aria-hidden="true" />}
             </Link>
           );
@@ -228,46 +333,46 @@ function MobileDock({ side }: { side: DockSide }) {
   );
 }
 
-function Icon({ children }: { children: React.ReactNode }) {
+function Icon({ children, size = 18 }: { children: React.ReactNode; size?: number }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
       {children}
     </svg>
   );
 }
 
-function HomeIcon() {
+function HomeIcon({ size }: { size?: number }) {
   return (
-    <Icon>
+    <Icon size={size}>
       <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z" />
     </Icon>
   );
 }
-function TopicsIcon() {
+function TopicsIcon({ size }: { size?: number }) {
   return (
-    <Icon>
+    <Icon size={size}>
       <path d="M5 6h14M5 12h14M5 18h9" strokeLinecap="round" />
     </Icon>
   );
 }
-function PortfolioIcon() {
+function PortfolioIcon({ size }: { size?: number }) {
   return (
-    <Icon>
+    <Icon size={size}>
       <rect x="4" y="6" width="16" height="13" rx="2" />
       <path d="M8 6V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1" />
     </Icon>
   );
 }
-function BoardIcon() {
+function BoardIcon({ size }: { size?: number }) {
   return (
-    <Icon>
+    <Icon size={size}>
       <path d="M5 19V10M12 19V5M19 19v-7" strokeLinecap="round" />
     </Icon>
   );
 }
-function PlusIcon() {
+function PlusIcon({ size }: { size?: number }) {
   return (
-    <Icon>
+    <Icon size={size}>
       <path d="M12 5v14M5 12h14" strokeLinecap="round" />
     </Icon>
   );
