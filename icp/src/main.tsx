@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CreateForm } from "@/components/create-form";
 import { SettingsForm } from "@/components/settings-form";
@@ -10,101 +10,43 @@ import { MarketCard } from "@/components/market-card";
 import { MarketView } from "@/components/market-view";
 import { PortfolioView } from "@/components/portfolio-view";
 import { Shell, type ShellUser } from "@/components/shell";
-import { chartHistory } from "@/lib/chart-history";
-import { binarySpark } from "@/lib/sparkline";
 import { TOPICS } from "@/lib/constants";
 import { parseBuyReceipt } from "@/lib/trade-receipt";
 import type { MarketCard as Card, MarketDetail, PortfolioData } from "@/lib/types";
 import { encodeIndependentSide } from "@/lib/independent";
-import { SCALAR_HIGH_ID, SCALAR_LOW_ID, scalarBoundsFromAnswers, scalarLongProb } from "@/lib/scalar";
+import { setMarketPrefetch } from "@/lib/market-nav";
 import { useI18n } from "@/components/lang";
 import { TopicBlurb, TopicName } from "@/components/topic-name";
 import { go, usePathname, useRevision, useSearchParams } from "../shims/navigation";
 import { anonymousActors, actors, currentIdentity, localDemoAllowed, restoreIdentity, signInDemo, signInInternetIdentity, signOut, ids } from "./agent";
+import { applyCardActivity, cachedMarket, loadMarketCore, loadMarketSocial, prefetchMarket, text, toCard, whoText } from "./market-load";
+import {
+  feedCacheKey,
+  peekFeed,
+  peekLeaders,
+  peekNotes,
+  peekPortfolio,
+  peekRegistry,
+  rememberCard,
+  saveFeed,
+  saveLeaders,
+  saveListed,
+  saveNotes,
+  savePortfolio,
+  saveRegistry,
+} from "./replica-cache";
 import "@/app/globals.css";
+
+setMarketPrefetch((slug) => {
+  void prefetchMarket(slug);
+});
 
 document.documentElement.style.setProperty("--font-inter", "Inter");
 document.documentElement.style.setProperty("--font-fraunces", "Fraunces");
 
-function num(value: unknown) {
-  if (typeof value === "bigint") return Number(value);
-  return Number(value ?? 0);
-}
-function text(value: unknown) {
-  return typeof value === "string" ? value : "";
-}
-function opt(value: unknown) {
-  return Array.isArray(value) ? value[0] ?? null : value ?? null;
-}
 function ok(value: { Ok?: unknown; Err?: string }) {
   if (value && "Err" in value && value.Err) throw new Error(value.Err);
   return value.Ok;
-}
-
-function visibleAnswers(answers: { id: string; text: string; probability: number; pool: number; votes: number }[]) {
-  return answers.filter((answer) => answer.id !== SCALAR_LOW_ID && answer.id !== SCALAR_HIGH_ID);
-}
-
-function scalarFrom(row: Record<string, unknown>, answers: { id: string; text: string; probability: number; pool: number }[] = []) {
-  if (text(row.kind).toUpperCase() !== "SCALAR") return null;
-  const stored = scalarBoundsFromAnswers(answers);
-  if (stored) return { ...stored, estimate: Number(row.probability ?? 0) };
-  return { low: Number(row.yes ?? 0), high: Number(row.no ?? 1), estimate: Number(row.probability ?? 0), unit: "%", label: "Value" };
-}
-
-function toCard(row: Record<string, unknown>, shard = ids.market): Card {
-  const resolution = opt(row.resolution);
-  return {
-    slug: text(row.slug),
-    question: text(row.question),
-    type: (text(row.kind) || "BINARY").toUpperCase() as Card["type"],
-    topic: text(row.topic),
-    probability: Number(row.probability ?? 0),
-    volume: Number(row.volume ?? 0),
-    traders: num(row.traders),
-    closeAt: new Date(num(row.close_at_ms)).toISOString(),
-    createdAt: new Date(num(row.created_at_ms) || Date.now()).toISOString(),
-    resolution: typeof resolution === "string" ? resolution : null,
-    resolutionProb: null,
-    creator: { username: text(row.creator_name) || text(row.creator) || "desk", name: text(row.creator_name) || text(row.creator) || "Desk", avatarColor: "#3d4f63" },
-    answers: [],
-    change24h: null,
-    spark: [],
-    scalar: scalarFrom(row),
-    ...(shard ? {} : {}),
-  };
-}
-
-function toDetail(row: Record<string, unknown>): MarketDetail {
-  const card = toCard(row);
-  return {
-    ...card,
-    id: card.slug,
-    description: text(row.description),
-    poolYes: Number(row.yes ?? 0),
-    poolNo: Number(row.no ?? 0),
-    p: Number(row.p ?? 0.5),
-    ante: Number(row.ante ?? 0),
-    pot: Number(row.pot ?? 0),
-    liquidity: Number(row.ante ?? 0),
-    creatorBlocked: false,
-    creatorId: text(row.creator),
-    related: [],
-    resolvedAt: card.resolution ? card.createdAt : null,
-    resolutionNote: "",
-    updates: [],
-    bookmarked: false,
-    holdings: [],
-    points: [],
-    comments: [],
-    trades: [],
-    holders: [],
-    limitOrders: [],
-    orderBook: { yes: [], no: [] },
-    myVote: null,
-    creatorRecord: { created: 1, resolved: 0, recent: [] },
-    disputes: [],
-  };
 }
 
 async function handleApi(url: string, init?: RequestInit) {
@@ -403,58 +345,81 @@ function SignIn() {
   );
 }
 
-function whoText(value: unknown) {
-  if (typeof value === "string") return value;
-  if (value && typeof (value as { toText?: () => string }).toText === "function") return (value as { toText: () => string }).toText();
-  return "";
-}
-
 function Home({ user }: { user: ShellUser | null }) {
   const [params] = useSearchParams();
   const query = queryFrom(params);
   const revision = useRevision();
-  const [cards, setCards] = useState<Card[]>([]);
-  const [leaders, setLeaders] = useState<{ name: string; amount: number }[]>([]);
+  const cacheKey = feedCacheKey({
+    q: query.q,
+    topic: query.topic,
+    topics: query.topics,
+    status: query.status,
+    type: query.type,
+    types: query.types,
+    creator: query.creator,
+    pmin: query.pmin,
+    pmax: query.pmax,
+    vmin: query.vmin,
+    lmin: query.lmin,
+    closing: query.closing,
+  });
+  const cached = peekFeed(cacheKey);
+  const cachedRegistry = peekRegistry();
+  const [cards, setCards] = useState<Card[]>(cached?.cards ?? []);
+  const [leaders, setLeaders] = useState<{ name: string; amount: number }[]>(cached?.leaders ?? peekLeaders() ?? []);
   const [savedSearches, setSavedSearches] = useState(readSaved);
-  const [loaded, setLoaded] = useState(false);
-  const [shards, setShards] = useState(0);
-  const [alert, setAlert] = useState("");
+  const [loaded, setLoaded] = useState(Boolean(cached));
+  const [shards, setShards] = useState(cached?.shards ?? cachedRegistry?.shards ?? 0);
+  const [alert, setAlert] = useState(cached?.alert ?? cachedRegistry?.alert ?? "");
   useEffect(() => {
     setSavedSearches(readSaved());
   }, [revision]);
   useEffect(() => {
+    const snapshot = peekFeed(cacheKey);
+    if (snapshot) {
+      setCards(snapshot.cards);
+      setLeaders(snapshot.leaders);
+      setShards(snapshot.shards);
+      setAlert(snapshot.alert);
+      setLoaded(true);
+    }
     let stop = false;
     void (async () => {
       const { router, market, ledger } = await anonymousActors();
-      const reg = (await router.registry()) as { market_shards: unknown[]; alert: string };
-      if (stop) return;
-      setShards(reg.market_shards.length);
-      setAlert(reg.alert || "");
       const numOr = (value: string) => (value ? Number(value) : -1);
       const closing = query.closing === "24h" ? 86_400_000 : query.closing === "7d" ? 7 * 86_400_000 : query.closing === "30d" ? 30 * 86_400_000 : 0;
-      const listed = (await market.list_markets(0, 20)) as Record<string, unknown>[];
-      const hits = (await router.search_feed(
-        query.q,
-        [query.topic, query.topics].filter(Boolean).join(","),
-        query.status,
-        [query.type, query.types].filter(Boolean).join(","),
-        query.creator,
-        numOr(query.pmin) / (query.pmin ? 100 : 1),
-        numOr(query.pmax) / (query.pmax ? 100 : 1),
-        numOr(query.vmin),
-        numOr(query.lmin),
-        BigInt(closing),
-        BigInt(0),
-        0,
-        20,
-      )) as Record<string, unknown>[];
+      const [reg, listed, hits] = await Promise.all([
+        router.registry() as Promise<{ market_shards: unknown[]; alert: string }>,
+        market.list_markets(0, 20) as Promise<Record<string, unknown>[]>,
+        router.search_feed(
+          query.q,
+          [query.topic, query.topics].filter(Boolean).join(","),
+          query.status,
+          [query.type, query.types].filter(Boolean).join(","),
+          query.creator,
+          numOr(query.pmin) / (query.pmin ? 100 : 1),
+          numOr(query.pmax) / (query.pmax ? 100 : 1),
+          numOr(query.vmin),
+          numOr(query.lmin),
+          BigInt(closing),
+          BigInt(0),
+          0,
+          20,
+        ) as Promise<Record<string, unknown>[]>,
+      ]);
+      if (stop) return;
+      saveListed(listed);
+      saveRegistry({ shards: reg.market_shards.length, alert: reg.alert || "" });
+      setShards(reg.market_shards.length);
+      setAlert(reg.alert || "");
       const full = new Map(listed.map((row) => [text(row.slug), row]));
       const source = hits.length ? hits : listed;
       const next: Card[] = [];
+      const rows = new Map<string, { row: Record<string, unknown>; extra?: Record<string, unknown> }>();
       for (const row of source) {
         const extra = full.get(text(row.slug));
         const kind = text(row.kind) || text(extra?.kind) || "BINARY";
-        next.push(toCard({
+        const card = toCard({
           ...row,
           ...(extra || {}),
           traders: extra?.traders ?? row.traders,
@@ -464,63 +429,46 @@ function Home({ user }: { user: ShellUser | null }) {
           kind,
           close_at_ms: extra?.close_at_ms ?? row.close_at_ms,
           created_at_ms: extra?.created_at_ms ?? row.created_at_ms,
-        }));
+        });
+        const previous = snapshot?.cards.find((item) => item.slug === card.slug);
+        next.push(previous ? { ...card, answers: previous.answers, spark: previous.spark, scalar: previous.scalar ?? card.scalar, type: previous.type === "BINARY" && card.type === "BINARY" ? previous.type : card.type } : card);
+        rows.set(card.slug, { row, extra });
       }
       if (stop) return;
       setCards(next);
+      for (const card of next) rememberCard(card);
       setLoaded(true);
-      for (const card of next) {
-        if (stop || card.type === "POLL") continue;
+      const activitySlugs = [...new Set([...next.filter((card) => card.type !== "POLL").map((card) => card.slug), ...listed.filter((row) => Number(row.volume) > 0).map((row) => text(row.slug))])];
+      const activityRows = await Promise.all(activitySlugs.map(async (slug) => {
         try {
-          const act = (await market.activity(card.slug)) as { answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[] };
-          const points = (act.points || []).map((point) => ({ t: num(point.t), p: Number(point.p) }));
-          const spark = card.type === "BINARY" ? binarySpark(points, card.probability) : card.spark;
-          const answers = visibleAnswers((act.answers || []).map((answer) => ({
-            id: text(answer.id),
-            text: text(answer.text),
-            probability: Number(answer.probability),
-            pool: Number(answer.pool),
-            votes: 0,
-          })));
-          if (card.type === "BINARY") {
-            if (!stop) setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, spark } : item));
-            continue;
-          }
-          if (card.type === "SCALAR") {
-            const scalar = scalarFrom({ ...row, ...(extra || {}), kind: "SCALAR" }, (act.answers || []).map((answer) => ({
-              id: text(answer.id),
-              text: text(answer.text),
-              probability: Number(answer.probability),
-              pool: Number(answer.pool),
-            })));
-            if (!stop) setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, scalar } : item));
-            continue;
-          }
-          if (!answers.length || stop) continue;
-          const leader = [...answers].sort((a, b) => b.probability - a.probability)[0];
-          setCards((current) => current.map((item) => item.slug === card.slug ? { ...item, answers, probability: leader?.probability ?? item.probability } : item));
+          return [slug, (await market.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[] }] as const;
         } catch {
-          /* the card already shows the market record */
+          return [slug, null] as const;
         }
-      }
+      }));
+      if (stop) return;
+      const activity = new Map(activityRows);
+      const filled = next.map((card) => {
+        const tail = activity.get(card.slug);
+        const meta = rows.get(card.slug);
+        if (!tail || !meta) return card;
+        return applyCardActivity(card, meta.row, meta.extra, tail);
+      });
+      setCards(filled);
+      for (const card of filled) rememberCard(card);
       const totals = new Map<string, number>();
       for (const row of listed) {
-        if (stop || Number(row.volume) <= 0) continue;
-        try {
-          const act = (await market.activity(text(row.slug))) as { trades?: Record<string, unknown>[] };
-          for (const trade of act.trades || []) {
-            if (text(trade.side) !== "BUY") continue;
-            const who = whoText(trade.user);
-            if (!who) continue;
-            totals.set(who, (totals.get(who) || 0) + Number(trade.amount));
-          }
-        } catch {
-          /* an older shard may not expose activity */
+        if (Number(row.volume) <= 0) continue;
+        const act = activity.get(text(row.slug));
+        for (const trade of act?.trades || []) {
+          if (text(trade.side) !== "BUY") continue;
+          const who = whoText(trade.user);
+          if (!who) continue;
+          totals.set(who, (totals.get(who) || 0) + Number(trade.amount));
         }
       }
       const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-      const named = [];
-      for (const [principal, amount] of ranked) {
+      const named = await Promise.all(ranked.map(async ([principal, amount]) => {
         let name = principal.slice(0, 11);
         try {
           const { Principal } = await import("@dfinity/principal");
@@ -528,14 +476,17 @@ function Home({ user }: { user: ShellUser | null }) {
         } catch {
           /* keep the short id */
         }
-        named.push({ name, amount });
-      }
-      if (!stop) setLeaders(named);
+        return { name, amount };
+      }));
+      if (stop) return;
+      setLeaders(named);
+      saveLeaders(named);
+      saveFeed(cacheKey, { cards: filled, leaders: named, shards: reg.market_shards.length, alert: reg.alert || "" });
     })().catch(() => undefined).finally(() => { if (!stop) setLoaded(true); });
     return () => {
       stop = true;
     };
-  }, [query.q, query.topic, query.topics, query.status, query.type, query.types, query.creator, query.pmin, query.pmax, query.vmin, query.lmin, query.closing]);
+  }, [cacheKey, query.q, query.topic, query.topics, query.status, query.type, query.types, query.creator, query.pmin, query.pmax, query.vmin, query.lmin, query.closing, revision]);
   const topics = [...cards.reduce((map, card) => {
     const id = TOPICS.find((topic) => topic.label === card.topic)?.id || card.topic.toLowerCase();
     const row = map.get(id) || { id, label: card.topic, count: 0 };
@@ -564,140 +515,44 @@ function Home({ user }: { user: ShellUser | null }) {
 }
 
 function MarketPage({ slug }: { slug: string }) {
-  const [market, setMarket] = useState<MarketDetail | null>(null);
+  const [market, setMarket] = useState<MarketDetail | null>(() => cachedMarket(slug));
   const [missing, setMissing] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const revision = useRevision();
+  const slugRef = useRef(slug);
+  slugRef.current = slug;
   useEffect(() => {
-    void anonymousActors().then(async ({ market: actor }) => {
-      const row = (await actor.get_market(slug)) as [] | [Record<string, unknown>];
-      if (!row[0]) {
-        setMissing(true);
-        setMarket(null);
-        return;
-      }
-      setMissing(false);
-      if (row[0]) {
-        const tail = (await actor.activity(slug)) as { kind?: string; answers?: Record<string, unknown>[]; points?: { t: bigint; p: number }[]; trades?: Record<string, unknown>[]; orders?: Record<string, unknown>[] };
-        const detail = toDetail({ ...row[0], kind: tail.kind });
-        const rawAnswers = (tail.answers || []).map((answer) => ({ id: text(answer.id), text: text(answer.text), probability: Number(answer.probability), pool: Number(answer.pool), votes: 0 }));
-        detail.answers = visibleAnswers(rawAnswers);
-        detail.scalar = scalarFrom({ ...row[0], kind: tail.kind }, rawAnswers);
-        if (detail.type === "SCALAR" && detail.scalar) {
-          detail.p = scalarLongProb(detail.scalar.estimate, detail.scalar.low, detail.scalar.high);
+    const seeded = cachedMarket(slug);
+    setMarket(seeded);
+    setMissing(false);
+    let stop = false;
+    void (async () => {
+      try {
+        const detail = await loadMarketCore(slug);
+        if (stop || slugRef.current !== slug) return;
+        if (!detail) {
+          setMissing(true);
+          setMarket(null);
+          return;
         }
-        const me = currentIdentity()?.getPrincipal().toText() || "";
-        const books = ((tail as { books?: Record<string, unknown>[] }).books || []).filter((book) => whoText(book.user) === me && Number(book.shares) > 1e-8);
-        if (detail.type === "BINARY" || detail.type === "SCALAR") {
-          const yes = books.find((book) => text(book.side) === "YES");
-          const no = books.find((book) => text(book.side) === "NO");
-          const shareYes = ((row[0].shares_yes as { user?: unknown; amount?: number }[]) || []).find((share) => whoText(share.user) === me);
-          const shareNo = ((row[0].shares_no as { user?: unknown; amount?: number }[]) || []).find((share) => whoText(share.user) === me);
-          const sharesYes = Number(yes?.shares ?? shareYes?.amount ?? 0);
-          const sharesNo = Number(no?.shares ?? shareNo?.amount ?? 0);
-          detail.holdings = [{
-            answerId: "",
-            sharesYes,
-            sharesNo,
-            shares: sharesYes + sharesNo,
-            costBasisYes: Number(yes?.invested ?? 0),
-            costBasisNo: Number(no?.invested ?? 0),
-            invested: Number(yes?.invested ?? 0) + Number(no?.invested ?? 0),
-          }];
-        } else if (detail.type === "INDEPENDENT") {
-          detail.holdings = detail.answers.map((answer) => {
-            const yes = books.find((book) => text(book.side) === `${answer.id}:YES`);
-            const no = books.find((book) => text(book.side) === `${answer.id}:NO`);
-            return {
-              answerId: answer.id,
-              sharesYes: Number(yes?.shares ?? 0),
-              sharesNo: Number(no?.shares ?? 0),
-              shares: Number(yes?.shares ?? 0) + Number(no?.shares ?? 0),
-              costBasisYes: Number(yes?.invested ?? 0),
-              costBasisNo: Number(no?.invested ?? 0),
-              invested: Number(yes?.invested ?? 0) + Number(no?.invested ?? 0),
-            };
-          });
-        } else {
-          detail.holdings = books.map((book) => ({
-            answerId: text(book.side),
-            sharesYes: Number(book.shares),
-            sharesNo: 0,
-            shares: Number(book.shares),
-            costBasisYes: Number(book.invested),
-            costBasisNo: 0,
-            invested: Number(book.invested),
-          }));
-        }
-        detail.trades = (tail.trades || []).map((trade) => ({
-          id: text(trade.id),
-          user: { username: text(trade.name) || "trader", name: text(trade.name) || "Trader", avatarColor: "#3d4f63" },
-          outcome: text(trade.outcome),
-          side: text(trade.side),
-          amount: Number(trade.amount),
-          shares: Number(trade.shares),
-          probBefore: Number(trade.before),
-          probAfter: Number(trade.after),
-          createdAt: new Date(Number(trade.at)).toISOString(),
-        }));
-        detail.points = chartHistory({
-          type: detail.type,
-          ante: detail.ante,
-          p: detail.p,
-          createdAt: Date.parse(detail.createdAt),
-          probability: detail.probability,
-          answers: detail.answers,
-          trades: detail.trades.map((trade) => ({ at: Date.parse(trade.createdAt), outcome: trade.outcome, side: trade.side, amount: trade.amount, shares: trade.shares })),
-        });
-        detail.limitOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN").map((order) => ({
-          id: text(order.id),
-          user: { username: "trader", name: "Trader", avatarColor: "#3d4f63" },
-          outcome: text(order.outcome),
-          limitProb: Number(order.limit_prob),
-          remaining: Number(order.remaining),
-          mine: false,
-        }));
-        const social = (await anonymousActors()).social;
-        if (social) {
-          const rows = (await social.list_comments(slug)) as Record<string, unknown>[];
-          const me = currentIdentity()?.getPrincipal().toText() || "";
-          const nodes = rows.map((item) => ({
-            id: text(item.id),
-            body: text(item.body),
-            createdAt: new Date(Number(item.at)).toISOString(),
-            editedAt: null,
-            deleted: false,
-            likes: 0,
-            liked: false,
-            mine: text(item.author) === me,
-            user: { username: text(item.author).slice(0, 11), name: text(item.author).slice(0, 11), avatarColor: "#3d4f63" },
-            badge: null,
-            tradeNote: null,
-            replies: [] as never[],
-            parent: text(item.parent),
-          }));
-          const byId = new Map(nodes.map((node) => [node.id, node]));
-          const roots = [];
-          for (const node of nodes) {
-            const parent = node.parent ? byId.get(node.parent) : undefined;
-            if (parent) parent.replies.push(node);
-            else roots.push(node);
-          }
-          detail.comments = roots;
-          if (detail.answers.length) {
-            const tally = (await social.poll_tally(slug, detail.answers.map((answer) => answer.id))) as [string, number][];
-            for (const [id, votes] of tally) {
-              const answer = detail.answers.find((item) => item.id === id);
-              if (answer) answer.votes = Number(votes);
-            }
-          }
-        }
+        setMissing(false);
         setMarket(detail);
+        const social = await loadMarketSocial(slug, detail);
+        if (stop || slugRef.current !== slug) return;
+        setMarket(social);
+      } catch {
+        if (!stop && slugRef.current === slug && !cachedMarket(slug)) setMissing(true);
       }
-    });
+    })();
     if (currentIdentity()) {
-      void actors().then(async ({ ledger }) => setBalance(Number(await ledger.my_balance())));
+      void actors().then(async ({ ledger }) => {
+        const next = Number(await ledger.my_balance());
+        if (!stop && slugRef.current === slug) setBalance(next);
+      });
     }
+    return () => {
+      stop = true;
+    };
   }, [slug, revision]);
   if (missing) return <p className="px-8 py-10 text-sm text-secondary">This market is not on the replica.</p>;
   if (!market) return <p className="px-8 py-10 text-sm text-secondary">Loading market…</p>;
@@ -710,11 +565,14 @@ function MarketPage({ slug }: { slug: string }) {
 }
 
 function Portfolio({ user }: { user: ShellUser }) {
-  const [positions, setPositions] = useState<PortfolioData["positions"]>([]);
+  const revision = useRevision();
+  const [positions, setPositions] = useState<PortfolioData["positions"]>(peekPortfolio() ?? []);
   useEffect(() => {
+    let stop = false;
     void actors().then(async ({ market }) => {
       const rows = (await market.my_positions()) as Record<string, unknown>[];
-      setPositions(rows.map((row) => ({
+      if (stop) return;
+      const next = rows.map((row) => ({
         slug: text(row.slug),
         question: text(row.question),
         topic: text(row.topic),
@@ -727,9 +585,14 @@ function Portfolio({ user }: { user: ShellUser }) {
         cost: Number(row.invested),
         pnl: Number(row.shares) * Number(row.probability) - Number(row.invested),
         resolved: Boolean(row.resolved),
-      })));
+      }));
+      setPositions(next);
+      savePortfolio(next);
     });
-  }, []);
+    return () => {
+      stop = true;
+    };
+  }, [revision]);
   const open = positions.filter((row) => !row.resolved);
   const settled = positions.filter((row) => row.resolved);
   const positionValue = open.reduce((sum, row) => sum + row.shares * row.mark, 0);
@@ -756,13 +619,15 @@ function Portfolio({ user }: { user: ShellUser }) {
 }
 
 function Notes() {
-  const [items, setItems] = useState<import("@/lib/types").NotificationView[]>([]);
+  const [items, setItems] = useState<import("@/lib/types").NotificationView[]>(peekNotes() ?? []);
   const revision = useRevision();
   useEffect(() => {
+    let stop = false;
     void actors().then(async ({ social }) => {
       if (!social) return;
       const rows = (await social.my_notifications()) as Record<string, unknown>[];
-      setItems(rows.map((row) => ({
+      if (stop) return;
+      const next = rows.map((row) => ({
         id: text(row.id),
         type: text(row.kind),
         title: text(row.title),
@@ -770,8 +635,13 @@ function Notes() {
         href: text(row.href),
         read: Boolean(row.read),
         createdAt: new Date(Number(row.at)).toISOString(),
-      })));
+      }));
+      setItems(next);
+      saveNotes(next);
     });
+    return () => {
+      stop = true;
+    };
   }, [revision]);
   return <NotificationsView items={items} />;
 }
@@ -940,20 +810,32 @@ function NamePrompt({ user, onSaved, onSkip }: { user: ShellUser; onSaved: (next
 
 function App() {
   const path = usePathname();
+  const revision = useRevision();
   const [user, setUser] = useState<ShellUser | null>(null);
   const [ready, setReady] = useState(false);
   const [askName, setAskName] = useState(false);
+  const userRef = useRef<ShellUser | null>(null);
+  userRef.current = user;
   useEffect(() => {
+    let stop = false;
     void restoreIdentity().then(async () => {
       const who = currentIdentity();
       if (!who) {
-        setUser(null);
-        setReady(true);
+        if (!stop) {
+          setUser(null);
+          setReady(true);
+        }
         return;
       }
-      const { ledger } = await actors();
-      const balance = Number(await ledger.open_account());
       const principal = who.getPrincipal().toText();
+      const current = userRef.current;
+      const { ledger } = await actors();
+      if (current?.id === principal) {
+        const balance = Number(await ledger.my_balance());
+        if (!stop) setUser((row) => (row ? { ...row, balance } : row));
+        return;
+      }
+      const balance = Number(await ledger.open_account());
       const name = String(await ledger.name_of(who.getPrincipal()));
       let handle = name;
       try {
@@ -961,12 +843,16 @@ function App() {
       } catch {
         handle = name;
       }
+      if (stop) return;
       setUser({ id: principal, username: handle, name, balance, avatarColor: "#3d4f63", unread: 0 });
       const skipped = localStorage.getItem("tpg-name-skipped") === principal;
       setAskName(needsName(name, principal) && !skipped);
       setReady(true);
     });
-  }, [path]);
+    return () => {
+      stop = true;
+    };
+  }, [path, revision]);
   if (!ids.router || !ids.market || !ids.ledger) {
     return <p className="px-8 py-10 text-sm">Canister ids are missing. Run scripts/dfx-deploy.sh so the frontend build receives them.</p>;
   }

@@ -28,14 +28,46 @@ export function localDemoAllowed() {
 
 let identity: Identity | null = null;
 
+type ActorBundle = {
+  router: any;
+  market: any;
+  ledger: any;
+  social: any;
+};
+
+let anonymousBundle: Promise<ActorBundle> | null = null;
+let authenticatedBundle: Promise<ActorBundle> | null = null;
+let authenticatedPrincipal: string | null = null;
+
 export function currentIdentity() {
   return identity;
+}
+
+export function resetActorCache() {
+  authenticatedBundle = null;
+  authenticatedPrincipal = null;
+}
+
+async function makeAgent(next?: Identity | null) {
+  const http = await HttpAgent.create(next ? { host, identity: next } : { host });
+  if (local) await http.fetchRootKey();
+  return http;
+}
+
+function bindActors(http: HttpAgent): ActorBundle {
+  return {
+    router: Actor.createActor(routerIdl, { agent: http, canisterId: ids.router }),
+    market: Actor.createActor(marketIdl, { agent: http, canisterId: ids.market }),
+    ledger: Actor.createActor(ledgerIdl, { agent: http, canisterId: ids.ledger }),
+    social: ids.social ? Actor.createActor(socialIdl, { agent: http, canisterId: ids.social }) : null,
+  };
 }
 
 export async function signInDemo() {
   if (!localDemoAllowed()) throw new Error("The demo identity is only for a local replica.");
   identity = demoIdentity();
   sessionStorage.setItem("tpg-demo", "1");
+  resetActorCache();
 }
 
 export async function signInInternetIdentity() {
@@ -50,48 +82,59 @@ export async function signInInternetIdentity() {
   });
   identity = client.getIdentity();
   sessionStorage.removeItem("tpg-demo");
+  resetActorCache();
 }
 
 export async function restoreIdentity() {
+  const previous = identity?.getPrincipal().toText() ?? null;
   if (sessionStorage.getItem("tpg-demo") === "1" && localDemoAllowed()) {
     identity = demoIdentity();
   } else {
     const client = await AuthClient.create();
     if (await client.isAuthenticated()) identity = client.getIdentity();
+    else identity = null;
   }
+  const next = identity?.getPrincipal().toText() ?? null;
+  if (previous !== next) resetActorCache();
 }
 
 export async function signOut() {
   identity = null;
   sessionStorage.removeItem("tpg-demo");
+  resetActorCache();
   const client = await AuthClient.create();
   await client.logout();
 }
 
-async function agent() {
-  if (!identity) throw new Error("Sign in first");
-  const http = await HttpAgent.create({ host, identity });
-  if (local) await http.fetchRootKey();
-  return http;
-}
-
 export async function actors() {
-  const http = await agent();
-  return {
-    router: Actor.createActor(routerIdl, { agent: http, canisterId: ids.router }),
-    market: Actor.createActor(marketIdl, { agent: http, canisterId: ids.market }),
-    ledger: Actor.createActor(ledgerIdl, { agent: http, canisterId: ids.ledger }),
-    social: ids.social ? Actor.createActor(socialIdl, { agent: http, canisterId: ids.social }) : null,
-  };
+  if (!identity) throw new Error("Sign in first");
+  const principal = identity.getPrincipal().toText();
+  if (!authenticatedBundle || authenticatedPrincipal !== principal) {
+    authenticatedPrincipal = principal;
+    const current = identity;
+    authenticatedBundle = makeAgent(current)
+      .then(bindActors)
+      .catch((error) => {
+        authenticatedBundle = null;
+        authenticatedPrincipal = null;
+        throw error;
+      });
+  }
+  return authenticatedBundle;
 }
 
 export async function anonymousActors() {
-  const http = await HttpAgent.create({ host });
-  if (local) await http.fetchRootKey();
-  return {
-    router: Actor.createActor(routerIdl, { agent: http, canisterId: ids.router }),
-    market: Actor.createActor(marketIdl, { agent: http, canisterId: ids.market }),
-    ledger: Actor.createActor(ledgerIdl, { agent: http, canisterId: ids.ledger }),
-    social: ids.social ? Actor.createActor(socialIdl, { agent: http, canisterId: ids.social }) : null,
-  };
+  if (!anonymousBundle) {
+    anonymousBundle = makeAgent()
+      .then(bindActors)
+      .catch((error) => {
+        anonymousBundle = null;
+        throw error;
+      });
+  }
+  return anonymousBundle;
+}
+
+export async function readActors() {
+  return identity ? actors() : anonymousActors();
 }

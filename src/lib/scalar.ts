@@ -58,6 +58,15 @@ export function formatScalarValue(value: number): string {
   return value.toFixed(2).replace(/\.?0+$/, "");
 }
 
+/** Number plus unit. Percent stays glued (`7.11%`); words and currencies take a space (`7.11 launches`, `150.5k USD`). */
+export function formatScalarMeasure(value: number, unit: string): string {
+  const amount = formatScalarValue(value);
+  const suffix = unit.trim();
+  if (!suffix) return amount;
+  if (suffix === "%") return `${amount}%`;
+  return `${amount} ${suffix}`;
+}
+
 export function scalarSideLabel(outcome: string): string {
   if (outcome === "YES" || outcome === "Higher" || outcome === "LONG") return "Higher";
   if (outcome === "NO" || outcome === "Lower" || outcome === "SHORT") return "Lower";

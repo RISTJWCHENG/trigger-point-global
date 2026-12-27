@@ -18,7 +18,7 @@ import { useToast } from "./shell";
 import { TOPICS } from "@/lib/constants";
 import { postJson } from "@/lib/client";
 import { cn, formatClose, formatDateTime, formatPercent, formatShares, formatTp, resolutionLabel } from "@/lib/format";
-import { formatScalarValue } from "@/lib/scalar";
+import { formatScalarMeasure } from "@/lib/scalar";
 import type { MarketDetail } from "@/lib/types";
 import type { ShellUser as Session } from "./shell";
 
@@ -70,14 +70,17 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
     if (!echo?.answerId) return market.answers;
     return market.answers.map((answer) => (answer.id === echo.answerId ? { ...answer, probability: echo.probability } : answer));
   }, [echo, market.answers]);
-  const chartPoints = market.points.map((point) => {
+  const chartPoints = useMemo(() => market.points.map((point) => {
     if (market.type !== "SCALAR" || !market.scalar) return point;
     const span = Math.max(1e-9, market.scalar.high - market.scalar.low);
     const toLong = (value: number) => (value > 1 ? Math.min(1, Math.max(0, (value - market.scalar!.low) / span)) : value);
     const yes = toLong(point.snapshot.YES ?? point.p);
     return { ...point, p: toLong(point.p), snapshot: { ...point.snapshot, YES: yes } };
-  });
-  const echoedPoints = echo ? [...chartPoints, { t: Date.now(), p: echo.probability, snapshot: { YES: echo.probability } }] : chartPoints;
+  }), [market.points, market.scalar, market.type]);
+  const echoedPoints = useMemo(
+    () => (echo ? [...chartPoints, { t: Date.now(), p: echo.probability, snapshot: { YES: echo.probability } }] : chartPoints),
+    [chartPoints, echo],
+  );
   const leader = [...echoedAnswers].sort((a, b) => b.probability - a.probability)[0];
   const scalar = market.type === "SCALAR" && market.scalar
     ? { ...market.scalar, estimate: echo?.estimate ?? market.scalar.estimate }
@@ -94,7 +97,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
   };
 
   return (
-    <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-36 lg:grid-cols-[minmax(0,1fr)_332px] lg:px-8 lg:pb-10">
+    <div className="mx-auto grid max-w-[1120px] gap-6 px-4 py-6 pb-36 lg:grid-cols-[minmax(0,1fr)_minmax(0,332px)] lg:px-8 lg:pb-10">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2 text-sm text-secondary">
           <Avatar name={market.creator.name} color={market.creator.avatarColor} size={24} />
@@ -112,7 +115,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
           <h1 className="break-words text-[26px] font-medium leading-[1.2] tracking-tight text-ink">{market.question}</h1>
           <div className="shrink-0 text-right">
             <div className="figure num text-4xl font-medium leading-none tracking-tight" data-testid="market-probability">
-              {scalar ? `${formatScalarValue(Number(headline))}${scalar.unit}` : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
+              {scalar ? formatScalarMeasure(Number(headline), scalar.unit) : formatPercent(headline, headline > 0.995 || headline < 0.015 ? 0 : 1)}
             </div>
             <HeadlineCaption label={headlineLabel} />
           </div>
@@ -142,6 +145,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
               points={echoedPoints}
               answers={market.answers}
               type={market.type === "BINARY" || market.type === "SCALAR" ? "BINARY" : "MULTIPLE"}
+              heading={market.type === "SCALAR" ? "Expected value" : undefined}
               markers={
                 user
                   ? market.trades
@@ -193,8 +197,8 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         )}
       </div>
       {market.type !== "POLL" && (
-      <aside className="hidden lg:block">
-        <div className="sticky top-6">
+      <aside className="hidden min-w-0 lg:block">
+        <div className="sticky top-6 min-w-0">
           <BetPanel
             market={viewMarket}
             balance={user?.balance ?? null}
@@ -214,7 +218,7 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line bg-canvas px-4 py-3 lg:hidden">
           <div className="flex items-center gap-3">
             <div>
-              <div className="num text-xl font-medium leading-none">{scalar ? `${formatScalarValue(Number(headline))}${scalar.unit}` : formatPercent(headline)}</div>
+              <div className="num text-xl font-medium leading-none">{scalar ? formatScalarMeasure(Number(headline), scalar.unit) : formatPercent(headline)}</div>
               <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">{scalar ? "expected" : "chance"}</div>
             </div>
             <button type="button" className="btn-primary h-11 flex-1" onClick={() => setSheet(true)} data-testid="mobile-trade">
@@ -303,6 +307,7 @@ function MarketInsights({ market, signedIn }: { market: MarketDetail; signedIn: 
       probAfter: trade.probAfter,
     })),
     comments: market.comments.map((comment) => ({ createdAt: comment.createdAt })),
+    marketType: market.type,
   });
   const hours = Math.max(0, (new Date(market.closeAt).getTime() - Date.now()) / 3_600_000);
   const bestYes = market.orderBook.yes[0]?.limitProb ?? market.probability;
@@ -566,10 +571,7 @@ function ScalarRange({ scalar }: { scalar: NonNullable<MarketDetail["scalar"]> }
     <section className="surface mt-4 p-4" data-testid="scalar-range">
       <h2 className="text-sm font-medium text-ink">Expected value</h2>
       <p className="mt-1 text-sm text-secondary">
-        {formatScalarValue(scalar.estimate)}
-        {scalar.unit} · range {formatScalarValue(scalar.low)}
-        {scalar.unit} to {formatScalarValue(scalar.high)}
-        {scalar.unit}
+        {formatScalarMeasure(scalar.estimate, scalar.unit)} · range {formatScalarMeasure(scalar.low, scalar.unit)} to {formatScalarMeasure(scalar.high, scalar.unit)}
       </p>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-pill">
         <div className="h-full rounded-full bg-action" style={{ width: `${Math.max(2, ratio * 100)}%` }} />

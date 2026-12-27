@@ -17,6 +17,17 @@ describe("market brief", () => {
     expect(brief.lastMoveHours).toBeGreaterThan(0);
     expect(brief.kind).toBe("move");
   });
+
+  it("names Higher and Lower on a scalar fill", () => {
+    const brief = marketBrief({
+      now,
+      comments: [],
+      marketType: "SCALAR",
+      trades: [{ amount: 40, outcome: "YES", side: "BUY", createdAt: "2026-11-27T08:00:00.000Z", probBefore: 0.2, probAfter: 0.22 }],
+    });
+    expect(brief.headline).toContain("buy Higher");
+    expect(brief.headline).not.toContain("buy YES");
+  });
 });
 
 describe("alerts and confidence", () => {

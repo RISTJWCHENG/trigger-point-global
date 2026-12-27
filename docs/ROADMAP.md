@@ -20,6 +20,8 @@ Round 13 replaces the two-person flag rule with a resolver role, stores recent s
 
 Round 14 starts an Internet Computer deployment: a router, market shards, ledger shards, and a static copy of the desk. The Next.js app remains the shipped desk. `docs/ICP_MIGRATION.md` lists what is still on SQLite only.
 
+Round 41 caches replica actors and market payloads in the browser, loads the market page from the feed cache, and prints scalar values in the market unit.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

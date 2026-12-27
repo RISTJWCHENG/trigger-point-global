@@ -99,6 +99,12 @@ An Internet Computer deployment sits beside the Next.js app. Rust canisters (`ro
 
 Creating a market debits the ante. Resolution pays shareholders, or refunds invested cash on cancel, through the ledger. A spawn lease makes a second shard install wait. Traders can set a display name. Limit orders, numeric and multiple-choice markets, price points, trade history, portfolio positions, and the command-bar filters run on the canisters. Mainnet install is `scripts/deploy-ic.sh`. The first install, on 10 December 2026, used `--mode install` because the canisters were empty, then left them ready for `--mode upgrade`. The live desk is https://bhxfb-wqaaa-aaaap-qvdjq-cai.icp0.io. Polls, comments, and the social graph are still not migrated.
 
+## Round 41
+
+The replica desk reuses one anonymous `HttpAgent` and one signed-in agent instead of creating four actors on every read. Sign-in and sign-out drop the signed-in cache. Home, portfolio, and notifications keep the last successful payload in memory, so returning to those screens paints immediately and then refreshes. Home asks the registry, the market list, and the feed search together, then fills card activity in parallel. A market card starts `get_market` and `activity` on hover, pointer down, or focus. The market page seeds from that cache, loads the pool and the activity together, and fetches comments (and a poll tally only for categorical, numeric, independent, and poll markets) after the trade desk is on screen. A later refresh updates the page in place.
+
+Scalar cards and the scalar trade desk print the settlement unit (`7.11 launches`, `150.5k USD`) and the real low/high bounds. The slider sits at `(estimate − low) / (high − low)`. The chart heading is Expected value. The brief says buy Higher or buy Lower. The trade preview starts at the same expected value as the headline. The trade column wraps long figures so they stay inside the panel at 1280px and 1440px.
+
 ## Round 40
 
 The card header’s `(Closes …)` / `(Closed …)` label is regular weight, matching the category and the days-left label.
