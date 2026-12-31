@@ -16,6 +16,7 @@ import {
   type HoverThreadPath,
   type RestThreadPaths,
 } from "@/lib/comment-connector";
+import { flowDrawAction } from "@/lib/comment-flow";
 import { holdingNote, splitTradeNote } from "@/lib/comment-note";
 import { parseMarkdown } from "@/lib/markdown";
 import { useI18n } from "./lang";
@@ -702,6 +703,7 @@ function ThreadFlowOverlay({
   hotKey: string | null;
 }) {
   const [path, setPath] = useState<HoverThreadPath | null>(null);
+  const [pathKey, setPathKey] = useState<string | null>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [drawn, setDrawn] = useState(false);
   const holdRef = useRef<HoverThreadPath | null>(null);
@@ -714,6 +716,7 @@ function ThreadFlowOverlay({
       const timer = window.setTimeout(() => {
         holdRef.current = null;
         setPath(null);
+        setPathKey(null);
       }, 320);
       return () => window.clearTimeout(timer);
     }
@@ -736,6 +739,7 @@ function ThreadFlowOverlay({
       });
       holdRef.current = next;
       setPath(next);
+      setPathKey(hotKey);
       setBox({ width: rootBox.width, height: rootBox.height });
     }
 
@@ -765,17 +769,27 @@ function ThreadFlowOverlay({
   }, [articleRef, hotKey]);
 
   useLayoutEffect(() => {
-    if (!hotKey) {
+    const action = flowDrawAction({
+      hotKey,
+      pathKey,
+      animatedKey: animatedKey.current,
+      hasPath: pathKey !== null,
+    });
+    if (action === "clear") {
       animatedKey.current = null;
       setDrawn(false);
       return;
     }
-    if (!path || animatedKey.current === hotKey) return;
+    if (action === "wait") {
+      setDrawn(false);
+      return;
+    }
+    if (action === "keep") return;
     animatedKey.current = hotKey;
     setDrawn(false);
     const frame = window.requestAnimationFrame(() => setDrawn(true));
     return () => window.cancelAnimationFrame(frame);
-  }, [path, hotKey]);
+  }, [pathKey, hotKey]);
 
   const drawnPath = path ?? holdRef.current;
   if (!drawnPath || box.width === 0 || box.height === 0) return null;
