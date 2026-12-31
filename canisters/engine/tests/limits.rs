@@ -26,7 +26,7 @@ fn multiple_numeric_and_scalar_limits_are_fillable() {
     assert!(kind_supports_limits("MULTIPLE"), "MULTIPLE limits must fill");
     assert!(kind_supports_limits("NUMERIC"), "NUMERIC limits must fill");
     assert!(kind_supports_limits("SCALAR"), "SCALAR limits must fill");
-    assert!(reject_limit_kind("INDEPENDENT").unwrap_err().to_lowercase().contains("independent"));
+    assert!(kind_supports_limits("INDEPENDENT"), "INDEPENDENT limits match per answer");
     assert!(reject_limit_kind("POLL").unwrap_err().to_lowercase().contains("poll"));
 }
 
@@ -227,7 +227,8 @@ fn validate_rejects_bad_outcomes_before_a_hold() {
     assert!(validate_limit_outcome("SCALAR", "MAYBE", &[]).unwrap_err().contains("Higher"));
     assert!(validate_limit_outcome("MULTIPLE", "a1", &["a0".into(), "a1".into()]).is_ok());
     assert!(validate_limit_outcome("MULTIPLE", "missing", &["a0".into()]).is_err());
-    assert!(validate_limit_outcome("INDEPENDENT", "a0", &["a0".into()]).is_err());
+    assert!(validate_limit_outcome("INDEPENDENT", "a0:YES", &["a0".into()]).is_ok());
+    assert!(validate_limit_outcome("INDEPENDENT", "a0", &["a0".into()]).is_ok());
 }
 
 #[test]

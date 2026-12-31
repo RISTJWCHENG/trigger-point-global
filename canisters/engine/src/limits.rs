@@ -28,13 +28,12 @@ pub struct FillQuote {
 }
 
 pub fn kind_supports_limits(kind: &str) -> bool {
-    matches!(kind, "BINARY" | "MULTIPLE" | "NUMERIC" | "SCALAR")
+    matches!(kind, "BINARY" | "MULTIPLE" | "NUMERIC" | "SCALAR" | "INDEPENDENT")
 }
 
 pub fn reject_limit_kind(kind: &str) -> Result<(), String> {
     match kind {
-        "BINARY" | "MULTIPLE" | "NUMERIC" | "SCALAR" => Ok(()),
-        "INDEPENDENT" => Err("Limit orders are not available on independent markets".into()),
+        "BINARY" | "MULTIPLE" | "NUMERIC" | "SCALAR" | "INDEPENDENT" => Ok(()),
         "POLL" => Err("Limit orders are not available on polls".into()),
         _ => Err("limit orders are not available on this market".into()),
     }
@@ -224,6 +223,13 @@ pub fn validate_limit_outcome(kind: &str, outcome: &str, answer_ids: &[String]) 
             return Err("Choose Higher or Lower".into());
         }
         return Ok(());
+    }
+    if kind == "INDEPENDENT" {
+        let (answer, _) = crate::mechanics::parse_independent_side(outcome)?;
+        if answer_ids.iter().any(|id| id == &answer) {
+            return Ok(());
+        }
+        return Err("Choose an answer".into());
     }
     if answer_ids.iter().any(|id| id == outcome) {
         Ok(())

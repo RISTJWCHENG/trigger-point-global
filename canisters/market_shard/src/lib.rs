@@ -190,23 +190,27 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         return Ok(receipt);
     }
     if let Some((snapshot, trading_balance)) = trading::take_buy(&user.to_text(), &slug, amount)? {
+        let matched = extra::match_charged_taker(&slug, user, &outcome, amount, None, None).await.unwrap_or((0.0, 0.0));
+        let pool_amount = (amount - matched.0).max(0.0);
         let applied = MARKETS.with(|map| {
         let mut map = map.borrow_mut();
         let Some(mut market) = map.get(&slug) else {
             return Err("market not found".into());
         };
-        if let Err(error) = MarketGate::claim_version(market.version, seen) {
-            return Err(error);
-        }
         if market.resolution.is_some() {
             return Err("market is resolved".into());
         }
-        let trade = buy_binary(pool_of(&market), yes, amount)?;
+        if pool_amount < 1e-6 {
+            let shares = matched.1;
+            let after = market.probability;
+            return Ok(format!("{shares}|{after}"));
+        }
+        let trade = buy_binary(pool_of(&market), yes, pool_amount)?;
         market.yes = trade.pool.yes;
         market.no = trade.pool.no;
         market.probability = trade.after;
-        market.volume += amount;
-        market.pot += amount;
+        market.volume += pool_amount;
+        market.pot += pool_amount;
         if yes {
             bump_shares(&mut market.shares_yes, user, trade.shares);
         } else {
@@ -215,7 +219,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         market.traders = holder_count(&market);
         market.version += 1;
         let after = trade.after;
-        let shares = trade.shares;
+        let shares = trade.shares + matched.1;
         map.insert(slug.clone(), market);
         Ok(format!("{shares}|{after}"))
     });
@@ -249,23 +253,25 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         extra::schedule_fill(&slug);
         return Ok(receipt);
     }
+    let matched = extra::match_charged_taker(&slug, user, &outcome, amount, None, None).await.unwrap_or((0.0, 0.0));
+    let pool_amount = (amount - matched.0).max(0.0);
     let applied = MARKETS.with(|map| {
         let mut map = map.borrow_mut();
         let Some(mut market) = map.get(&slug) else {
             return Err("market not found".into());
         };
-        if let Err(error) = MarketGate::claim_version(market.version, seen) {
-            return Err(error);
-        }
         if market.resolution.is_some() {
             return Err("market is resolved".into());
         }
-        let trade = buy_binary(pool_of(&market), yes, amount)?;
+        if pool_amount < 1e-6 {
+            return Ok(format!("{}|{}", matched.1, market.probability));
+        }
+        let trade = buy_binary(pool_of(&market), yes, pool_amount)?;
         market.yes = trade.pool.yes;
         market.no = trade.pool.no;
         market.probability = trade.after;
-        market.volume += amount;
-        market.pot += amount;
+        market.volume += pool_amount;
+        market.pot += pool_amount;
         if yes {
             bump_shares(&mut market.shares_yes, user, trade.shares);
         } else {
@@ -274,7 +280,7 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         market.traders = holder_count(&market);
         market.version += 1;
         let after = trade.after;
-        let shares = trade.shares;
+        let shares = trade.shares + matched.1;
         map.insert(slug.clone(), market);
         Ok(format!("{shares}|{after}"))
     });

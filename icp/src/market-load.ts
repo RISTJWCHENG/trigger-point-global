@@ -177,7 +177,22 @@ export function applyActivity(detail: MarketDetail, row: Record<string, unknown>
     answers: detail.answers,
     trades: detail.trades.map((trade) => ({ at: Date.parse(trade.createdAt), outcome: trade.outcome, side: trade.side, amount: trade.amount, shares: trade.shares })),
   });
-  detail.limitOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN").map((order) => {
+  const openOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN");
+  const bookSide = (want: "YES" | "NO") => {
+    const totals = new Map<number, number>();
+    for (const order of openOrders) {
+      const raw = text(order.outcome);
+      const side = raw.endsWith(":NO") || raw === "NO" ? "NO" : raw.endsWith(":YES") || raw === "YES" ? "YES" : "";
+      if (side !== want) continue;
+      const price = Math.round(Number(order.limit_prob) * 1000) / 1000;
+      totals.set(price, (totals.get(price) ?? 0) + Number(order.remaining));
+    }
+    return [...totals.entries()].map(([limitProb, amount]) => ({ limitProb, amount })).sort((a, b) => b.limitProb - a.limitProb);
+  };
+  if (detail.type === "BINARY" || detail.type === "SCALAR" || detail.type === "INDEPENDENT") {
+    detail.orderBook = { yes: bookSide("YES"), no: bookSide("NO") };
+  }
+  detail.limitOrders = openOrders.map((order) => {
     const raw = text(order.outcome);
     const outcome = detail.type === "SCALAR" ? (raw === "NO" ? "Lower" : raw === "YES" ? "Higher" : raw) : raw;
     return {

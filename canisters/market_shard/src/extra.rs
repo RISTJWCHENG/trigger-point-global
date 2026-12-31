@@ -1284,6 +1284,253 @@ fn apply_quoted_fill(slug: &str, quote: &FillQuote) -> Result<(), String> {
     Ok(())
 }
 
+fn book_orders(slug: &str, answer: Option<&str>) -> Vec<tpg_engine::book::BookOrder> {
+    let tail = load_tail(slug);
+    tail.orders
+        .iter()
+        .enumerate()
+        .filter(|(_, order)| order.status == "OPEN" && order.remaining >= 1.0)
+        .filter_map(|(seq, order)| {
+            let outcome = if let Some(answer) = answer {
+                let prefix = format!("{answer}:");
+                order.outcome.strip_prefix(&prefix)?.to_string()
+            } else {
+                order.outcome.clone()
+            };
+            if outcome != "YES" && outcome != "NO" {
+                return None;
+            }
+            Some(tpg_engine::book::BookOrder {
+                id: order.id.clone(),
+                user: order.user.to_text(),
+                outcome,
+                limit_prob: order.limit_prob,
+                remaining: order.remaining,
+                seq: seq as u64,
+            })
+        })
+        .collect()
+}
+
+fn binary_pool_for(slug: &str, answer: Option<&str>) -> Result<(tpg_engine::cpmm::Pool, bool), String> {
+    let tail = load_tail(slug);
+    if let Some(answer) = answer {
+        let row = tail.answers.iter().find(|row| row.id == answer).ok_or("Choose an answer")?;
+        let pool = tpg_engine::mechanics::independent_pool(row.pool, row.probability)?;
+        return Ok((pool, true));
+    }
+    let market = MARKETS.with(|map| map.borrow().get(&slug.to_string())).ok_or("market not found")?;
+    Ok((crate::pool_of(&market), false))
+}
+
+/// Match a charged taker against resting makers. Caller holds the market gate.
+/// Returns taker spend and shares filled on the book. The pool is not moved.
+pub async fn match_charged_taker(
+    slug: &str,
+    taker: Principal,
+    outcome: &str,
+    amount: f64,
+    limit: Option<f64>,
+    independent_answer: Option<&str>,
+) -> Result<(f64, f64), String> {
+    let taker_yes = if let Some(answer) = independent_answer {
+        outcome == format!("{answer}:YES") || outcome == "YES" || !outcome.ends_with(":NO")
+    } else {
+        outcome == "YES"
+    };
+    let (pool, _) = binary_pool_for(slug, independent_answer)?;
+    let orders = book_orders(slug, independent_answer);
+    let plan = tpg_engine::book::plan_binary_take(pool, taker_yes, amount, limit, &taker.to_text(), &orders)?;
+    let mut spent = 0.0;
+    let mut shares = 0.0;
+    let version = MARKETS.with(|map| map.borrow().get(&slug.to_string()).map(|market| market.version).unwrap_or(0));
+    for (index, fill) in plan.matches.iter().enumerate() {
+        let parent = format!("limit:{}:{slug}", fill.maker_id);
+        let child = format!("match:{}:{slug}:{version}:{index}", fill.maker_id);
+        let peeled: Result<(), String> = ledger_call("peel", (parent.clone(), child.clone(), fill.maker_amount)).await?;
+        if peeled.is_err() {
+            break;
+        }
+        let committed: Result<(), String> = ledger_call("commit", (child.clone(),)).await?;
+        if committed.is_err() {
+            restore_peeled(parent, child).await;
+            break;
+        }
+        apply_book_match(slug, taker, outcome, independent_answer, fill, taker_yes)?;
+        spent += fill.taker_amount;
+        shares += fill.shares;
+        if load_tail(slug).orders.iter().find(|order| order.id == fill.maker_id).map(|order| order.status != "OPEN").unwrap_or(false) {
+            let _ = ledger_call::<Result<(), String>>("release", (parent,)).await;
+        }
+    }
+    Ok((spent, shares))
+}
+
+fn apply_book_match(
+    slug: &str,
+    taker: Principal,
+    outcome: &str,
+    independent_answer: Option<&str>,
+    fill: &tpg_engine::book::BookMatch,
+    taker_yes: bool,
+) -> Result<(), String> {
+    let mut tail = load_tail(slug);
+    let maker = tail.orders.iter().find(|order| order.id == fill.maker_id).cloned().ok_or("maker missing")?;
+    if let Some(order) = tail.orders.iter_mut().find(|order| order.id == fill.maker_id) {
+        order.remaining = (order.remaining - fill.maker_amount).max(0.0);
+        if order.remaining < 1.0 {
+            order.remaining = 0.0;
+            order.status = "FILLED".into();
+        }
+    }
+    let maker_side = if let Some(answer) = independent_answer {
+        maker.outcome.clone()
+    } else {
+        maker.outcome.clone()
+    };
+    let taker_side = if independent_answer.is_some() {
+        outcome.to_string()
+    } else if taker_yes {
+        "YES".into()
+    } else {
+        "NO".into()
+    };
+    bump_book(&mut tail, maker.user, &maker_side, fill.shares, fill.maker_amount);
+    let now = ic_cdk::api::time() / 1_000_000;
+    let maker_trade = format!("{slug}:{}", tail.trades.len());
+    push_cap(
+        &mut tail.trades,
+        TradeRow {
+            id: maker_trade,
+            user: maker.user,
+            name: String::new(),
+            outcome: maker_side,
+            side: "BUY".into(),
+            amount: fill.maker_amount,
+            shares: fill.shares,
+            before: fill.yes_price,
+            after: fill.yes_price,
+            at: now,
+        },
+    );
+    let collateral = fill.taker_amount + fill.maker_amount;
+    save_tail(slug, tail);
+    edit_market(slug, |market| {
+        market.pot += collateral;
+        market.volume += collateral;
+        if independent_answer.is_none() {
+            if taker_yes {
+                bump_share(&mut market.shares_yes, taker, fill.shares);
+                bump_share(&mut market.shares_no, maker.user, fill.shares);
+            } else {
+                bump_share(&mut market.shares_no, taker, fill.shares);
+                bump_share(&mut market.shares_yes, maker.user, fill.shares);
+            }
+        }
+        market.version += 1;
+    });
+    let _ = outcome;
+    Ok(())
+}
+
+/// Spend a resting limit against opposing makers. Caller does not hold the gate.
+pub async fn match_resting_limit(slug: &str, order_id: &str) -> Result<f64, String> {
+    let tail = load_tail(slug);
+    let Some(order) = tail.orders.iter().find(|row| row.id == order_id && row.status == "OPEN").cloned() else {
+        return Ok(0.0);
+    };
+    let kind = tail.kind.clone();
+    if kind == "MULTIPLE" || kind == "NUMERIC" || kind == "POLL" {
+        return Ok(0.0);
+    }
+    let answer = if kind == "INDEPENDENT" {
+        tpg_engine::mechanics::parse_independent_side(&order.outcome).ok().map(|(id, _)| id)
+    } else {
+        None
+    };
+    let token = GATE.with(|gate| gate.borrow_mut().enter(slug))?;
+    let taker_yes = order.outcome == "YES" || order.outcome.ends_with(":YES");
+    let (pool, _) = match binary_pool_for(slug, answer.as_deref()) {
+        Ok(value) => value,
+        Err(error) => {
+            leave_gate(slug, token);
+            return Err(error);
+        }
+    };
+    let plan = match tpg_engine::book::plan_binary_take(
+        pool,
+        taker_yes,
+        order.remaining,
+        Some(order.limit_prob),
+        &order.user.to_text(),
+        &book_orders(slug, answer.as_deref()),
+    ) {
+        Ok(plan) => plan,
+        Err(error) => {
+            leave_gate(slug, token);
+            return Err(error);
+        }
+    };
+    let planned: f64 = plan.matches.iter().map(|fill| fill.taker_amount).sum();
+    if planned < 1e-8 {
+        leave_gate(slug, token);
+        return Ok(0.0);
+    }
+    let parent = format!("limit:{order_id}:{slug}");
+    let child = format!("take:{order_id}:{slug}");
+    let peeled: Result<(), String> = match ledger_call("peel", (parent.clone(), child.clone(), planned)).await {
+        Ok(value) => value,
+        Err(error) => {
+            leave_gate(slug, token);
+            return Err(error);
+        }
+    };
+    if let Err(error) = peeled {
+        leave_gate(slug, token);
+        return Err(error);
+    }
+    let committed: Result<(), String> = match ledger_call("commit", (child.clone(),)).await {
+        Ok(value) => value,
+        Err(error) => {
+            restore_peeled(parent.clone(), child).await;
+            leave_gate(slug, token);
+            return Err(error);
+        }
+    };
+    if let Err(error) = committed {
+        restore_peeled(parent.clone(), child).await;
+        leave_gate(slug, token);
+        return Err(error);
+    }
+    let matched = match_charged_taker(slug, order.user, &order.outcome, planned, Some(order.limit_prob), answer.as_deref()).await;
+    let spent = matched.as_ref().map(|value| value.0).unwrap_or(0.0);
+    if spent + 1e-6 < planned {
+        let _ = ledger_call::<Result<(), String>>("refund_commit", (child,)).await;
+        // refund_commit returns the whole child. Re-commit the spent slice if any matched.
+        if spent > 1e-8 {
+            let redo = format!("take:{order_id}:{slug}:redo");
+            let _ = ledger_call::<Result<(), String>>("peel", (parent.clone(), redo.clone(), spent)).await;
+            let _ = ledger_call::<Result<(), String>>("commit", (redo,)).await;
+        }
+    }
+    if spent > 1e-8 {
+        let mut tail = load_tail(slug);
+        if let Some(row) = tail.orders.iter_mut().find(|row| row.id == order_id) {
+            row.remaining = (row.remaining - spent).max(0.0);
+            if row.remaining < 1.0 {
+                row.remaining = 0.0;
+                row.status = "FILLED".into();
+            }
+        }
+        save_tail(slug, tail);
+    }
+    if load_tail(slug).orders.iter().find(|row| row.id == order_id).map(|row| row.status != "OPEN").unwrap_or(false) {
+        let _ = ledger_call::<Result<(), String>>("release", (parent,)).await;
+    }
+    leave_gate(slug, token);
+    matched.map(|value| value.0)
+}
+
 pub async fn fill_one(slug: &str) -> Result<(), String> {
     if kind_of(slug) == "SCALAR" {
         prepare_scalar(slug)?;
@@ -1493,6 +1740,7 @@ async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64
         return Err(error);
     }
     leave_gate(&slug, token);
+    let _ = match_resting_limit(&slug, &idem).await;
     let _ = fill_one(&slug).await;
     schedule_fill(&slug);
     Ok(limit_receipt(&slug, &idem, amount))

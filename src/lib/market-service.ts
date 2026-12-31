@@ -845,14 +845,18 @@ export async function placeLimitOrder(
     const dbMarket = await loadOpen(tx, slug);
     if (dbMarket.resolution) throw new TradeError("This market is already resolved");
     if (dbMarket.type === "POLL") throw new TradeError("Limit orders are not available on polls");
-    if (dbMarket.type === "INDEPENDENT") throw new TradeError("Limit orders are not available on independent markets");
     let outcome = "";
     let answerId = "";
-    if (dbMarket.type === "BINARY" || dbMarket.type === "SCALAR") {
+    if (dbMarket.type === "BINARY" || dbMarket.type === "SCALAR" || dbMarket.type === "INDEPENDENT") {
       if (input.outcome !== "YES" && input.outcome !== "NO") {
         throw new TradeError(dbMarket.type === "SCALAR" ? "Choose Higher or Lower" : "Choose YES or NO");
       }
       outcome = input.outcome;
+      if (dbMarket.type === "INDEPENDENT") {
+        const answer = dbMarket.answers.find((item) => item.id === input.answerId);
+        if (!answer) throw new TradeError("Choose an answer");
+        answerId = answer.id;
+      }
     } else {
       const answer = dbMarket.answers.find((item) => item.id === input.answerId);
       if (!answer) throw new TradeError("Choose an answer");
