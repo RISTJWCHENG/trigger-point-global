@@ -197,7 +197,9 @@ export function MarketView({ market, user, initialOutcome }: { market: MarketDet
         {market.type === "NUMERIC" && <Histogram market={viewMarket} selected={answerId} onSelect={setAnswerId} />}
         {market.type === "POLL" && <PollBoard market={market} signedIn={Boolean(user)} />}
         <Description text={market.description} />
-        {market.type === "BINARY" && <OrderBook book={market.orderBook} />}
+        {(market.type === "BINARY" || market.type === "SCALAR" || market.type === "INDEPENDENT") && (
+          <OrderBook book={market.orderBook} scalar={market.type === "SCALAR"} answers={market.type === "INDEPENDENT" ? market.answers : undefined} answerBooks={market.answerBooks} />
+        )}
         <Tabs market={market} signedIn={Boolean(user)} user={user} />
         {market.related.length > 0 && (
           <section className="mt-6" data-testid="related-markets">
@@ -525,16 +527,39 @@ function SubsidyModal({ slug, balance, onClose }: { slug: string; balance: numbe
   );
 }
 
-function OrderBook({ book }: { book: MarketDetail["orderBook"] }) {
+function OrderBook({
+  book,
+  scalar,
+  answers,
+  answerBooks,
+}: {
+  book: MarketDetail["orderBook"];
+  scalar?: boolean;
+  answers?: MarketDetail["answers"];
+  answerBooks?: MarketDetail["answerBooks"];
+}) {
   const { t } = useI18n();
+  const books = answerBooks && answerBooks.length > 0
+    ? answerBooks.map((row) => ({
+        key: row.answerId,
+        label: answers?.find((answer) => answer.id === row.answerId)?.text ?? row.answerId,
+        yes: row.yes,
+        no: row.no,
+      }))
+    : [{ key: "market", label: "", yes: book.yes, no: book.no }];
   return (
     <section className="surface mt-4 p-4" data-testid="order-book">
       <h2 className="text-sm font-medium text-ink">{t("orderBook")}</h2>
       <p className="mt-0.5 text-xs text-muted">{t("orderBookBody")}</p>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
-        <BookSide title={t("yesBids")} rows={book.yes} tone="yes" empty={t("noOrders")} />
-        <BookSide title={t("noBids")} rows={book.no} tone="no" empty={t("noOrders")} />
-      </div>
+      {books.map((row) => (
+        <div key={row.key} className="mt-3" data-testid={row.key === "market" ? undefined : `order-book-${row.key}`}>
+          {row.label ? <h3 className="text-sm text-ink">{row.label}</h3> : null}
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <BookSide title={scalar ? "Higher bids" : t("yesBids")} rows={row.yes} tone="yes" empty={t("noOrders")} />
+            <BookSide title={scalar ? "Lower bids" : t("noBids")} rows={row.no} tone="no" empty={t("noOrders")} />
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

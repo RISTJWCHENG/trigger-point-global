@@ -138,14 +138,14 @@ export function BetPanel({
     }
     if (busy.current) return;
     busy.current = true;
-    const marketOrder = !(side === "BUY" && orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT");
+    const marketOrder = !(side === "BUY" && orderType === "LIMIT" && market.type !== "POLL");
     const snapshot = { wallet: shownWallet, fast: shownFast };
     if (!marketOrder) setPending(true);
     try {
       if (!marketOrder) {
         const result = await postJson<{ status: string; remaining: number; probability: number }>(`/api/markets/${market.slug}/limit`, {
           amount: stake,
-          outcome: binaryLike ? outcome : undefined,
+          outcome: binaryLike || market.type === "INDEPENDENT" ? outcome : undefined,
           answerId: binaryLike ? undefined : answerId,
           limitProb: limitPct / 100,
         });
@@ -380,7 +380,7 @@ export function BetPanel({
         <p className="mt-2 text-[11px] leading-snug text-muted">Multiple winners: each answer resolves YES or NO on its own. Prices do not have to sum to 100%.</p>
       )}
 
-      {market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" && (
+      {market.type !== "POLL" && side === "BUY" && (
         <div className="seg mt-3" role="group" aria-label="Order type">
           {(["MARKET", "LIMIT"] as const).map((item) => (
             <button
@@ -397,7 +397,7 @@ export function BetPanel({
         </div>
       )}
 
-      {market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" && orderType === "LIMIT" && (
+      {market.type !== "POLL" && side === "BUY" && orderType === "LIMIT" && (
         <label className="mt-3 block text-xs text-secondary">
           Limit · <span className="num text-ink">{limitPct}%</span>
           <input
@@ -545,7 +545,7 @@ export function BetPanel({
             (orderType === "LIMIT" && pending) ||
             (side === "BUY" &&
               (shownFast !== null ? stake > (shownFast ?? 0) + (shownWallet ?? 0) + 1e-6 : shownWallet !== null && stake > shownWallet + 1e-6)) ||
-            (orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT" && side === "BUY" ? !(stake >= 1) : !preview)
+            (orderType === "LIMIT" && market.type !== "POLL" && side === "BUY" ? !(stake >= 1) : !preview)
           }
           onClick={() => void submit()}
           className={cn("btn-primary h-11 w-full text-base", compact ? "sticky bottom-0 z-10 mt-3" : "mt-4")}
@@ -554,7 +554,7 @@ export function BetPanel({
             ? t("submitting")
             : side === "SELL"
               ? t("sellShares")
-              : orderType === "LIMIT" && market.type !== "POLL" && market.type !== "INDEPENDENT"
+              : orderType === "LIMIT" && market.type !== "POLL"
                 ? t("placeLimit")
                 : market.type === "SCALAR"
                   ? `${t("buy")} ${outcome === "YES" ? "Higher" : "Lower"}`

@@ -249,7 +249,9 @@ async function handleApi(url: string, init?: RequestInit) {
       const parsed = parseBuyReceipt(raw);
       return Response.json({ amount: parsed.shares, probAfter: parsed.probAfter, realizedPnl: 0, tradingBalance: parsed.trading });
     }
-    const outcome = text(body.outcome) || text(body.answerId) || "YES";
+    const outcome = text(body.answerId) && (text(body.outcome) === "YES" || text(body.outcome) === "NO")
+      ? encodeIndependentSide(text(body.answerId), text(body.outcome) as "YES" | "NO")
+      : text(body.outcome) || text(body.answerId) || "YES";
     const raw = ok((await market.place_limit(slug, outcome, Number(body.amount), Number(body.limitProb), idem)) as { Ok?: string; Err?: string }) as string;
     const [status, remaining, probability] = raw.split("|");
     return Response.json({ status, remaining: Number(remaining), probability: Number(probability) });

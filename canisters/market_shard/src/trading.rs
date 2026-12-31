@@ -113,6 +113,14 @@ pub fn restore(snapshot: TradingBook) {
     save(&snapshot);
 }
 
+/// Credit `amount` back to this user and drop the same slice from this market's escrow.
+pub fn refund_buy(user: &str, slug: &str, amount: f64) -> Result<f64, String> {
+    let mut book = load();
+    let next = book.refund_buy(user, slug, amount)?;
+    save(&book);
+    Ok(next)
+}
+
 fn idem_get(key: &str) -> Option<String> {
     IDEM.with(|map| map.borrow().get(&key.to_string()))
 }

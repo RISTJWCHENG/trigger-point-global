@@ -116,6 +116,25 @@ impl TradingBook {
         Ok(next)
     }
 
+    /// Return an unspent buy slice to this user and this market's escrow.
+    /// Other users and other markets stay as they are.
+    pub fn refund_buy(&mut self, user: &str, slug: &str, amount: f64) -> Result<f64, String> {
+        if amount <= 1e-12 {
+            return Ok(self.balance(user));
+        }
+        if !(amount > 0.0) || !amount.is_finite() {
+            return Err("amount must be positive".into());
+        }
+        let escrow = self.escrow_of(slug);
+        if escrow + 1e-9 < amount {
+            return Err("escrow is short".into());
+        }
+        self.set_escrow(slug, escrow - amount);
+        let next = self.credit(user, amount);
+        self.net(slug);
+        Ok(next)
+    }
+
     /// Debit the trading balance before any inter-canister withdraw.
     pub fn begin_withdraw(&mut self, user: &str, amount: f64) -> Result<f64, String> {
         self.debit(user, amount)
