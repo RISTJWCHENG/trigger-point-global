@@ -80,11 +80,15 @@ impl LedgerBook {
         if !(amount > 0.0) || !amount.is_finite() {
             return Err("amount must be positive".into());
         }
-        if let Some(existing) = self.reserves.get(key) {
+        if let Some(existing) = self.reserves.get(key).cloned() {
             if existing.user == user && existing.market == market && (existing.amount - amount).abs() < 1e-9 {
-                return Ok(());
+                if existing.state != ReserveState::Released {
+                    return Ok(());
+                }
+                // A released key may be reserved again with the same terms after a failed place.
+            } else {
+                return Err("idempotency key reused with different terms".into());
             }
-            return Err("idempotency key reused with different terms".into());
         }
         let bal = self.balance(user);
         if bal + 1e-9 < amount {
@@ -201,18 +205,60 @@ impl LedgerBook {
     }
 
     /// Refunds reservations that were never committed. Committed money stays in the pot.
+    /// Returns the released keys so a market shard can close the matching orders.
     pub fn expire(&mut self, now: u64) -> usize {
+        self.expire_keys(now).len()
+    }
+
+    pub fn expire_keys(&mut self, now: u64) -> Vec<String> {
         let keys: Vec<String> = self
             .reserves
             .iter()
             .filter(|(_, row)| row.state == ReserveState::Reserved && row.expires_at <= now)
             .map(|(key, _)| key.clone())
             .collect();
+        for key in &keys {
+            let _ = self.release(key);
+        }
+        keys
+    }
+
+    pub fn reserved_count(&self) -> usize {
+        self.reserves.values().filter(|row| row.state == ReserveState::Reserved).count()
+    }
+
+    pub fn closed_count(&self) -> usize {
+        self.reserves
+            .values()
+            .filter(|row| row.state == ReserveState::Released || row.state == ReserveState::Committed)
+            .count()
+    }
+
+    /// Drops Released or Committed rows whose retain-until time has passed.
+    /// Rows with `expires_at == u64::MAX` stay, so older books keep their idempotency keys.
+    pub fn prune_closed(&mut self, now: u64) -> usize {
+        let keys: Vec<String> = self
+            .reserves
+            .iter()
+            .filter(|(_, row)| {
+                (row.state == ReserveState::Released || row.state == ReserveState::Committed)
+                    && row.expires_at != u64::MAX
+                    && row.expires_at <= now
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
         let count = keys.len();
         for key in keys {
-            let _ = self.release(&key);
+            self.reserves.remove(&key);
         }
         count
+    }
+
+    pub fn is_reserved(&self, key: &str) -> bool {
+        self.reserves
+            .get(key)
+            .map(|row| row.state == ReserveState::Reserved && row.amount > 1e-9)
+            .unwrap_or(false)
     }
 
     /// Move `amount` out of an open reservation into a new reserved key.
@@ -273,18 +319,26 @@ impl LedgerBook {
         if parent_row.user != child_row.user || parent_row.market != child_row.market {
             return Err("fill key reused".into());
         }
-        if parent_row.state == ReserveState::Committed {
-            return Err("already committed".into());
+        if parent_row.state != ReserveState::Reserved {
+            // Never revive a parent that was already released or committed.
+            return self.release(child);
         }
         if let Some(row) = self.reserves.get_mut(parent) {
             row.amount += child_row.amount;
-            row.state = ReserveState::Reserved;
         }
         if let Some(row) = self.reserves.get_mut(child) {
             row.state = ReserveState::Released;
             row.amount = 0.0;
         }
         Ok(())
+    }
+
+    /// Puts a peeled slice back, or refunds it to the user if the parent cannot take it.
+    pub fn restore_peel(&mut self, parent: &str, child: &str) -> Result<(), String> {
+        match self.unpeel(parent, child) {
+            Ok(()) => Ok(()),
+            Err(_) => self.release(child),
+        }
     }
 
     pub fn credit_from_pot(&mut self, market: &str, user: &str, amount: f64) -> Result<(), String> {

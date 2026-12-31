@@ -98,6 +98,43 @@ thread_local! {
     static TAILS: RefCell<StableBTreeMap<String, Tail, crate::Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(4))),
     ));
+    /// slug\nid -> hold expiry. New map. Tail encoding is unchanged.
+    static ORDER_EXPIRY: RefCell<StableBTreeMap<String, u64, crate::Memory>> = RefCell::new(StableBTreeMap::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(7))),
+    ));
+}
+
+fn expiry_key(slug: &str, id: &str) -> String {
+    format!("{slug}\n{id}")
+}
+
+fn stamp_order_expiry(slug: &str, id: &str) {
+    let expires_at = ic_cdk::api::time().saturating_add(LIMIT_HOLD_NS);
+    ORDER_EXPIRY.with(|map| map.borrow_mut().insert(expiry_key(slug, id), expires_at));
+}
+
+fn order_expiry(slug: &str, id: &str) -> Option<u64> {
+    ORDER_EXPIRY.with(|map| map.borrow().get(&expiry_key(slug, id)))
+}
+
+fn hide_expired_orders(slug: &str, tail: &mut Tail) {
+    let now = ic_cdk::api::time();
+    for order in &mut tail.orders {
+        if !tpg_engine::limits::order_visible_as_open(&order.status, order_expiry(slug, &order.id), now) && order.status == "OPEN" {
+            order.status = tpg_engine::limits::status_after_expired_hold("OPEN");
+            order.remaining = 0.0;
+        }
+    }
+}
+
+fn persist_expired_orders(slug: &str) {
+    let mut tail = load_tail(slug);
+    let before = tail.orders.iter().filter(|order| order.status == "OPEN").count();
+    hide_expired_orders(slug, &mut tail);
+    let after = tail.orders.iter().filter(|order| order.status == "OPEN").count();
+    if after != before {
+        save_tail(slug, tail);
+    }
 }
 
 fn load_tail(slug: &str) -> Tail {
@@ -1119,6 +1156,25 @@ fn close_unfunded_order(slug: &str, id: &str) {
     }
 }
 
+async fn restore_peeled(parent: String, child: String) {
+    let unpeeled: Result<Result<(), String>, String> = ledger_call("unpeel", (parent.clone(), child.clone())).await;
+    match unpeeled {
+        Ok(Ok(())) => {}
+        other => {
+            ic_cdk::println!("unpeel failed for {child}: {other:?}");
+            let released: Result<Result<(), String>, String> = ledger_call("release", (child.clone(),)).await;
+            if !matches!(released, Ok(Ok(()))) {
+                ic_cdk::println!("release after unpeel failed for {child}: {released:?}");
+                let refunded: Result<Result<(), String>, String> = ledger_call("refund_commit", (child.clone(),)).await;
+                if !matches!(refunded, Ok(Ok(()))) {
+                    ic_cdk::println!("refund after unpeel failed for {child}: {refunded:?}");
+                }
+            }
+        }
+    }
+    let _ = parent;
+}
+
 fn apply_quoted_fill(slug: &str, quote: &FillQuote) -> Result<(), String> {
     let mut tail = load_tail(slug);
     let Some(order) = tail.orders.iter().find(|order| order.id == quote.order_id && order.status == "OPEN").cloned() else {
@@ -1232,6 +1288,7 @@ pub async fn fill_one(slug: &str) -> Result<(), String> {
     if kind_of(slug) == "SCALAR" {
         prepare_scalar(slug)?;
     }
+    persist_expired_orders(slug);
     let token = GATE.with(|gate| gate.borrow_mut().enter(slug))?;
     let quoted = quote_market(slug);
     let Some(quote) = quoted else {
@@ -1269,20 +1326,20 @@ pub async fn fill_one(slug: &str) -> Result<(), String> {
     let version_ok = MARKETS.with(|map| map.borrow().get(&slug.to_string()).map(|market| market.version == seen).unwrap_or(false));
     let same_quote = fresh.as_ref().map(|next| next.order_id == quote.order_id && (next.spend - quote.spend).abs() < 1e-6).unwrap_or(false);
     if !still_open || !version_ok || !same_quote {
-        let _ = ledger_call::<Result<(), String>>("unpeel", (parent, child)).await;
+        restore_peeled(parent, child).await;
         leave_gate(slug, token);
         return Ok(());
     }
     let committed: Result<(), String> = match ledger_call("commit", (child.clone(),)).await {
         Ok(value) => value,
         Err(error) => {
-            let _ = ledger_call::<Result<(), String>>("unpeel", (parent, child)).await;
+            restore_peeled(parent, child).await;
             leave_gate(slug, token);
             return Err(error);
         }
     };
     if let Err(error) = committed {
-        let _ = ledger_call::<Result<(), String>>("unpeel", (parent, child)).await;
+        restore_peeled(parent, child).await;
         leave_gate(slug, token);
         return Err(error);
     }
@@ -1305,13 +1362,21 @@ pub async fn fill_one(slug: &str) -> Result<(), String> {
     // so the refund is not also still reserved on the book.
     let _ = ledger_call::<Result<(), String>>("refund_commit", (child,)).await;
     let mut tail = load_tail(slug);
+    let mut release_parent = false;
     if let Some(order) = tail.orders.iter_mut().find(|order| order.id == quote.order_id && order.status == "OPEN") {
         order.remaining = (order.remaining - quote.spend).max(0.0);
         if order.remaining < 1.0 {
             order.remaining = 0.0;
             order.status = "CANCELLED".into();
+            release_parent = true;
         }
         save_tail(slug, tail);
+    }
+    if release_parent {
+        let released: Result<Result<(), String>, String> = ledger_call("release", (parent,)).await;
+        if !matches!(released, Ok(Ok(()))) {
+            ic_cdk::println!("release leftover hold failed: {released:?}");
+        }
     }
     applied
 }
@@ -1365,6 +1430,7 @@ async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64
     if kind_of(&slug) == "SCALAR" {
         prepare_scalar(&slug)?;
     }
+    persist_expired_orders(&slug);
     market_open_for_limit(&slug)?;
     let tail = load_tail(&slug);
     validate_limit_outcome(&tail.kind, &outcome, &answer_ids(&tail))?;
@@ -1375,15 +1441,37 @@ async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64
         schedule_fill(&slug);
         return Ok(limit_receipt(&slug, &idem, amount));
     }
-    let key = format!("limit:{idem}:{slug}");
-    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, LIMIT_HOLD_NS)).await?;
-    if let Err(error) = reserved {
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    if let Err(error) = market_open_for_limit(&slug) {
+        leave_gate(&slug, token);
         return Err(error);
     }
-    let token = match GATE.with(|gate| gate.borrow_mut().enter(&slug)) {
-        Ok(token) => token,
-        Err(error) => return Err(error),
+    let tail = load_tail(&slug);
+    if let Err(error) = validate_limit_outcome(&tail.kind, &outcome, &answer_ids(&tail)) {
+        leave_gate(&slug, token);
+        return Err(error);
+    }
+    if let Some(existing) = tail.orders.iter().find(|order| order.id == idem) {
+        let same_user = existing.user == user;
+        leave_gate(&slug, token);
+        if !same_user {
+            return Err("idempotency key reused with different terms".into());
+        }
+        schedule_fill(&slug);
+        return Ok(limit_receipt(&slug, &idem, amount));
+    }
+    let key = format!("limit:{idem}:{slug}");
+    let reserved: Result<(), String> = match ledger_call("reserve", (key.clone(), user, slug.clone(), amount, LIMIT_HOLD_NS)).await {
+        Ok(value) => value,
+        Err(error) => {
+            leave_gate(&slug, token);
+            return Err(error);
+        }
     };
+    if let Err(error) = reserved {
+        leave_gate(&slug, token);
+        return Err(error);
+    }
     let placed = (|| {
         market_open_for_limit(&slug)?;
         let mut tail = load_tail(&slug);
@@ -1393,13 +1481,18 @@ async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64
         }
         tail.orders.push(OrderRow { id: idem.clone(), user, outcome: outcome.clone(), limit_prob, remaining: amount, status: "OPEN".into() });
         save_tail(&slug, tail);
+        stamp_order_expiry(&slug, &idem);
         Ok(())
     })();
-    leave_gate(&slug, token);
     if let Err(error) = placed {
-        let _ = ledger_call::<Result<(), String>>("release", (key,)).await;
+        let released: Result<Result<(), String>, String> = ledger_call("release", (key,)).await;
+        leave_gate(&slug, token);
+        if !matches!(released, Ok(Ok(()))) {
+            ic_cdk::println!("release after failed place_limit: {released:?}");
+        }
         return Err(error);
     }
+    leave_gate(&slug, token);
     let _ = fill_one(&slug).await;
     schedule_fill(&slug);
     Ok(limit_receipt(&slug, &idem, amount))
@@ -1408,6 +1501,7 @@ async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64
 #[update]
 async fn cancel_limit(slug: String, idem: String) -> Result<String, String> {
     let user = caller();
+    persist_expired_orders(&slug);
     let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
     let tail = load_tail(&slug);
     let Some(order) = tail.orders.iter().find(|order| order.id == idem && order.user == user) else {
@@ -1445,7 +1539,39 @@ async fn cancel_limit(slug: String, idem: String) -> Result<String, String> {
 
 #[query]
 fn activity(slug: String) -> Tail {
-    load_tail(&slug)
+    let mut tail = load_tail(&slug);
+    hide_expired_orders(&slug, &mut tail);
+    tail
+}
+
+pub fn arm_limit_reconcile() {
+    let _ = ic_cdk_timers::set_timer_interval(Duration::from_secs(tpg_engine::limits::expire_interval_secs()), || {
+        ic_cdk::spawn(reconcile_expired_limits());
+    });
+}
+
+async fn reconcile_expired_limits() {
+    let slugs: Vec<String> = MARKETS.with(|map| map.borrow().iter().map(|(slug, _)| slug).collect());
+    let mut checked = 0u32;
+    for slug in slugs {
+        persist_expired_orders(&slug);
+        let tail = load_tail(&slug);
+        for order in tail.orders.iter().filter(|order| order.status == "OPEN") {
+            if order_expiry(&slug, &order.id).is_some() {
+                continue;
+            }
+            if checked >= 16 {
+                return;
+            }
+            checked += 1;
+            let key = format!("limit:{}:{slug}", order.id);
+            match ledger_call::<bool>("is_reserved", (key,)).await {
+                Ok(true) => {}
+                Ok(false) => close_unfunded_order(&slug, &order.id),
+                Err(error) => ic_cdk::println!("limit reconcile skipped {slug}: {error}"),
+            }
+        }
+    }
 }
 
 #[derive(CandidType)]
@@ -1625,5 +1751,8 @@ mod tests {
         assert_eq!(back.orders[0].outcome, "a0");
         assert_eq!(back.orders[0].status, "OPEN");
         assert!((back.orders[0].remaining - 25.0).abs() < 1e-9);
+        let used = [0u8, 1, 2, 3, 4, 5, 6];
+        assert!(!used.contains(&7));
+        assert!(!tpg_engine::limits::order_visible_as_open("OPEN", Some(5), 5));
     }
 }

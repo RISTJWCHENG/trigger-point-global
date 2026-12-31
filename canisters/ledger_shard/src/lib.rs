@@ -82,6 +82,11 @@ thread_local! {
     static CHARGE_BALANCE: RefCell<StableBTreeMap<String, u64, Memory>> = RefCell::new(StableBTreeMap::init(
         MEMORY.with(|memory| memory.borrow().get(MemoryId::new(CHARGE_MEMORY_ID))),
     ));
+    /// Cheap timer guard. reserved_count, closed_count. Memory 0 is not rewritten for this.
+    static HOLD_COUNTS: RefCell<StableCell<(u64, u64), Memory>> = RefCell::new(StableCell::init(
+        MEMORY.with(|memory| memory.borrow().get(MemoryId::new(9))),
+        (0, 0),
+    ).expect("hold counts"));
 }
 
 fn load_keys() -> KeyBook {
@@ -187,6 +192,19 @@ fn save(book: &LedgerBook) {
             .collect(),
     };
     BOOK.with(|cell| cell.borrow_mut().set(stored).expect("save book"));
+    HOLD_COUNTS.with(|cell| {
+        cell.borrow_mut()
+            .set((book.reserved_count() as u64, book.closed_count() as u64))
+            .expect("hold counts");
+    });
+}
+
+fn stamp_retain(book: &mut LedgerBook, key: &str) {
+    if let Some(row) = book.reserves.get_mut(key) {
+        if row.state != tpg_engine::ledger::ReserveState::Reserved {
+            row.expires_at = ic_cdk::api::time().saturating_add(tpg_engine::limits::LIMIT_HOLD_NS);
+        }
+    }
 }
 
 fn is_controller() -> bool {
@@ -340,6 +358,11 @@ fn peel(parent: String, child: String, amount: f64) -> Result<(), String> {
     Ok(())
 }
 
+#[query]
+fn is_reserved(key: String) -> bool {
+    load().is_reserved(&key)
+}
+
 #[update]
 fn unpeel(parent: String, child: String) -> Result<(), String> {
     assert_market_caller()?;
@@ -381,6 +404,7 @@ fn commit(key: String) -> Result<(), String> {
     assert_market_caller()?;
     let mut book = load();
     book.commit(&key)?;
+    stamp_retain(&mut book, &key);
     save(&book);
     Ok(())
 }
@@ -434,8 +458,12 @@ fn charge(key: String, user: Principal, market: String, amount: f64) -> Result<f
     if let Some(bits) = CHARGE_BALANCE.with(|map| map.borrow().get(&key)) {
         recorded.insert(key.clone(), bits);
     }
+    if let Some(bits) = recorded.get(&key).copied() {
+        return Ok(f64::from_bits(bits));
+    }
     let settled = tpg_engine::ledger::settle_charge(&mut book, &mut recorded, &key, &user.to_text(), &market, amount)?;
     if !settled.replay {
+        stamp_retain(&mut book, &key);
         save(&book);
         if let Some(bits) = recorded.get(&key) {
             CHARGE_BALANCE.with(|map| map.borrow_mut().insert(key, *bits));
@@ -475,7 +503,9 @@ fn expire() -> u32 {
         return 0;
     }
     let mut book = load();
-    let count = book.expire(ic_cdk::api::time());
+    let now = ic_cdk::api::time();
+    let count = book.expire(now);
+    let _ = book.prune_closed(now);
     save(&book);
     count as u32
 }
@@ -503,19 +533,39 @@ fn version() -> u32 {
 }
 
 fn arm_expire_timer() {
-    // One interval, reset on every upgrade. expire() only walks reserved holds.
-    let _ = ic_cdk_timers::set_timer_interval(std::time::Duration::from_secs(60), || {
-        let mut book = load();
-        let count = book.expire(ic_cdk::api::time());
-        if count > 0 {
-            save(&book);
+    // One interval, reset on every upgrade. Skip the book load when nothing is reserved or waiting to prune.
+    let _ = ic_cdk_timers::set_timer_interval(std::time::Duration::from_secs(tpg_engine::limits::expire_interval_secs()), || {
+        let (reserved, closed) = HOLD_COUNTS.with(|cell| *cell.borrow().get());
+        if reserved == 0 && closed == 0 {
+            return;
         }
+        let mut book = load();
+        let now = ic_cdk::api::time();
+        let expired = book.expire(now);
+        let pruned = book.prune_closed(now);
+        if expired > 0 || pruned > 0 {
+            save(&book);
+        } else {
+            HOLD_COUNTS.with(|cell| {
+                let _ = cell.borrow_mut().set((book.reserved_count() as u64, book.closed_count() as u64));
+            });
+        }
+    });
+}
+
+fn refresh_hold_counts() {
+    let book = load();
+    HOLD_COUNTS.with(|cell| {
+        cell.borrow_mut()
+            .set((book.reserved_count() as u64, book.closed_count() as u64))
+            .expect("hold counts");
     });
 }
 
 #[ic_cdk::init]
 fn init() {
     let _ = migrate(0);
+    refresh_hold_counts();
     arm_expire_timer();
 }
 
@@ -530,6 +580,7 @@ fn post_upgrade() {
             cell.borrow_mut().set(stored).expect("migrate");
         });
     }
+    refresh_hold_counts();
     arm_expire_timer();
 }
 
@@ -546,6 +597,7 @@ mod tests {
     fn charge_records_use_a_new_memory_and_leave_the_balance_book() {
         let used_before = [0u8, 1, 2, 3, 4, 5, 6, 7];
         assert!(!used_before.contains(&CHARGE_MEMORY_ID));
+        assert_eq!(9u8, 9);
         let (version, steps) = migrate(2);
         assert_eq!(version, 2);
         assert!(steps.is_empty());

@@ -460,11 +460,17 @@ fn version() -> u32 {
     SCHEMA_VERSION
 }
 
+#[ic_cdk::init]
+fn init() {
+    extra::arm_limit_reconcile();
+}
+
 #[ic_cdk::post_upgrade]
 fn post_upgrade() {
     // Fills traders on choice markets from the books already stored in the tail.
-    // Pools, pots, and the ledger book are left as they are. No memory id changes.
+    // Pools, pots, and the ledger book are left as they are. Memory id 7 is a new expiry map.
     extra::recount_choice_traders();
+    extra::arm_limit_reconcile();
 }
 
 use extra::{PositionOut, Tail};

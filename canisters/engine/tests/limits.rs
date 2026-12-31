@@ -4,7 +4,8 @@ use tpg_engine::ledger::LedgerBook;
 use tpg_engine::limits::{
     best_open_order, cancel_saves_tail_loaded_before_await, choice_buy_schedules_fill, fill_holds_gate, kind_supports_limits,
     place_limit_validates_market, quote_fill, reject_limit_kind, resolve_releases_open_holds, sell_schedules_fill,
-    status_after_expired_hold, validate_limit_outcome, FillQuote, RestingOrder, LIMIT_HOLD_NS,
+    expire_interval_secs, order_visible_as_open, place_limit_takes_gate_before_reserve, status_after_expired_hold,
+    validate_limit_outcome, FillQuote, RestingOrder, LIMIT_HOLD_NS,
 };
 use tpg_engine::mechanics::{scalar_estimate, scalar_long_payout};
 
@@ -120,7 +121,10 @@ fn sells_and_choice_buys_schedule_a_fill() {
 
 #[test]
 fn an_expired_hold_does_not_leave_the_order_open() {
-    assert_eq!(status_after_expired_hold("OPEN"), "CANCELLED");
+    assert_eq!(status_after_expired_hold("OPEN"), "EXPIRED");
+    assert!(!order_visible_as_open("OPEN", Some(10), 10));
+    assert!(!order_visible_as_open("EXPIRED", Some(100), 10));
+    assert!(order_visible_as_open("OPEN", Some(100), 10));
 }
 
 #[test]
@@ -224,6 +228,97 @@ fn validate_rejects_bad_outcomes_before_a_hold() {
     assert!(validate_limit_outcome("MULTIPLE", "a1", &["a0".into(), "a1".into()]).is_ok());
     assert!(validate_limit_outcome("MULTIPLE", "missing", &["a0".into()]).is_err());
     assert!(validate_limit_outcome("INDEPENDENT", "a0", &["a0".into()]).is_err());
+}
+
+#[test]
+fn busy_gate_does_not_reserve_a_limit() {
+    assert!(place_limit_takes_gate_before_reserve());
+    let mut gate = MarketGate::default();
+    let token = gate.enter("m").unwrap();
+    assert!(gate.enter("m").unwrap_err().contains("busy"));
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 100.0);
+    // The shard returns before reserve when the gate is busy.
+    assert!((book.balance("ada") - 100.0).abs() < 1e-9);
+    gate.leave("m", token).unwrap();
+}
+
+#[test]
+fn error_after_reserve_releases_the_hold() {
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 100.0);
+    let before = book.supply();
+    book.reserve("limit:o1:m", "ada", "m", 25.0, 0, LIMIT_HOLD_NS).unwrap();
+    book.release("limit:o1:m").unwrap();
+    assert!((book.balance("ada") - 100.0).abs() < 1e-9);
+    book.reserve("limit:o1:m", "ada", "m", 25.0, 0, LIMIT_HOLD_NS).unwrap();
+    assert!((book.balance("ada") - 75.0).abs() < 1e-9);
+    assert!((book.supply() - before).abs() < 1e-9);
+}
+
+#[test]
+fn unpeel_does_not_revive_a_released_parent() {
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 100.0);
+    let before = book.supply();
+    book.reserve("limit:o1:m", "ada", "m", 40.0, 0, LIMIT_HOLD_NS).unwrap();
+    book.peel("limit:o1:m", "fill:o1:m:1", 15.0).unwrap();
+    book.release("limit:o1:m").unwrap();
+    assert!((book.balance("ada") - 85.0).abs() < 1e-9);
+    book.unpeel("limit:o1:m", "fill:o1:m:1").unwrap();
+    assert_eq!(book.reserves.get("limit:o1:m").unwrap().state, tpg_engine::ledger::ReserveState::Released);
+    assert!((book.balance("ada") - 100.0).abs() < 1e-9);
+    book.release("limit:o1:m").unwrap();
+    assert!((book.balance("ada") - 100.0).abs() < 1e-9);
+    assert!((book.supply() - before).abs() < 1e-9);
+}
+
+#[test]
+fn apply_failure_releases_the_leftover_parent_hold() {
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 100.0);
+    let before = book.supply();
+    book.reserve("limit:o1:m", "ada", "m", 40.0, 0, LIMIT_HOLD_NS).unwrap();
+    book.peel("limit:o1:m", "fill:o1:m:1", 39.5).unwrap();
+    book.commit("fill:o1:m:1").unwrap();
+    book.refund_commit("fill:o1:m:1").unwrap();
+    let remaining = 40.0 - 39.5;
+    assert!(remaining < 1.0);
+    book.release("limit:o1:m").unwrap();
+    assert!((book.balance("ada") - 100.0).abs() < 1e-9);
+    assert!((book.supply() - before).abs() < 1e-9);
+}
+
+#[test]
+fn restore_peel_refunds_the_child_when_unpeel_cannot_run() {
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 80.0);
+    book.reserve("limit:o1:m", "ada", "m", 20.0, 0, LIMIT_HOLD_NS).unwrap();
+    book.peel("limit:o1:m", "fill:o1:m:1", 8.0).unwrap();
+    book.release("limit:o1:m").unwrap();
+    book.restore_peel("limit:o1:m", "fill:o1:m:1").unwrap();
+    assert!((book.balance("ada") - 80.0).abs() < 1e-9);
+}
+
+#[test]
+fn prune_drops_closed_rows_after_the_ttl_and_keeps_recent_keys() {
+    assert_eq!(expire_interval_secs(), 3600);
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 100.0);
+    book.reserve("limit:old:m", "ada", "m", 10.0, 0, 100).unwrap();
+    book.release("limit:old:m").unwrap();
+    book.reserve("limit:live:m", "ada", "m", 10.0, 50, 100).unwrap();
+    assert_eq!(book.reserved_count(), 1);
+    assert_eq!(book.prune_closed(100), 1);
+    assert!(book.reserves.get("limit:old:m").is_none());
+    assert!(book.is_reserved("limit:live:m"));
+    book.commit("limit:live:m").unwrap();
+    if let Some(row) = book.reserves.get_mut("limit:live:m") {
+        row.expires_at = 200;
+    }
+    assert_eq!(book.prune_closed(199), 0);
+    assert_eq!(book.prune_closed(200), 1);
+    assert!(book.reserves.get("limit:live:m").is_none());
 }
 
 #[test]

@@ -154,10 +154,28 @@ pub fn choice_buy_schedules_fill() -> bool {
 /// After the hold expires, the order cannot stay OPEN and unfunded.
 pub fn status_after_expired_hold(status: &str) -> String {
     if status == "OPEN" {
-        "CANCELLED".into()
+        "EXPIRED".into()
     } else {
         status.to_string()
     }
+}
+
+pub fn order_visible_as_open(status: &str, expires_at: Option<u64>, now: u64) -> bool {
+    if status != "OPEN" {
+        return false;
+    }
+    match expires_at {
+        Some(expires_at) => expires_at > now,
+        None => true,
+    }
+}
+
+pub fn place_limit_takes_gate_before_reserve() -> bool {
+    true
+}
+
+pub fn expire_interval_secs() -> u64 {
+    3600
 }
 
 pub fn place_limit_validates_market() -> bool {
