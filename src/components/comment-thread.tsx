@@ -11,9 +11,10 @@ import {
   CONNECTOR_GAP,
   CONNECTOR_SVG_HEIGHT,
   CONNECTOR_SVG_WIDTH,
-  LOCAL_CONNECTOR_PATH,
-  replyConnectorPath,
-  type ConnectorPath,
+  replyHoverPath,
+  threadRestPaths,
+  type HoverThreadPath,
+  type RestThreadPaths,
 } from "@/lib/comment-connector";
 import { holdingNote, splitTradeNote } from "@/lib/comment-note";
 import { parseMarkdown } from "@/lib/markdown";
@@ -126,7 +127,7 @@ export function CommentThread({
           </div>
         )}
         <div className="flex items-start gap-2">
-          <span className="mt-0.5 shrink-0" data-testid="comment-avatar">
+          <span className="shrink-0" data-testid="comment-avatar">
             {signedIn && user ? <Avatar name={user.name} color={user.avatarColor} size={32} /> : <BlankAvatar size={32} />}
           </span>
           <CommentComposer
@@ -249,12 +250,16 @@ function CommentThreadBlock({
 
   return (
     <article ref={articleRef} className={cn("comment-thread relative", hotKey && "is-flowing")}>
+      <ThreadRestOverlay
+        articleRef={articleRef}
+        active={showReplies}
+        revision={`${replies.map((reply) => reply.id).join(",")}:${replyTo ? "composer" : ""}`}
+      />
       <CommentRow
         comment={comment}
         signedIn={signedIn}
         slug={slug}
         parent
-        showTrunk={showReplies}
         replyCount={replies.length}
         expanded={expanded}
         onToggleReplies={() => setExpanded((open) => !open)}
@@ -262,7 +267,7 @@ function CommentThreadBlock({
       />
       {showReplies && (
         <div className="flex flex-col">
-          {replies.map((reply, index) => (
+          {replies.map((reply) => (
             <div
               key={reply.id}
               data-reply-row={reply.id}
@@ -281,7 +286,6 @@ function CommentThreadBlock({
                 signedIn={signedIn}
                 slug={slug}
                 parent={false}
-                last={index === replies.length - 1 && !replyTo}
                 onReply={startReply}
               />
             </div>
@@ -345,8 +349,6 @@ function CommentRow({
   signedIn,
   slug,
   parent,
-  last = false,
-  showTrunk = false,
   replyCount = 0,
   expanded = true,
   onToggleReplies,
@@ -356,8 +358,6 @@ function CommentRow({
   signedIn: boolean;
   slug: string;
   parent: boolean;
-  last?: boolean;
-  showTrunk?: boolean;
   replyCount?: number;
   expanded?: boolean;
   onToggleReplies?: () => void;
@@ -442,13 +442,11 @@ function CommentRow({
       data-testid={`comment-${comment.id}`}
       className={cn("relative flex items-stretch", parent ? "gap-2" : "gap-1")}
     >
-      {!parent && !last && <div className="comment-thread-trunk absolute bottom-[-12px] left-4 top-0 w-[1.75px] -translate-x-1/2" aria-hidden />}
       {parent ? (
         <div className="relative w-8 shrink-0">
           <span data-parent-avatar className="inline-flex">
             <Avatar name={comment.user.name} color={comment.user.avatarColor} size={32} />
           </span>
-          {showTrunk && <div className="comment-thread-trunk absolute bottom-[-12px] left-4 top-8 w-[1.75px] -translate-x-1/2" aria-hidden />}
         </div>
       ) : (
         <div className="flex shrink-0 items-start self-start">
@@ -601,9 +599,97 @@ function ReplyConnector() {
       overflow="visible"
       fill="none"
       aria-hidden
+    />
+  );
+}
+
+function ThreadRestOverlay({
+  articleRef,
+  active,
+  revision,
+}: {
+  articleRef: RefObject<HTMLElement | null>;
+  active: boolean;
+  revision: string;
+}) {
+  const [paths, setPaths] = useState<RestThreadPaths | null>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+
+  useLayoutEffect(() => {
+    if (!active) {
+      setPaths(null);
+      return;
+    }
+
+    function measure() {
+      const root = articleRef.current;
+      if (!root || !active) return;
+      const parent = root.querySelector("[data-parent-avatar]");
+      const rows = [...root.querySelectorAll("[data-reply-row]")];
+      if (!parent || rows.length === 0) {
+        setPaths(null);
+        return;
+      }
+      const rootBox = root.getBoundingClientRect();
+      const parentBox = parent.getBoundingClientRect();
+      const replies = rows.flatMap((row) => {
+        const avatar = row.querySelector("[data-reply-avatar]");
+        if (!avatar) return [];
+        const avatarBox = avatar.getBoundingClientRect();
+        return [
+          {
+            elbowY: avatarBox.top - rootBox.top + avatarBox.height / 2,
+            tipX: avatarBox.left - rootBox.left - CONNECTOR_GAP,
+          },
+        ];
+      });
+      setPaths(
+        threadRestPaths({
+          trunkX: parentBox.left - rootBox.left + parentBox.width / 2,
+          startY: parentBox.bottom - rootBox.top,
+          replies,
+        }),
+      );
+      setBox({ width: rootBox.width, height: rootBox.height });
+    }
+
+    let frame = 0;
+    let observer: ResizeObserver | null = null;
+    let listening: HTMLElement | null = null;
+    const start = () => {
+      const article = articleRef.current;
+      if (!article || !active) {
+        frame = window.requestAnimationFrame(start);
+        return;
+      }
+      listening = article;
+      measure();
+      observer = new ResizeObserver(measure);
+      observer.observe(article);
+      window.addEventListener("resize", measure);
+      article.addEventListener("load", measure, true);
+    };
+    start();
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      listening?.removeEventListener("load", measure, true);
+    };
+  }, [articleRef, active, revision]);
+
+  if (!active || !paths || box.width === 0 || box.height === 0) return null;
+
+  return (
+    <svg
+      className="comment-thread-rest"
+      viewBox={`0 0 ${box.width} ${box.height}`}
+      overflow="visible"
+      aria-hidden
+      data-testid="comment-thread-rest"
     >
-      <path className="comment-thread-connector-rest" d={LOCAL_CONNECTOR_PATH.elbow} />
-      <path className="comment-thread-chevron-rest" d={LOCAL_CONNECTOR_PATH.chevron} />
+      <path className="comment-thread-rest-line" d={paths.line} />
+      <path className="comment-thread-rest-arrow" d={paths.arrow} data-testid="comment-thread-arrow" />
     </svg>
   );
 }
@@ -615,10 +701,10 @@ function ThreadFlowOverlay({
   articleRef: RefObject<HTMLElement | null>;
   hotKey: string | null;
 }) {
-  const [path, setPath] = useState<ConnectorPath | null>(null);
+  const [path, setPath] = useState<HoverThreadPath | null>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [drawn, setDrawn] = useState(false);
-  const holdRef = useRef<ConnectorPath | null>(null);
+  const holdRef = useRef<HoverThreadPath | null>(null);
   const animatedKey = useRef<string | null>(null);
 
   useLayoutEffect(() => {
@@ -642,7 +728,7 @@ function ThreadFlowOverlay({
       const rootBox = root.getBoundingClientRect();
       const parentBox = parent.getBoundingClientRect();
       const avatarBox = avatar.getBoundingClientRect();
-      const next = replyConnectorPath({
+      const next = replyHoverPath({
         trunkX: parentBox.left - rootBox.left + parentBox.width / 2,
         startY: parentBox.bottom - rootBox.top,
         elbowY: avatarBox.top - rootBox.top + avatarBox.height / 2,
@@ -653,13 +739,28 @@ function ThreadFlowOverlay({
       setBox({ width: rootBox.width, height: rootBox.height });
     }
 
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(article);
-    window.addEventListener("resize", measure);
+    let frame = 0;
+    let observer: ResizeObserver | null = null;
+    let listening: HTMLElement | null = null;
+    const start = () => {
+      const article = articleRef.current;
+      if (!article || !hotKey) {
+        frame = window.requestAnimationFrame(start);
+        return;
+      }
+      listening = article;
+      measure();
+      observer = new ResizeObserver(measure);
+      observer.observe(article);
+      window.addEventListener("resize", measure);
+      article.addEventListener("load", measure, true);
+    };
+    start();
     return () => {
-      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
       window.removeEventListener("resize", measure);
+      listening?.removeEventListener("load", measure, true);
     };
   }, [articleRef, hotKey]);
 
@@ -688,10 +789,10 @@ function ThreadFlowOverlay({
     >
       <path
         className={cn("comment-thread-flow-path", drawn && "is-drawn")}
-        d={drawnPath.elbow}
+        d={drawnPath.line}
         pathLength={100}
       />
-      <path className={cn("comment-thread-flow-chevron", drawn && "is-drawn")} d={drawnPath.chevron} />
+      <path className={cn("comment-thread-flow-arrow", drawn && "is-drawn")} d={drawnPath.arrow} />
     </svg>
   );
 }

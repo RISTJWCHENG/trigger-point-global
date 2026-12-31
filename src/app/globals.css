@@ -191,26 +191,34 @@ body {
   background: var(--comment-embed);
 }
 
-.comment-thread-trunk {
-  background: var(--line);
-}
-
 .comment-thread-connector {
   display: block;
   overflow: visible;
   flex-shrink: 0;
 }
 
-.comment-thread-connector path {
+.comment-thread-rest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.comment-thread-rest path {
   fill: none;
+  stroke: var(--line);
   stroke-width: 1.75;
-  stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.comment-thread-connector-rest,
-.comment-thread-chevron-rest {
-  stroke: var(--line);
+.comment-thread-rest-line {
+  stroke-linecap: butt;
+}
+
+.comment-thread-rest-arrow {
+  stroke-linecap: round;
 }
 
 .comment-thread-flow {
@@ -226,11 +234,11 @@ body {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.75;
-  stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .comment-thread-flow-path {
+  stroke-linecap: butt;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
   transition: stroke-dashoffset 320ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -240,12 +248,13 @@ body {
   stroke-dashoffset: 0;
 }
 
-.comment-thread-flow-chevron {
+.comment-thread-flow-arrow {
+  stroke-linecap: round;
   opacity: 0;
   transition: opacity 140ms ease 200ms;
 }
 
-.comment-thread-flow-chevron.is-drawn {
+.comment-thread-flow-arrow.is-drawn {
   opacity: 1;
   transition: opacity 160ms ease 180ms;
 }
@@ -253,8 +262,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .comment-thread-flow-path,
   .comment-thread-flow-path.is-drawn,
-  .comment-thread-flow-chevron,
-  .comment-thread-flow-chevron.is-drawn {
+  .comment-thread-flow-arrow,
+  .comment-thread-flow-arrow.is-drawn {
     transition: opacity 120ms ease;
   }
 
