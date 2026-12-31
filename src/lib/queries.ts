@@ -2,7 +2,7 @@ import { TOPICS } from "./constants";
 import { filtersFromParams, loosenFilters, marketMatches, topicLabel, type MineContext, type SearchableMarket } from "./search-query";
 import { prisma } from "./db";
 import { quoteBinarySell, quoteMultiSell } from "./cpmm";
-import { aggregateOrderBook } from "./order-book";
+import { aggregateAnswerBooks, aggregateOrderBook } from "./order-book";
 import { formatPercent, formatTp } from "./format";
 import { relatedMarkets } from "./related";
 import { parseScalarNote, tradeOutcomeLabel } from "./scalar";
@@ -488,11 +488,22 @@ export async function getMarket(slug: string, viewerId?: string | null): Promise
     })),
     orderBook: aggregateOrderBook(
       market.limitOrders.map((order) => ({
-        outcome: order.outcome,
+        outcome: market.type === "INDEPENDENT" && order.answerId ? `${order.answerId}:${order.outcome}` : order.outcome,
         limitProb: order.limitProb,
         remaining: order.remaining,
       })),
+      market.type === "INDEPENDENT" ? market.answers[0]?.id : undefined,
     ),
+    answerBooks: market.type === "INDEPENDENT"
+      ? aggregateAnswerBooks(
+          market.limitOrders.map((order) => ({
+            outcome: order.answerId ? `${order.answerId}:${order.outcome}` : order.outcome,
+            limitProb: order.limitProb,
+            remaining: order.remaining,
+          })),
+          market.answers.map((answer) => answer.id),
+        )
+      : undefined,
     myVote: market.pollVotes.find((vote) => vote.userId === viewerId)?.answerId ?? null,
     creatorRecord,
     disputes: market.disputes.map((dispute) => ({

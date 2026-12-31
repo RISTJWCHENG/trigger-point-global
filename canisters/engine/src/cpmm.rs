@@ -136,6 +136,41 @@ pub fn sell_binary(pool: Pool, yes: bool, shares: f64) -> Result<Trade, String> 
     Ok(Trade { pool: bought.pool, shares, before: bought.before, after: bought.after, proceeds: proceeds.max(0.0) })
 }
 
+/// Stake that moves the side price up to `limit_prob`, including slices under 1 TP.
+/// A book walk uses this for the pool step between makers. Resting-limit fills
+/// still use `stake_within_limit`, which keeps the 1 TP floor.
+pub fn stake_toward_price(pool: Pool, yes: bool, limit_prob: f64, budget: f64) -> f64 {
+    if !(budget > 1e-8) || !budget.is_finite() || !(limit_prob > 0.0) || !(limit_prob < 1.0) {
+        return 0.0;
+    }
+    let start = binary_probability(pool);
+    let price = if yes { start } else { 1.0 - start };
+    if price >= limit_prob - 1e-8 {
+        return 0.0;
+    }
+    let within = |amount: f64| match buy_binary(pool, yes, amount) {
+        Ok(trade) => {
+            let px = if yes { trade.after } else { 1.0 - trade.after };
+            px <= limit_prob + 1e-6
+        }
+        Err(_) => false,
+    };
+    if within(budget) {
+        return budget;
+    }
+    let mut lo = 0.0;
+    let mut hi = budget;
+    for _ in 0..48 {
+        let mid = (lo + hi) / 2.0;
+        if mid > 1e-8 && within(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo > 1e-8 { lo } else { 0.0 }
+}
+
 pub fn stake_within_limit(pool: Pool, yes: bool, limit_prob: f64, budget: f64) -> f64 {
     if !(budget >= 1.0) || !(limit_prob > 0.0) || !(limit_prob < 1.0) {
         return 0.0;

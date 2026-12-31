@@ -6,7 +6,7 @@ use ic_stable_structures::{DefaultMemoryImpl, StableBTreeMap, StableCell, Storab
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::cell::RefCell;
-use tpg_engine::cpmm::{buy_binary, initial_binary_pool, sell_binary, Pool};
+use tpg_engine::cpmm::{initial_binary_pool, sell_binary, Pool};
 use tpg_engine::gate::MarketGate;
 use tpg_engine::SCHEMA_VERSION;
 
@@ -169,7 +169,6 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         "SCALAR" => extra::prepare_scalar(&slug)?,
         _ => {}
     }
-    let yes = outcome == "YES";
     if outcome != "YES" && outcome != "NO" {
         return Err("Choose YES or NO".into());
     }
@@ -189,56 +188,48 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         extra::schedule_fill(&slug);
         return Ok(receipt);
     }
-    if let Some((snapshot, trading_balance)) = trading::take_buy(&user.to_text(), &slug, amount)? {
-        let matched = extra::match_charged_taker(&slug, user, &outcome, amount, None, None).await.unwrap_or((0.0, 0.0));
-        let pool_amount = (amount - matched.0).max(0.0);
-        let applied = MARKETS.with(|map| {
-        let mut map = map.borrow_mut();
-        let Some(mut market) = map.get(&slug) else {
-            return Err("market not found".into());
+    if let Some((_snapshot, trading_balance)) = trading::take_buy(&user.to_text(), &slug, amount)? {
+        if let Err(error) = extra::claim_seen(&slug, seen) {
+            let _ = trading::refund_buy(&user.to_text(), &slug, amount);
+            let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+            return Err(error);
+        }
+        let taken = extra::take_charged(&slug, user, &outcome, amount, None).await;
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return match taken {
+            Ok(fill) => {
+                let unspent = (amount - fill.spent).max(0.0);
+                let trading_balance = if unspent > 1e-8 {
+                    trading::refund_buy(&user.to_text(), &slug, unspent).unwrap_or(trading_balance)
+                } else {
+                    trading_balance
+                };
+                let text = format!("{}|{}", fill.shares, fill.after);
+                let receipt = extra::stamp_receipt(&text, None, trading_balance);
+                APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+                extra::schedule_fill(&slug);
+                extra::schedule_refresh(&slug);
+                Ok(receipt)
+            }
+            Err(error) => {
+                let spent = extra::taker_spent_since(&slug, &user, &outcome, seen);
+                let unspent = (amount - spent).max(0.0);
+                if unspent > 1e-8 {
+                    let _ = trading::refund_buy(&user.to_text(), &slug, unspent);
+                }
+                if spent > 1e-8 {
+                    let fill_shares = extra::taker_shares_since(&slug, &user, &outcome);
+                    let after = MARKETS.with(|map| map.borrow().get(&slug).map(|market| market.probability).unwrap_or(0.0));
+                    let text = format!("{fill_shares}|{after}");
+                    let receipt = extra::stamp_receipt(&text, None, trading::balance_of(&user.to_text()));
+                    APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+                    extra::schedule_fill(&slug);
+                    extra::schedule_refresh(&slug);
+                    return Ok(receipt);
+                }
+                Err(error)
+            }
         };
-        if market.resolution.is_some() {
-            return Err("market is resolved".into());
-        }
-        if pool_amount < 1e-6 {
-            let shares = matched.1;
-            let after = market.probability;
-            return Ok(format!("{shares}|{after}"));
-        }
-        let trade = buy_binary(pool_of(&market), yes, pool_amount)?;
-        market.yes = trade.pool.yes;
-        market.no = trade.pool.no;
-        market.probability = trade.after;
-        market.volume += pool_amount;
-        market.pot += pool_amount;
-        if yes {
-            bump_shares(&mut market.shares_yes, user, trade.shares);
-        } else {
-            bump_shares(&mut market.shares_no, user, trade.shares);
-        }
-        market.traders = holder_count(&market);
-        market.version += 1;
-        let after = trade.after;
-        let shares = trade.shares + matched.1;
-        map.insert(slug.clone(), market);
-        Ok(format!("{shares}|{after}"))
-    });
-    let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-    return match applied {
-        Ok(text) => {
-            let receipt = extra::stamp_receipt(&text, None, trading_balance);
-            APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
-            extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
-            extra::sync_scalar_estimate(&slug);
-            extra::schedule_fill(&slug);
-            extra::schedule_refresh(&slug);
-            Ok(receipt)
-        }
-        Err(error) => {
-            trading::restore(snapshot);
-            Err(error)
-        }
-    };
     }
     let balance = match extra::charge_user(key.clone(), user, slug.clone(), amount).await {
         Ok(balance) => balance,
@@ -253,52 +244,47 @@ async fn buy(slug: String, outcome: String, amount: f64, idem: String) -> Result
         extra::schedule_fill(&slug);
         return Ok(receipt);
     }
-    let matched = extra::match_charged_taker(&slug, user, &outcome, amount, None, None).await.unwrap_or((0.0, 0.0));
-    let pool_amount = (amount - matched.0).max(0.0);
-    let applied = MARKETS.with(|map| {
-        let mut map = map.borrow_mut();
-        let Some(mut market) = map.get(&slug) else {
-            return Err("market not found".into());
-        };
-        if market.resolution.is_some() {
-            return Err("market is resolved".into());
-        }
-        if pool_amount < 1e-6 {
-            return Ok(format!("{}|{}", matched.1, market.probability));
-        }
-        let trade = buy_binary(pool_of(&market), yes, pool_amount)?;
-        market.yes = trade.pool.yes;
-        market.no = trade.pool.no;
-        market.probability = trade.after;
-        market.volume += pool_amount;
-        market.pot += pool_amount;
-        if yes {
-            bump_shares(&mut market.shares_yes, user, trade.shares);
-        } else {
-            bump_shares(&mut market.shares_no, user, trade.shares);
-        }
-        market.traders = holder_count(&market);
-        market.version += 1;
-        let after = trade.after;
-        let shares = trade.shares + matched.1;
-        map.insert(slug.clone(), market);
-        Ok(format!("{shares}|{after}"))
-    });
+    if let Err(error) = extra::claim_seen(&slug, seen) {
+        let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
+        let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        return Err(error);
+    }
+    let taken = extra::take_charged(&slug, user, &outcome, amount, None).await;
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-    match applied {
-        Ok(text) => {
+    match taken {
+        Ok(fill) => {
+            let unspent = (amount - fill.spent).max(0.0);
+            if unspent > 1e-8 {
+                let refunded: Result<(), String> = ledger_call("refund_commit_amount", (key.clone(), unspent)).await?;
+                refunded?;
+            }
             let trading_balance = trading::balance_of(&user.to_text());
+            let text = format!("{}|{}", fill.shares, fill.after);
             let receipt = extra::stamp_receipt(&text, Some(balance), trading_balance);
             APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
-            extra::remember_binary(&slug, &user, &outcome, amount, &text, true, 0.0);
-            extra::sync_scalar_estimate(&slug);
             extra::schedule_fill(&slug);
             extra::schedule_refresh(&slug);
             Ok(receipt)
         }
         Err(error) => {
-            let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
-            Err(error)
+            let spent = extra::taker_spent_since(&slug, &user, &outcome, seen);
+            let unspent = (amount - spent).max(0.0);
+            if spent <= 1e-8 {
+                let _ = ledger_call::<Result<(), String>>("refund_commit", (key,)).await;
+                return Err(error);
+            }
+            if unspent > 1e-8 {
+                let refunded: Result<(), String> = ledger_call("refund_commit_amount", (key.clone(), unspent)).await?;
+                refunded?;
+            }
+            let fill_shares = extra::taker_shares_since(&slug, &user, &outcome);
+            let after = MARKETS.with(|map| map.borrow().get(&slug).map(|market| market.probability).unwrap_or(0.0));
+            let text = format!("{fill_shares}|{after}");
+            let receipt = extra::stamp_receipt(&text, Some(balance), trading::balance_of(&user.to_text()));
+            APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+            extra::schedule_fill(&slug);
+            extra::schedule_refresh(&slug);
+            Ok(receipt)
         }
     }
 }

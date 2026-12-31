@@ -6,11 +6,27 @@ export type RestingOrder = {
 
 export type BookLevel = { limitProb: number; amount: number };
 
-export function aggregateOrderBook(orders: RestingOrder[]) {
-  const levels = (outcome: "YES" | "NO"): BookLevel[] => {
+function sideOf(outcome: string): "YES" | "NO" | "" {
+  if (outcome === "YES" || outcome.endsWith(":YES")) return "YES";
+  if (outcome === "NO" || outcome.endsWith(":NO")) return "NO";
+  return "";
+}
+
+function answerOf(outcome: string): string | null {
+  const cut = outcome.lastIndexOf(":");
+  if (cut <= 0) return null;
+  const side = outcome.slice(cut + 1);
+  if (side !== "YES" && side !== "NO") return null;
+  return outcome.slice(0, cut);
+}
+
+export function aggregateOrderBook(orders: RestingOrder[], answerId?: string) {
+  const levels = (want: "YES" | "NO"): BookLevel[] => {
     const totals = new Map<number, number>();
     for (const order of orders) {
-      if (order.outcome !== outcome || !(order.remaining > 0)) continue;
+      if (!(order.remaining > 0) || sideOf(order.outcome) !== want) continue;
+      if (answerId && answerOf(order.outcome) !== answerId) continue;
+      if (!answerId && answerOf(order.outcome)) continue;
       const price = Math.round(order.limitProb * 1000) / 1000;
       totals.set(price, (totals.get(price) ?? 0) + order.remaining);
     }
@@ -19,4 +35,8 @@ export function aggregateOrderBook(orders: RestingOrder[]) {
       .sort((a, b) => b.limitProb - a.limitProb);
   };
   return { yes: levels("YES"), no: levels("NO") };
+}
+
+export function aggregateAnswerBooks(orders: RestingOrder[], answerIds: string[]) {
+  return answerIds.map((answerId) => ({ answerId, ...aggregateOrderBook(orders, answerId) }));
 }

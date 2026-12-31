@@ -435,6 +435,20 @@ fn refund_commit(key: String) -> Result<(), String> {
     refund_committed(key)
 }
 
+/// Return only the unspent slice of a committed buy. Matched TP stays in the pot.
+#[update]
+fn refund_commit_amount(key: String, amount: f64) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    book.refund_commit_amount(&key, amount)?;
+    if book.reserves.get(&key).map(|row| row.state != tpg_engine::ledger::ReserveState::Committed).unwrap_or(true) {
+        book.retain_closed(&key, ic_cdk::api::time(), tpg_engine::limits::LIMIT_HOLD_NS);
+        CHARGE_BALANCE.with(|map| map.borrow_mut().remove(&key));
+    }
+    save(&book);
+    Ok(())
+}
+
 /// Same refund as `refund_commit`, named for a debit that arrived through `charge`.
 /// A controller or an authorized market shard may call it.
 #[update]

@@ -172,6 +172,43 @@ impl LedgerBook {
         Ok(())
     }
 
+    /// Return `amount` of a committed charge to the user and leave the rest in the pot.
+    /// The charge row stays committed until the returned slice exhausts it, so a
+    /// replay of the original key still sees the first debit.
+    pub fn refund_commit_amount(&mut self, key: &str, amount: f64) -> Result<(), String> {
+        if amount <= 1e-12 {
+            return Ok(());
+        }
+        if !(amount > 0.0) || !amount.is_finite() {
+            return Err("amount must be positive".into());
+        }
+        let Some(row) = self.reserves.get(key).cloned() else {
+            return Err("unknown reserve".into());
+        };
+        if row.state != ReserveState::Committed {
+            return Err("reserve is not committed".into());
+        }
+        if row.amount + 1e-9 < amount {
+            return Err("refund exceeds commit".into());
+        }
+        let pot = self.pot(&row.market);
+        if pot + 1e-6 < amount {
+            return Err("pot is short".into());
+        }
+        self.pots.insert(row.market.clone(), pot - amount);
+        *self.available.entry(row.user.clone()).or_insert(0.0) += amount;
+        let left = row.amount - amount;
+        if let Some(stored) = self.reserves.get_mut(key) {
+            if left < 1e-8 {
+                stored.amount = 0.0;
+                stored.state = ReserveState::Released;
+            } else {
+                stored.amount = left;
+            }
+        }
+        Ok(())
+    }
+
     pub fn commit(&mut self, key: &str) -> Result<(), String> {
         let Some(row) = self.reserves.get(key) else {
             return Err("unknown reserve".into());

@@ -56,6 +56,7 @@ fn order_quote(
     kind: &str,
     pool: Pool,
     answer_pools: &[f64],
+    answer_probs: &[f64],
     answer_ids: &[String],
     order: &RestingOrder,
 ) -> Option<FillQuote> {
@@ -69,6 +70,22 @@ fn order_quote(
             return None;
         }
         let spend = stake_within_answer_limit(answer_pools, index, order.limit_prob, order.remaining);
+        if spend < 1.0 {
+            return None;
+        }
+        return Some(FillQuote { order_id: order.id.clone(), outcome: order.outcome.clone(), spend, price });
+    }
+    if kind == "INDEPENDENT" {
+        let (answer, yes) = crate::mechanics::parse_independent_side(&order.outcome).ok()?;
+        let index = answer_ids.iter().position(|id| id == &answer)?;
+        let yes_reserve = *answer_pools.get(index)?;
+        let yes_prob = *answer_probs.get(index)?;
+        let answer_pool = crate::mechanics::independent_pool(yes_reserve, yes_prob).ok()?;
+        let price = binary_side_price(answer_pool, yes);
+        if price + 1e-8 >= order.limit_prob {
+            return None;
+        }
+        let spend = stake_within_limit(answer_pool, yes, order.limit_prob, order.remaining);
         if spend < 1.0 {
             return None;
         }
@@ -97,6 +114,7 @@ pub fn best_fillable_order(
     kind: &str,
     pool: Pool,
     answer_pools: &[f64],
+    answer_probs: &[f64],
     answer_ids: &[String],
     orders: &[RestingOrder],
 ) -> Option<FillQuote> {
@@ -105,7 +123,7 @@ pub fn best_fillable_order(
     }
     let mut best: Option<(FillQuote, f64, u64)> = None;
     for order in orders {
-        let Some(quote) = order_quote(kind, pool, answer_pools, answer_ids, order) else {
+        let Some(quote) = order_quote(kind, pool, answer_pools, answer_probs, answer_ids, order) else {
             continue;
         };
         let take = match &best {
@@ -139,7 +157,19 @@ pub fn quote_fill(
     answer_ids: &[String],
     orders: &[RestingOrder],
 ) -> Option<FillQuote> {
-    best_fillable_order(kind, pool, answer_pools, answer_ids, orders)
+    quote_fill_with_probs(kind, pool, _stored_probability, answer_pools, &[], answer_ids, orders)
+}
+
+pub fn quote_fill_with_probs(
+    kind: &str,
+    pool: Pool,
+    _stored_probability: f64,
+    answer_pools: &[f64],
+    answer_probs: &[f64],
+    answer_ids: &[String],
+    orders: &[RestingOrder],
+) -> Option<FillQuote> {
+    best_fillable_order(kind, pool, answer_pools, answer_probs, answer_ids, orders)
 }
 
 pub fn sell_schedules_fill() -> bool {
