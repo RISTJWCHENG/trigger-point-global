@@ -254,6 +254,14 @@ async function handleApi(url: string, init?: RequestInit) {
     const [status, remaining, probability] = raw.split("|");
     return Response.json({ status, remaining: Number(remaining), probability: Number(probability) });
   }
+  const cancelOrder = url.match(/^\/api\/orders\/([^/]+)\/cancel$/);
+  if (cancelOrder && method === "POST") {
+    if (!market) return Response.json({ error: "Market canister is not configured" }, { status: 400 });
+    const slug = window.location.pathname.match(/^\/market\/([^/]+)/)?.[1];
+    if (!slug) return Response.json({ error: "Open the market to cancel this order" }, { status: 400 });
+    ok((await market.cancel_limit(decodeURIComponent(slug), cancelOrder[1])) as { Ok?: string; Err?: string });
+    return Response.json({ ok: true });
+  }
   if (!social) return Response.json({ error: "The social canister is not configured" }, { status: 400 });
   const comment = url.match(/^\/api\/markets\/([^/]+)\/comments$/);
   if (comment && method === "POST") {

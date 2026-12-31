@@ -86,6 +86,7 @@ export const marketIdl = ({ IDL }: { IDL: typeof import("@dfinity/candid").IDL }
       [],
     ),
     place_limit: IDL.Func([IDL.Text, IDL.Text, IDL.Float64, IDL.Float64, IDL.Text], [result(IDL.Text)], []),
+    cancel_limit: IDL.Func([IDL.Text, IDL.Text], [result(IDL.Text)], []),
     resolve_market: IDL.Func([IDL.Text, IDL.Text], [result(IDL.Text)], []),
     activity: IDL.Func([IDL.Text], [IDL.Record({
       kind: IDL.Text,

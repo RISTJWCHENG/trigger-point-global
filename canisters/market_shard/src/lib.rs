@@ -337,6 +337,7 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
     let key = format!("sell:{idem}:{slug}");
     if let Some(receipt) = APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        extra::schedule_fill(&slug);
         extra::schedule_refresh(&slug);
         return Ok(receipt);
     }
@@ -375,6 +376,7 @@ async fn sell(slug: String, outcome: String, shares: f64, idem: String) -> Resul
             let proceeds = text.split('|').next().and_then(|part| part.parse().ok()).unwrap_or(0.0);
             extra::remember_binary(&slug, &user, &outcome, proceeds, &text, false, shares);
             extra::sync_scalar_estimate(&slug);
+            extra::schedule_fill(&slug);
             extra::schedule_refresh(&slug);
             Ok(receipt)
         }
@@ -458,11 +460,17 @@ fn version() -> u32 {
     SCHEMA_VERSION
 }
 
+#[ic_cdk::init]
+fn init() {
+    extra::arm_limit_reconcile();
+}
+
 #[ic_cdk::post_upgrade]
 fn post_upgrade() {
     // Fills traders on choice markets from the books already stored in the tail.
-    // Pools, pots, and the ledger book are left as they are. No memory id changes.
+    // Pools, pots, and the ledger book are left as they are. Memory id 7 is a new expiry map.
     extra::recount_choice_traders();
+    extra::arm_limit_reconcile();
 }
 
 use extra::{PositionOut, Tail};
