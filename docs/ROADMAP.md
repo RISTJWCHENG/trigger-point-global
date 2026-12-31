@@ -46,6 +46,8 @@ Round 52 shows the signed-in account’s avatar in the market comment composer, 
 
 Round 53 crops the signed-out comment silhouette so it fills the same 32px circle as the signed-in composer avatar and the comment avatars below. Each reply thread now has one upward chevron under the parent avatar, plain elbows into the reply avatars, and a hover stroke that runs from the reply up to that arrow.
 
+Round 54 replays the reply hover highlight when the pointer moves directly from one reply to another in the same thread.
+
 ## Known gaps
 
 - Language and theme on a signed-out browser stay in `localStorage` until the next sign-in.

@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 54
+
+Moving the pointer directly from one reply to another in the same thread replays the accent highlight for the newly hovered reply. The stroke runs from that reply up into the top arrow in about 320ms, without staying hidden and without flashing the previous reply. A resize or image load while hovering keeps the current highlight drawn.
+
 ## Round 53
 
 The signed-out comment silhouette fills the same 32px circle as a signed-in composer avatar and the 32px avatars on comments below. `BlankAvatar` crops its 24-unit viewBox to the 19.5-unit circle (`2.25`–`21.75`), so a `size={32}` icon is a 32px visual diameter. The 16px reply silhouette uses the same crop. The composer avatar sits flush with the top of the comment box.
