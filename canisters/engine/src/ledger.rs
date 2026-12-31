@@ -257,8 +257,17 @@ impl LedgerBook {
     pub fn is_reserved(&self, key: &str) -> bool {
         self.reserves
             .get(key)
-            .map(|row| row.state == ReserveState::Reserved && row.amount > 1e-9)
+            .map(|row| row.state == ReserveState::Reserved)
             .unwrap_or(false)
+    }
+
+    /// Starts the prune clock at close so a released row is kept for one TTL after release.
+    pub fn retain_closed(&mut self, key: &str, now: u64, ttl: u64) {
+        if let Some(row) = self.reserves.get_mut(key) {
+            if row.state != ReserveState::Reserved {
+                row.expires_at = now.saturating_add(ttl);
+            }
+        }
     }
 
     /// Move `amount` out of an open reservation into a new reserved key.
@@ -282,11 +291,9 @@ impl LedgerBook {
         }
         let left = parent_row.amount - amount;
         if let Some(row) = self.reserves.get_mut(parent) {
-            row.amount = left.max(0.0);
-            if row.amount < 1e-8 {
-                row.amount = 0.0;
-                row.state = ReserveState::Released;
-            }
+            // Keep a fully peeled parent Reserved with amount 0 so unpeel can restore the slice.
+            // Cancel, resolve, and expire are what mark the parent Released and refund it.
+            row.amount = if left < 1e-8 { 0.0 } else { left };
         }
         self.reserves.insert(
             child.to_string(),

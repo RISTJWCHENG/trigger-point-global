@@ -368,6 +368,7 @@ fn unpeel(parent: String, child: String) -> Result<(), String> {
     assert_market_caller()?;
     let mut book = load();
     book.unpeel(&parent, &child)?;
+    book.retain_closed(&child, ic_cdk::api::time(), tpg_engine::limits::LIMIT_HOLD_NS);
     save(&book);
     Ok(())
 }
@@ -414,6 +415,7 @@ fn release(key: String) -> Result<(), String> {
     assert_market_caller()?;
     let mut book = load();
     book.release(&key)?;
+    book.retain_closed(&key, ic_cdk::api::time(), tpg_engine::limits::LIMIT_HOLD_NS);
     save(&book);
     Ok(())
 }
@@ -421,6 +423,7 @@ fn release(key: String) -> Result<(), String> {
 fn refund_committed(key: String) -> Result<(), String> {
     let mut book = load();
     book.refund_commit(&key)?;
+    book.retain_closed(&key, ic_cdk::api::time(), tpg_engine::limits::LIMIT_HOLD_NS);
     save(&book);
     CHARGE_BALANCE.with(|map| map.borrow_mut().remove(&key));
     Ok(())
@@ -504,10 +507,13 @@ fn expire() -> u32 {
     }
     let mut book = load();
     let now = ic_cdk::api::time();
-    let count = book.expire(now);
+    let keys = book.expire_keys(now);
+    for key in &keys {
+        book.retain_closed(key, now, tpg_engine::limits::LIMIT_HOLD_NS);
+    }
     let _ = book.prune_closed(now);
     save(&book);
-    count as u32
+    keys.len() as u32
 }
 
 #[update]
@@ -541,7 +547,11 @@ fn arm_expire_timer() {
         }
         let mut book = load();
         let now = ic_cdk::api::time();
-        let expired = book.expire(now);
+        let keys = book.expire_keys(now);
+        for key in &keys {
+            book.retain_closed(key, now, tpg_engine::limits::LIMIT_HOLD_NS);
+        }
+        let expired = keys.len();
         let pruned = book.prune_closed(now);
         if expired > 0 || pruned > 0 {
             save(&book);

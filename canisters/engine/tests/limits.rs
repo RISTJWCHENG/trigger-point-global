@@ -322,6 +322,38 @@ fn prune_drops_closed_rows_after_the_ttl_and_keeps_recent_keys() {
 }
 
 #[test]
+fn full_size_peel_then_unpeel_keeps_the_parent_hold() {
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 100.0);
+    let before = book.supply();
+    book.reserve("limit:o1:m", "ada", "m", 40.0, 0, LIMIT_HOLD_NS).unwrap();
+    book.peel("limit:o1:m", "fill:o1:m:1", 40.0).unwrap();
+    let parent = book.reserves.get("limit:o1:m").unwrap();
+    assert_eq!(parent.state, tpg_engine::ledger::ReserveState::Reserved);
+    assert!(parent.amount.abs() < 1e-9);
+    assert!(book.is_reserved("limit:o1:m"));
+    assert!((book.balance("ada") - 60.0).abs() < 1e-9);
+    book.unpeel("limit:o1:m", "fill:o1:m:1").unwrap();
+    let parent = book.reserves.get("limit:o1:m").unwrap();
+    assert_eq!(parent.state, tpg_engine::ledger::ReserveState::Reserved);
+    assert!((parent.amount - 40.0).abs() < 1e-9);
+    assert!((book.balance("ada") - 60.0).abs() < 1e-9);
+    assert!((book.supply() - before).abs() < 1e-9);
+}
+
+#[test]
+fn release_resets_the_prune_clock_to_close_time() {
+    let mut book = LedgerBook::default();
+    book.open_account("ada", 50.0);
+    book.reserve("limit:o1:m", "ada", "m", 10.0, 0, 100).unwrap();
+    book.release("limit:o1:m").unwrap();
+    book.retain_closed("limit:o1:m", 80, 100);
+    assert_eq!(book.prune_closed(100), 0);
+    assert_eq!(book.prune_closed(180), 1);
+    assert!(book.reserves.get("limit:o1:m").is_none());
+}
+
+#[test]
 fn unpeel_restores_the_parent_hold() {
     let mut book = LedgerBook::default();
     book.open_account("ada", 100.0);
