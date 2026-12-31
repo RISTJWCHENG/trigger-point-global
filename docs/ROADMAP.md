@@ -44,7 +44,7 @@ Round 51 keeps a second inward phone swipe from opening a market card while the 
 
 Round 52 shows the signed-in account’s avatar in the market comment composer, lines that composer box up with the comment bubbles, and centers the reply-connector chevron on the 16px reply avatar.
 
-Round 53 crops the signed-out comment silhouette so it fills the same 32px circle as the signed-in composer avatar and the comment avatars below.
+Round 53 crops the signed-out comment silhouette so it fills the same 32px circle as the signed-in composer avatar and the comment avatars below. Each reply thread now has one upward chevron under the parent avatar, plain elbows into the reply avatars, and a hover stroke that runs from the reply up to that arrow.
 
 ## Known gaps
 
