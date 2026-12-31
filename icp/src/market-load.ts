@@ -177,14 +177,18 @@ export function applyActivity(detail: MarketDetail, row: Record<string, unknown>
     answers: detail.answers,
     trades: detail.trades.map((trade) => ({ at: Date.parse(trade.createdAt), outcome: trade.outcome, side: trade.side, amount: trade.amount, shares: trade.shares })),
   });
-  detail.limitOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN").map((order) => ({
-    id: text(order.id),
-    user: { username: "trader", name: "Trader", avatarColor: "#3d4f63" },
-    outcome: text(order.outcome),
-    limitProb: Number(order.limit_prob),
-    remaining: Number(order.remaining),
-    mine: false,
-  }));
+  detail.limitOrders = (tail.orders || []).filter((order) => text(order.status) === "OPEN").map((order) => {
+    const raw = text(order.outcome);
+    const outcome = detail.type === "SCALAR" ? (raw === "NO" ? "Lower" : raw === "YES" ? "Higher" : raw) : raw;
+    return {
+      id: text(order.id),
+      user: { username: "trader", name: "Trader", avatarColor: "#3d4f63" },
+      outcome,
+      limitProb: Number(order.limit_prob),
+      remaining: Number(order.remaining),
+      mine: Boolean(me) && whoText(order.user) === me,
+    };
+  });
   return { rawAnswers, points: (tail.points || []).map((point) => ({ t: num(point.t), p: Number(point.p) })) };
 }
 

@@ -8,7 +8,8 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::Duration;
-use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_binary, sell_multi, stake_within_answer_limit, stake_within_limit};
+use tpg_engine::cpmm::{buy_binary, buy_multi, initial_binary_pool, initial_multi_pool, sell_binary, sell_multi, stake_within_answer_limit};
+use tpg_engine::limits::{kind_supports_limits, quote_fill, validate_limit_outcome, FillQuote, RestingOrder, LIMIT_HOLD_NS};
 use tpg_engine::holders::count_holders;
 use tpg_engine::name::{display_name, short_principal};
 use tpg_engine::settle::{settle, Holding};
@@ -269,8 +270,8 @@ pub fn stamp_receipt(body: &str, wallet: Option<f64>, trading: f64) -> String {
 }
 
 /// True only when a fill would reach `peel` / `commit`. An empty book stays local.
-pub fn resting_limit_wants_ledger(kind_binary: bool, has_open: bool, price: f64, limit_prob: f64, spend: f64) -> bool {
-    kind_binary && has_open && price + 1e-8 < limit_prob && spend >= 1.0
+pub fn resting_limit_wants_ledger(kind_ok: bool, has_open: bool, price: f64, limit_prob: f64, spend: f64) -> bool {
+    kind_ok && has_open && price + 1e-8 < limit_prob && spend >= 1.0
 }
 
 thread_local! {
@@ -536,6 +537,7 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
     let key = format!("{idem}:{slug}");
     if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_fill(&slug);
         schedule_refresh(&slug);
         return Ok(receipt);
     }
@@ -546,6 +548,7 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
             Ok(text) => {
                 let receipt = stamp_receipt(&text, None, trading_balance);
                 crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+                schedule_fill(&slug);
                 schedule_refresh(&slug);
                 Ok(receipt)
             }
@@ -564,6 +567,7 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
     };
     if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_fill(&slug);
         schedule_refresh(&slug);
         return Ok(receipt);
     }
@@ -574,6 +578,7 @@ pub async fn buy_choice(slug: String, answer: String, amount: f64, idem: String)
             let trading_balance = crate::trading::balance_of(&user.to_text());
             let receipt = stamp_receipt(&text, Some(balance), trading_balance);
             crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+            schedule_fill(&slug);
             schedule_refresh(&slug);
             Ok(receipt)
         }
@@ -652,6 +657,7 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
     let key = format!("sell:{idem}:{slug}");
     if let Some(receipt) = crate::APPLIED.with(|map| map.borrow().get(&key)) {
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
+        schedule_fill(&slug);
         schedule_refresh(&slug);
         return Ok(receipt);
     }
@@ -688,6 +694,7 @@ pub async fn sell_choice(slug: String, answer: String, shares: f64, idem: String
     let _ = (before, GATE.with(|gate| gate.borrow_mut().leave(&slug, token)));
     let receipt = stamp_receipt(&format!("{proceeds}|{shown}"), None, trading_balance);
     crate::APPLIED.with(|map| map.borrow_mut().insert(key, receipt.clone()));
+    schedule_fill(&slug);
     schedule_refresh(&slug);
     Ok(receipt)
 }
@@ -880,8 +887,10 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
         return Err("only the creator can resolve".into());
     }
     if market.resolution.is_some() {
+        let stored = market.resolution.clone().unwrap_or_default();
+        release_open_holds(&slug).await;
         let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
-        return Ok(market.resolution.unwrap_or_default());
+        return Ok(stored);
     }
     let tail = load_tail(&slug);
     let (resolution, probability, winner) = if let Some(prob) = raw.strip_prefix("MKT:") {
@@ -976,34 +985,88 @@ pub async fn resolve_market(slug: String, raw: String) -> Result<String, String>
         book.invested = 0.0;
     }
     save_tail(&slug, tail);
+    release_open_holds(&slug).await;
     let _ = GATE.with(|gate| gate.borrow_mut().leave(&slug, token));
     refresh_index(&slug).await;
     Ok(stored)
 }
 
-pub fn limit_needs_ledger(slug: &str) -> bool {
+async fn release_open_holds(slug: &str) {
     let tail = load_tail(slug);
-    if tail.kind != "BINARY" {
-        return false;
+    let open: Vec<String> = tail
+        .orders
+        .iter()
+        .filter(|order| order.status == "OPEN")
+        .map(|order| order.id.clone())
+        .collect();
+    for id in open {
+        let key = format!("limit:{id}:{slug}");
+        let released: Result<Result<(), String>, String> = ledger_call("release", (key,)).await;
+        if matches!(released, Ok(Ok(()))) {
+            let mut tail = load_tail(slug);
+            if let Some(order) = tail.orders.iter_mut().find(|order| order.id == id && order.status == "OPEN") {
+                order.status = "CANCELLED".into();
+                order.remaining = 0.0;
+            }
+            save_tail(slug, tail);
+        }
     }
-    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
-        return false;
-    };
-    let Some(order) = best_open_order(&tail) else {
-        return false;
-    };
-    let yes = order.outcome == "YES";
-    let price = if yes { market.probability } else { 1.0 - market.probability };
-    let spend = stake_within_limit(crate::pool_of(&market), yes, order.limit_prob, order.remaining);
-    resting_limit_wants_ledger(true, true, price, order.limit_prob, spend)
 }
 
-fn best_open_order(tail: &Tail) -> Option<OrderRow> {
+fn resting_orders(tail: &Tail) -> Vec<RestingOrder> {
     tail.orders
         .iter()
-        .filter(|order| order.status == "OPEN" && order.remaining >= 1.0)
-        .max_by(|a, b| a.limit_prob.partial_cmp(&b.limit_prob).unwrap_or(std::cmp::Ordering::Equal))
-        .cloned()
+        .enumerate()
+        .map(|(seq, order)| RestingOrder {
+            id: order.id.clone(),
+            outcome: order.outcome.clone(),
+            limit_prob: order.limit_prob,
+            remaining: order.remaining,
+            status: order.status.clone(),
+            seq: seq as u64,
+        })
+        .collect()
+}
+
+fn answer_ids(tail: &Tail) -> Vec<String> {
+    tail.answers.iter().map(|row| row.id.clone()).collect()
+}
+
+fn answer_pools(tail: &Tail) -> Vec<f64> {
+    tail.answers.iter().map(|row| row.pool).collect()
+}
+
+fn quote_market(slug: &str) -> Option<FillQuote> {
+    let tail = load_tail(slug);
+    if !kind_supports_limits(&tail.kind) {
+        return None;
+    }
+    let market = MARKETS.with(|map| map.borrow().get(&slug.to_string()))?;
+    if market.resolution.is_some() {
+        return None;
+    }
+    quote_fill(
+        &tail.kind,
+        crate::pool_of(&market),
+        market.probability,
+        &answer_pools(&tail),
+        &answer_ids(&tail),
+        &resting_orders(&tail),
+    )
+}
+
+pub fn limit_needs_ledger(slug: &str) -> bool {
+    if kind_of(slug) == "SCALAR" {
+        let _ = prepare_scalar(slug);
+    }
+    let Some(quote) = quote_market(slug) else {
+        return false;
+    };
+    resting_limit_wants_ledger(true, true, quote.price, quote.price + 1.0, quote.spend)
+}
+
+fn leave_gate(slug: &str, token: u64) {
+    let _ = GATE.with(|gate| gate.borrow_mut().leave(slug, token));
 }
 
 fn open_remaining(slug: &str) -> f64 {
@@ -1047,67 +1110,210 @@ async fn run_fill(slug: String) {
     }
 }
 
-pub async fn fill_one(slug: &str) -> Result<(), String> {
-    if !limit_needs_ledger(slug) {
-        return Ok(());
+fn close_unfunded_order(slug: &str, id: &str) {
+    let mut tail = load_tail(slug);
+    if let Some(order) = tail.orders.iter_mut().find(|order| order.id == id && order.status == "OPEN") {
+        order.status = tpg_engine::limits::status_after_expired_hold("OPEN");
+        order.remaining = 0.0;
+        save_tail(slug, tail);
     }
-    let tail = load_tail(slug);
-    if tail.kind != "BINARY" {
-        return Ok(());
-    }
-    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
-        return Ok(());
+}
+
+fn apply_quoted_fill(slug: &str, quote: &FillQuote) -> Result<(), String> {
+    let mut tail = load_tail(slug);
+    let Some(order) = tail.orders.iter().find(|order| order.id == quote.order_id && order.status == "OPEN").cloned() else {
+        return Err("order is not open".into());
     };
-    let Some(order) = tail.orders.iter().filter(|order| order.status == "OPEN" && order.remaining >= 1.0).max_by(|a, b| a.limit_prob.partial_cmp(&b.limit_prob).unwrap_or(std::cmp::Ordering::Equal)) else {
-        return Ok(());
-    };
-    let yes = order.outcome == "YES";
-    let price = if yes { market.probability } else { 1.0 - market.probability };
-    if price >= order.limit_prob - 1e-8 {
-        return Ok(());
-    }
-    let spend = stake_within_limit(crate::pool_of(&market), yes, order.limit_prob, order.remaining);
-    if spend < 1.0 {
-        return Ok(());
-    }
-    let parent = format!("limit:{}:{slug}", order.id);
-    let child = format!("fill:{}:{slug}:{}", order.id, market.version);
-    let peeled: Result<(), String> = ledger_call("peel", (parent, child.clone(), spend)).await?;
-    peeled?;
-    let committed: Result<(), String> = ledger_call("commit", (child,)).await?;
-    committed?;
-    let trade = buy_binary(crate::pool_of(&market), yes, spend)?;
     let user = order.user;
-    let outcome = order.outcome.clone();
-    let id = order.id.clone();
-    let filled = trade.shares;
-    let after = trade.after;
-    let pool_yes = trade.pool.yes;
-    let pool_no = trade.pool.no;
+    let spend = quote.spend;
+    if tail.kind == "MULTIPLE" || tail.kind == "NUMERIC" {
+        let index = tail.answers.iter().position(|row| row.id == quote.outcome).ok_or("Choose an answer")?;
+        let pools = answer_pools(&tail);
+        let (next, shares, before, after) = buy_multi(&pools, index, spend)?;
+        for (row, pool) in tail.answers.iter_mut().zip(next.iter()) {
+            row.pool = *pool;
+        }
+        let probs = tpg_engine::cpmm::multi_probabilities(&next)?;
+        for (row, prob) in tail.answers.iter_mut().zip(probs.iter()) {
+            row.probability = *prob;
+        }
+        bump_book(&mut tail, user, &quote.outcome, shares, spend);
+        push_cap(&mut tail.points, Point { t: ic_cdk::api::time() / 1_000_000, p: after[index] });
+        let trade_id = format!("{slug}:{}", tail.trades.len());
+        let label = tail.answers[index].text.clone();
+        push_cap(
+            &mut tail.trades,
+            TradeRow {
+                id: trade_id,
+                user,
+                name: String::new(),
+                outcome: label,
+                side: "BUY".into(),
+                amount: spend,
+                shares,
+                before: before[index],
+                after: after[index],
+                at: ic_cdk::api::time() / 1_000_000,
+            },
+        );
+        if let Some(row) = tail.orders.iter_mut().find(|row| row.id == quote.order_id) {
+            row.remaining = (row.remaining - spend).max(0.0);
+            if row.remaining < 1.0 {
+                row.remaining = 0.0;
+                row.status = "FILLED".into();
+            }
+        }
+        let shown = after[index];
+        let traders = choice_holders(&tail);
+        save_tail(slug, tail);
+        edit_market(slug, |market| {
+            market.probability = shown;
+            market.volume += spend;
+            market.pot += spend;
+            market.traders = traders;
+            market.version += 1;
+        });
+        return Ok(());
+    }
+    let yes = quote.outcome == "YES";
+    let market = MARKETS.with(|map| map.borrow().get(&slug.to_string())).ok_or("market not found")?;
+    let trade = buy_binary(crate::pool_of(&market), yes, spend)?;
+    bump_book(&mut tail, user, &quote.outcome, trade.shares, spend);
+    push_cap(&mut tail.points, Point { t: ic_cdk::api::time() / 1_000_000, p: trade.after });
+    let trade_id = format!("{slug}:{}", tail.trades.len());
+    push_cap(
+        &mut tail.trades,
+        TradeRow {
+            id: trade_id,
+            user,
+            name: String::new(),
+            outcome: quote.outcome.clone(),
+            side: "BUY".into(),
+            amount: spend,
+            shares: trade.shares,
+            before: trade.before,
+            after: trade.after,
+            at: ic_cdk::api::time() / 1_000_000,
+        },
+    );
+    if let Some(row) = tail.orders.iter_mut().find(|row| row.id == quote.order_id) {
+        row.remaining = (row.remaining - spend).max(0.0);
+        if row.remaining < 1.0 {
+            row.remaining = 0.0;
+            row.status = "FILLED".into();
+        }
+    }
+    save_tail(slug, tail);
     edit_market(slug, |market| {
-        market.yes = pool_yes;
-        market.no = pool_no;
-        market.probability = after;
+        market.yes = trade.pool.yes;
+        market.no = trade.pool.no;
+        market.probability = trade.after;
         market.volume += spend;
         market.pot += spend;
         if yes {
-            bump_share(&mut market.shares_yes, user, filled);
+            bump_share(&mut market.shares_yes, user, trade.shares);
         } else {
-            bump_share(&mut market.shares_no, user, filled);
+            bump_share(&mut market.shares_no, user, trade.shares);
         }
+        market.traders = count_holders(
+            market.shares_yes.iter().chain(market.shares_no.iter()).map(|row| (row.user, row.amount)),
+        );
         market.version += 1;
     });
+    if kind_of(slug) == "SCALAR" {
+        sync_scalar_estimate(slug);
+        let tail = load_tail(slug);
+        edit_market(slug, |market| market.traders = choice_holders(&tail));
+    }
+    Ok(())
+}
+
+pub async fn fill_one(slug: &str) -> Result<(), String> {
+    if kind_of(slug) == "SCALAR" {
+        prepare_scalar(slug)?;
+    }
+    let token = GATE.with(|gate| gate.borrow_mut().enter(slug))?;
+    let quoted = quote_market(slug);
+    let Some(quote) = quoted else {
+        leave_gate(slug, token);
+        return Ok(());
+    };
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        leave_gate(slug, token);
+        return Ok(());
+    };
+    let seen = market.version;
+    let parent = format!("limit:{}:{slug}", quote.order_id);
+    let child = format!("fill:{}:{slug}:{}", quote.order_id, seen);
+    let peeled: Result<(), String> = match ledger_call("peel", (parent.clone(), child.clone(), quote.spend)).await {
+        Ok(value) => value,
+        Err(error) => {
+            leave_gate(slug, token);
+            return Err(error);
+        }
+    };
+    if let Err(error) = peeled {
+        if error.contains("not open") || error.contains("unknown reserve") {
+            close_unfunded_order(slug, &quote.order_id);
+            leave_gate(slug, token);
+            return Ok(());
+        }
+        leave_gate(slug, token);
+        return Err(error);
+    }
+    let fresh = quote_market(slug);
+    let still_open = load_tail(slug)
+        .orders
+        .iter()
+        .any(|order| order.id == quote.order_id && order.status == "OPEN");
+    let version_ok = MARKETS.with(|map| map.borrow().get(&slug.to_string()).map(|market| market.version == seen).unwrap_or(false));
+    let same_quote = fresh.as_ref().map(|next| next.order_id == quote.order_id && (next.spend - quote.spend).abs() < 1e-6).unwrap_or(false);
+    if !still_open || !version_ok || !same_quote {
+        let _ = ledger_call::<Result<(), String>>("unpeel", (parent, child)).await;
+        leave_gate(slug, token);
+        return Ok(());
+    }
+    let committed: Result<(), String> = match ledger_call("commit", (child.clone(),)).await {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = ledger_call::<Result<(), String>>("unpeel", (parent, child)).await;
+            leave_gate(slug, token);
+            return Err(error);
+        }
+    };
+    if let Err(error) = committed {
+        let _ = ledger_call::<Result<(), String>>("unpeel", (parent, child)).await;
+        leave_gate(slug, token);
+        return Err(error);
+    }
+    let applied = apply_quoted_fill(slug, &quote);
+    let filled_done = load_tail(slug)
+        .orders
+        .iter()
+        .find(|order| order.id == quote.order_id)
+        .map(|order| order.status != "OPEN")
+        .unwrap_or(false);
+    leave_gate(slug, token);
+    if applied.is_ok() {
+        if filled_done {
+            let _ = ledger_call::<Result<(), String>>("release", (parent,)).await;
+        }
+        schedule_refresh(slug);
+        return Ok(());
+    }
+    // The child is already in the pot. Return that TP and drop the same slice from the order
+    // so the refund is not also still reserved on the book.
+    let _ = ledger_call::<Result<(), String>>("refund_commit", (child,)).await;
     let mut tail = load_tail(slug);
-    if let Some(order) = tail.orders.iter_mut().find(|order| order.id == id) {
-        order.remaining = (order.remaining - spend).max(0.0);
+    if let Some(order) = tail.orders.iter_mut().find(|order| order.id == quote.order_id && order.status == "OPEN") {
+        order.remaining = (order.remaining - quote.spend).max(0.0);
         if order.remaining < 1.0 {
             order.remaining = 0.0;
-            order.status = "FILLED".into();
+            order.status = "CANCELLED".into();
         }
+        save_tail(slug, tail);
     }
-        bump_book(&mut tail, user, &outcome, filled, spend);
-    save_tail(slug, tail);
-    Ok(())
+    applied
 }
 
 fn bump_share(rows: &mut Vec<Share>, user: Principal, delta: f64) {
@@ -1123,6 +1329,27 @@ async fn create_choice(slug: String, question: String, description: String, topi
     open_market(slug, question, description, topic, kind, labels, weights, ante, close_at_ms).await
 }
 
+fn limit_receipt(slug: &str, idem: &str, fallback: f64) -> String {
+    let status = load_tail(slug).orders.iter().find(|order| order.id == idem).map(|order| order.status.clone()).unwrap_or_else(|| "OPEN".into());
+    let remaining = load_tail(slug).orders.iter().find(|order| order.id == idem).map(|order| order.remaining).unwrap_or(fallback);
+    let probability = MARKETS.with(|map| map.borrow().get(&slug.to_string()).map(|market| market.probability).unwrap_or(0.0));
+    format!("{status}|{remaining}|{probability}")
+}
+
+fn market_open_for_limit(slug: &str) -> Result<Market, String> {
+    let Some(market) = MARKETS.with(|map| map.borrow().get(&slug.to_string())) else {
+        return Err("market not found".into());
+    };
+    if market.resolution.is_some() {
+        return Err("market is resolved".into());
+    }
+    let now_ms = ic_cdk::api::time() / 1_000_000;
+    if market.close_at_ms > 0 && now_ms >= market.close_at_ms {
+        return Err("This market is not open".into());
+    }
+    Ok(market)
+}
+
 #[update]
 async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64, idem: String) -> Result<String, String> {
     if !(amount >= 1.0) || amount > tpg_engine::MAX_STAKE {
@@ -1131,37 +1358,88 @@ async fn place_limit(slug: String, outcome: String, amount: f64, limit_prob: f64
     if !(limit_prob > 0.0) || !(limit_prob < 1.0) {
         return Err("limit must be between 0 and 1".into());
     }
+    if idem.is_empty() {
+        return Err("idempotency key is required".into());
+    }
     let user = caller();
+    if kind_of(&slug) == "SCALAR" {
+        prepare_scalar(&slug)?;
+    }
+    market_open_for_limit(&slug)?;
+    let tail = load_tail(&slug);
+    validate_limit_outcome(&tail.kind, &outcome, &answer_ids(&tail))?;
+    if let Some(existing) = tail.orders.iter().find(|order| order.id == idem) {
+        if existing.user != user {
+            return Err("idempotency key reused with different terms".into());
+        }
+        schedule_fill(&slug);
+        return Ok(limit_receipt(&slug, &idem, amount));
+    }
     let key = format!("limit:{idem}:{slug}");
-    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, 86_400_000_000_000u64)).await?;
-    reserved?;
-    let mut tail = load_tail(&slug);
-    let order = OrderRow { id: idem.clone(), user, outcome: outcome.clone(), limit_prob, remaining: amount, status: "OPEN".into() };
-    tail.orders.push(order);
-    save_tail(&slug, tail);
+    let reserved: Result<(), String> = ledger_call("reserve", (key.clone(), user, slug.clone(), amount, LIMIT_HOLD_NS)).await?;
+    if let Err(error) = reserved {
+        return Err(error);
+    }
+    let token = match GATE.with(|gate| gate.borrow_mut().enter(&slug)) {
+        Ok(token) => token,
+        Err(error) => return Err(error),
+    };
+    let placed = (|| {
+        market_open_for_limit(&slug)?;
+        let mut tail = load_tail(&slug);
+        validate_limit_outcome(&tail.kind, &outcome, &answer_ids(&tail))?;
+        if tail.orders.iter().any(|order| order.id == idem) {
+            return Ok(());
+        }
+        tail.orders.push(OrderRow { id: idem.clone(), user, outcome: outcome.clone(), limit_prob, remaining: amount, status: "OPEN".into() });
+        save_tail(&slug, tail);
+        Ok(())
+    })();
+    leave_gate(&slug, token);
+    if let Err(error) = placed {
+        let _ = ledger_call::<Result<(), String>>("release", (key,)).await;
+        return Err(error);
+    }
     let _ = fill_one(&slug).await;
-    let status = load_tail(&slug).orders.iter().find(|order| order.id == idem).map(|order| order.status.clone()).unwrap_or_else(|| "OPEN".into());
-    let remaining = load_tail(&slug).orders.iter().find(|order| order.id == idem).map(|order| order.remaining).unwrap_or(amount);
-    let probability = MARKETS.with(|map| map.borrow().get(&slug).map(|market| market.probability).unwrap_or(0.0));
-    Ok(format!("{status}|{remaining}|{probability}"))
+    schedule_fill(&slug);
+    Ok(limit_receipt(&slug, &idem, amount))
 }
 
 #[update]
 async fn cancel_limit(slug: String, idem: String) -> Result<String, String> {
     let user = caller();
-    let mut tail = load_tail(&slug);
-    let Some(order) = tail.orders.iter_mut().find(|order| order.id == idem && order.user == user) else {
+    let token = GATE.with(|gate| gate.borrow_mut().enter(&slug))?;
+    let tail = load_tail(&slug);
+    let Some(order) = tail.orders.iter().find(|order| order.id == idem && order.user == user) else {
+        leave_gate(&slug, token);
         return Err("order not found".into());
     };
     if order.status != "OPEN" {
-        return Ok(order.status.clone());
+        let status = order.status.clone();
+        leave_gate(&slug, token);
+        return Ok(status);
     }
     let key = format!("limit:{idem}:{slug}");
-    let released: Result<(), String> = ledger_call("release", (key,)).await?;
-    released?;
-    order.status = "CANCELLED".into();
-    order.remaining = 0.0;
+    let released: Result<(), String> = match ledger_call("release", (key,)).await {
+        Ok(value) => value,
+        Err(error) => {
+            leave_gate(&slug, token);
+            return Err(error);
+        }
+    };
+    if let Err(error) = released {
+        leave_gate(&slug, token);
+        return Err(error);
+    }
+    let mut tail = load_tail(&slug);
+    if let Some(order) = tail.orders.iter_mut().find(|order| order.id == idem && order.user == user) {
+        if order.status == "OPEN" {
+            order.status = "CANCELLED".into();
+            order.remaining = 0.0;
+        }
+    }
     save_tail(&slug, tail);
+    leave_gate(&slug, token);
     Ok("CANCELLED".into())
 }
 
@@ -1303,6 +1581,8 @@ mod tests {
         assert!(!resting_limit_wants_ledger(true, true, 0.5, 0.4, 10.0));
         assert!(!resting_limit_wants_ledger(true, true, 0.2, 0.4, 0.4));
         assert!(resting_limit_wants_ledger(true, true, 0.2, 0.4, 10.0));
+        assert!(tpg_engine::limits::kind_supports_limits("MULTIPLE"));
+        assert!(tpg_engine::limits::kind_supports_limits("SCALAR"));
     }
 
     #[test]
@@ -1320,5 +1600,30 @@ mod tests {
         assert_eq!(back.kind, "INDEPENDENT");
         assert_eq!(back.answers[0].probability, 0.8);
         assert_eq!(back.answers[0].pool, 0.0);
+    }
+
+    #[test]
+    fn tail_bytes_with_a_resting_choice_order_still_decode() {
+        let tail = super::Tail {
+            kind: "MULTIPLE".into(),
+            answers: vec![super::Answer { id: "a0".into(), text: "Red".into(), pool: 100.0, probability: 0.5 }],
+            points: vec![],
+            trades: vec![],
+            orders: vec![super::OrderRow {
+                id: "1710000000000".into(),
+                user: candid::Principal::anonymous(),
+                outcome: "a0".into(),
+                limit_prob: 0.4,
+                remaining: 25.0,
+                status: "OPEN".into(),
+            }],
+            books: vec![],
+        };
+        let bytes = candid::encode_one(&tail).unwrap();
+        let back: super::Tail = candid::decode_one(&bytes).unwrap();
+        assert_eq!(back.kind, "MULTIPLE");
+        assert_eq!(back.orders[0].outcome, "a0");
+        assert_eq!(back.orders[0].status, "OPEN");
+        assert!((back.orders[0].remaining - 25.0).abs() < 1e-9);
     }
 }

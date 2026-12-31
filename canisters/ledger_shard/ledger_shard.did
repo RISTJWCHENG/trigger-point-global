@@ -24,5 +24,6 @@ service : {
   api_key_tail : () -> (text) query;
   principal_for_key : (text) -> (opt principal) query;
   peel : (text, text, float64) -> (variant { Ok; Err : text });
+  unpeel : (text, text) -> (variant { Ok; Err : text });
   version : () -> (nat32) query;
 }

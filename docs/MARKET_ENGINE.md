@@ -52,6 +52,8 @@ prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
 
 `src/lib/limits.ts`. Binary orders use `fillLimitOrders`. Multiple-choice and numeric orders use `fillAnswerLimitOrders`: each order stores an `answerId` and rests until that answer's probability is below `limitProb`. `stakeWithinAnswerLimit` sizes the fill. Polls have no limit book. Matching runs after a market trade in `placeBet` and `sellShares`, and again when the order is placed. Cancelling refunds the remaining stake (`cancelLimitOrder`). A bet, limit, subsidy, or tip above `MAX_STAKE` (100,000 TP) is refused before the pool moves.
 
+On the canister, resting orders live in the market tail. `place_limit` reserves the stake, then the shard fills against the pool. Binary and scalar orders use `stake_within_limit` on the binary pool. Scalar Higher is YES and Lower is NO, and the fill price is the pool probability, not the stored estimate. Multiple-choice and numeric orders use `stake_within_answer_limit` on the chosen answer. Independent markets and polls are rejected before any TP is reserved. The matcher fills the highest limit that the current price can take, and the older order wins a tie. A buy or a sell schedules that fill. The fill holds the market gate, re-reads state after `peel` and `commit`, and does not write a pool from a snapshot taken before those calls. Resolve releases every still-open hold. A hold lasts 24 hours. The ledger expires reserved holds, and an order whose hold is gone is closed rather than left open and unfunded.
+
 ## Liquidity
 
 `subsidizeBinary` and `subsidizeMulti` in `src/lib/liquidity.ts` add cash in proportion to the current reserves, so the probability does not move (`probabilityUnchanged`). `addLiquidity` in the service charges the user and writes a `SUBSIDY` trade. There is no fee taken out of that cash.
@@ -87,7 +89,7 @@ prob_i = (1 / pool_i) / Σ_j (1 / pool_j)
 | Independent and scalar | `src/lib/independent.ts`, `src/lib/scalar.ts` | `initialIndependentPool`, `buyIndependent`, `scalarEstimate` |
 | Wallets and resolution | `src/lib/ledger.ts` | `createBinaryMarket`, `createMultiMarket`, `createIndependentMarket`, `createScalarMarket`, `buy`, `sell`, `resolveMarket` |
 | Database trades | `src/lib/market-service.ts` | `placeBet`, `sellShares`, `settleMarket`, `addLiquidity`, `placeLimitOrder` |
-| Limits | `src/lib/limits.ts` | `fillLimitOrders`, `stakeWithinLimit` |
+| Limits | `src/lib/limits.ts`, `canisters/engine/src/limits.rs` | `fillLimitOrders`, `stakeWithinLimit`, `quote_fill` |
 | Subsidies | `src/lib/liquidity.ts` | `subsidizeBinary`, `subsidizeMulti` |
 | Polls | `src/lib/polls.ts` | `castVote`, `tallyPoll` |
 | Scores and buckets | `src/lib/desk.ts` | `brierScore`, `nextStreak`, `valueBuckets`, `dateBuckets` |

@@ -340,6 +340,15 @@ fn peel(parent: String, child: String, amount: f64) -> Result<(), String> {
     Ok(())
 }
 
+#[update]
+fn unpeel(parent: String, child: String) -> Result<(), String> {
+    assert_market_caller()?;
+    let mut book = load();
+    book.unpeel(&parent, &child)?;
+    save(&book);
+    Ok(())
+}
+
 #[query]
 fn usage() -> Usage {
     Usage {
@@ -493,9 +502,21 @@ fn version() -> u32 {
     migrate(stored).0
 }
 
+fn arm_expire_timer() {
+    // One interval, reset on every upgrade. expire() only walks reserved holds.
+    let _ = ic_cdk_timers::set_timer_interval(std::time::Duration::from_secs(60), || {
+        let mut book = load();
+        let count = book.expire(ic_cdk::api::time());
+        if count > 0 {
+            save(&book);
+        }
+    });
+}
+
 #[ic_cdk::init]
 fn init() {
     let _ = migrate(0);
+    arm_expire_timer();
 }
 
 #[ic_cdk::post_upgrade]
@@ -509,6 +530,7 @@ fn post_upgrade() {
             cell.borrow_mut().set(stored).expect("migrate");
         });
     }
+    arm_expire_timer();
 }
 
 #[cfg(test)]

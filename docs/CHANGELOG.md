@@ -2,6 +2,10 @@
 
 Dates follow the rounds, not a release calendar.
 
+## Round 54
+
+Replica limit orders fill on binary, multiple-choice, numeric, and scalar markets. A choice or numeric order names the answer id. A scalar order buys Higher or Lower from the binary pool price, and the stored estimate stays in the market unit. The fill writes the same pool, shares or book, pot, volume, traders, version, trades, and price points as a normal buy. A sell, and a choice buy or sell, schedules a fill. The matcher picks the best order that can actually fill, oldest first on a tie. The fill takes the market gate, re-reads the book after the ledger calls, and unpeels or refunds instead of writing a stale pool. `place_limit` checks the market, the kind, and the outcome before it reserves. A repeated idempotency key does not reserve or rest a second order. Resolve and cancel release the remaining hold. The ledger expires reserved holds on a 60-second timer; a fill or cancel that finds the hold gone closes the order instead of leaving it open and unfunded. The replica cancel button calls `cancel_limit`. Independent markets and polls still reject limits.
+
 ## Round 53
 
 The signed-out comment silhouette fills the same 32px circle as a signed-in composer avatar and the 32px avatars on comments below. `BlankAvatar` crops its 24-unit viewBox to the 19.5-unit circle (`2.25`–`21.75`), so a `size={32}` icon is a 32px visual diameter. The 16px reply silhouette uses the same crop. The composer avatar sits flush with the top of the comment box.

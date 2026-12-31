@@ -255,6 +255,38 @@ impl LedgerBook {
         Ok(())
     }
 
+    /// Puts a peeled child that was never committed back onto the parent hold.
+    /// A second unpeel of the same child is a no-op.
+    pub fn unpeel(&mut self, parent: &str, child: &str) -> Result<(), String> {
+        let Some(child_row) = self.reserves.get(child).cloned() else {
+            return Ok(());
+        };
+        if child_row.state == ReserveState::Released {
+            return Ok(());
+        }
+        if child_row.state != ReserveState::Reserved {
+            return Err("fill is already committed".into());
+        }
+        let Some(parent_row) = self.reserves.get(parent).cloned() else {
+            return Err("unknown reserve".into());
+        };
+        if parent_row.user != child_row.user || parent_row.market != child_row.market {
+            return Err("fill key reused".into());
+        }
+        if parent_row.state == ReserveState::Committed {
+            return Err("already committed".into());
+        }
+        if let Some(row) = self.reserves.get_mut(parent) {
+            row.amount += child_row.amount;
+            row.state = ReserveState::Reserved;
+        }
+        if let Some(row) = self.reserves.get_mut(child) {
+            row.state = ReserveState::Released;
+            row.amount = 0.0;
+        }
+        Ok(())
+    }
+
     pub fn credit_from_pot(&mut self, market: &str, user: &str, amount: f64) -> Result<(), String> {
         if !(amount >= 0.0) || !amount.is_finite() {
             return Err("bad payout".into());
